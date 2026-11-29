@@ -1,272 +1,248 @@
 {
   "id": null,
   "uid": "ubuntu-server-monitoring",
-  "title": "Ubuntu Server Monitoring",
+  "title": "Ubuntu Server Monitoring & Anggaran Biaya",
+  "description": "Monitoring hardware Ubuntu server, daya RAPL, proyeksi listrik PLN, atribusi container, dan anggaran biaya bulanan.",
   "tags": [
     "ubuntu",
     "server",
-    "homelab"
+    "homelab",
+    "budget",
+    "cost"
   ],
-  "timezone": "browser",
+  "timezone": "Asia/Jakarta",
   "schemaVersion": 39,
-  "version": 2,
+  "version": 3,
+  "editable": true,
+  "graphTooltip": 1,
   "refresh": "10s",
   "time": {
-    "from": "now-1h",
+    "from": "now-24h",
     "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "5s",
+      "10s",
+      "30s",
+      "1m",
+      "5m"
+    ]
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "tarif_kwh",
+        "label": "Tarif PLN (Rp/kWh)",
+        "type": "custom",
+        "query": "1699.53,1444.70,1352,996.74",
+        "current": {
+          "selected": true,
+          "text": "1699.53",
+          "value": "1699.53"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "1699.53",
+            "value": "1699.53"
+          },
+          {
+            "selected": false,
+            "text": "1444.70",
+            "value": "1444.70"
+          },
+          {
+            "selected": false,
+            "text": "1352",
+            "value": "1352"
+          },
+          {
+            "selected": false,
+            "text": "996.74",
+            "value": "996.74"
+          }
+        ],
+        "hide": 0,
+        "includeAll": false,
+        "multi": false
+      },
+      {
+        "name": "base_system_watt",
+        "label": "Daya Sistem Dasar (W)",
+        "type": "textbox",
+        "query": "12",
+        "current": {
+          "selected": true,
+          "text": "12",
+          "value": "12"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "12",
+            "value": "12"
+          }
+        ],
+        "hide": 0
+      },
+      {
+        "name": "psu_efficiency",
+        "label": "Efisiensi PSU",
+        "type": "custom",
+        "query": "0.80,0.85,0.90,0.92,1.0",
+        "current": {
+          "selected": true,
+          "text": "0.85",
+          "value": "0.85"
+        },
+        "options": [
+          {
+            "selected": false,
+            "text": "0.80",
+            "value": "0.80"
+          },
+          {
+            "selected": true,
+            "text": "0.85",
+            "value": "0.85"
+          },
+          {
+            "selected": false,
+            "text": "0.90",
+            "value": "0.90"
+          },
+          {
+            "selected": false,
+            "text": "0.92",
+            "value": "0.92"
+          },
+          {
+            "selected": false,
+            "text": "1.0",
+            "value": "1.0"
+          }
+        ],
+        "hide": 0,
+        "includeAll": false,
+        "multi": false
+      },
+      {
+        "name": "cpu_tdp_watt",
+        "label": "TDP CPU Fallback (W)",
+        "type": "textbox",
+        "query": "35",
+        "current": {
+          "selected": true,
+          "text": "35",
+          "value": "35"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "35",
+            "value": "35"
+          }
+        ],
+        "hide": 0
+      },
+      {
+        "name": "biaya_internet",
+        "label": "Biaya Internet/Bulan (Rp)",
+        "type": "textbox",
+        "query": "0",
+        "current": {
+          "selected": true,
+          "text": "0",
+          "value": "0"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "0",
+            "value": "0"
+          }
+        ],
+        "hide": 0
+      },
+      {
+        "name": "biaya_domain_lain",
+        "label": "Biaya Domain/Lain (Rp)",
+        "type": "textbox",
+        "query": "0",
+        "current": {
+          "selected": true,
+          "text": "0",
+          "value": "0"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "0",
+            "value": "0"
+          }
+        ],
+        "hide": 0
+      },
+      {
+        "name": "anggaran_bulanan",
+        "label": "Target Anggaran/Bulan (Rp)",
+        "type": "textbox",
+        "query": "150000",
+        "current": {
+          "selected": true,
+          "text": "150000",
+          "value": "150000"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "150000",
+            "value": "150000"
+          }
+        ],
+        "hide": 0
+      }
+    ]
+  },
+  "annotations": {
+    "list": []
   },
   "panels": [
     {
       "id": 1,
-      "title": "CPU Usage (%)",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
+      "type": "row",
+      "title": "Ringkasan Anggaran & Pengeluaran Bulanan Server",
+      "collapsed": false,
       "gridPos": {
-        "h": 8,
-        "w": 12,
+        "h": 1,
+        "w": 24,
         "x": 0,
         "y": 0
-      },
-      "targets": [
-        {
-          "expr": "100 - (avg by(instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100)",
-          "legendFormat": "{{instance}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "min": 0,
-          "max": 100
-        },
-        "overrides": []
       }
     },
     {
       "id": 2,
-      "title": "CPU Package Power (Watts)",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 0
-      },
-      "targets": [
-        {
-          "expr": "rapl_power_watts{domain=\"package-0\"}",
-          "legendFormat": "CPU Package",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "watt",
-          "min": 0
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 3,
-      "title": "RAM Usage (%)",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 8
-      },
-      "targets": [
-        {
-          "expr": "(1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100",
-          "legendFormat": "RAM Usage",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "min": 0,
-          "max": 100
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 4,
-      "title": "Disk Usage (%)",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 8
-      },
-      "targets": [
-        {
-          "expr": "100 * (1 - node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs\"})",
-          "legendFormat": "{{mountpoint}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "min": 0,
-          "max": 100
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 5,
-      "title": "Network Download (Mbps)",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 16
-      },
-      "targets": [
-        {
-          "expr": "sum(rate(node_network_receive_bytes_total{device!~\"lo|docker.*|veth.*|br-.*\"}[5m])) * 8 / 1000000",
-          "legendFormat": "Download",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "Mbps",
-          "min": 0
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 6,
-      "title": "Network Upload (Mbps)",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 16
-      },
-      "targets": [
-        {
-          "expr": "sum(rate(node_network_transmit_bytes_total{device!~\"lo|docker.*|veth.*|br-.*\"}[5m])) * 8 / 1000000",
-          "legendFormat": "Upload",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "Mbps",
-          "min": 0
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 7,
-      "title": "CPU Temperature (\u00b0C)",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 24
-      },
-      "targets": [
-        {
-          "expr": "node_hwmon_temp_celsius",
-          "legendFormat": "{{chip}} {{sensor}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "celsius"
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 8,
-      "title": "Docker Container Memory (MiB)",
-      "type": "timeseries",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 24
-      },
-      "targets": [
-        {
-          "expr": "container_memory_working_set_bytes{name!=\"\", image!=\"\"} / 1024 / 1024",
-          "legendFormat": "{{name}}",
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "mebibytes",
-          "min": 0
-        },
-        "overrides": []
-      }
-    },
-    {
-      "id": 9,
-      "title": "Akumulasi Energi CPU - 24 Jam Terakhir",
       "type": "stat",
+      "title": "Total Biaya Bulanan (Proyeksi)",
+      "description": "Listrik Total (CPU + Sistem Dasar + Rugi PSU) 30 hari + Biaya Internet + Domain/Cloud/Lainnya.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "h": 5,
-        "w": 12,
+        "w": 5,
         "x": 0,
-        "y": 32
+        "y": 1
       },
       "targets": [
         {
-          "expr": "increase(rapl_energy_joules_total{domain=\"package-0\"}[24h]) / 3600000",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "((((((sum(rate(rapl_energy_joules_total{domain=\"package-0\"}[24h])) > 0) or (vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[24h]))))) + vector($base_system_watt)) * (1 / clamp_min(vector($psu_efficiency), 0.1))) * 0.72) * $tarif_kwh) + (vector($biaya_internet + $biaya_domain_lain))",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true
@@ -274,11 +250,444 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "kWh",
-          "decimals": 2,
+          "unit": "currencyIDR",
+          "decimals": 0,
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 100000
+              },
+              {
+                "color": "red",
+                "value": 200000
+              }
+            ]
+          },
+          "noValue": "–"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 3,
+      "type": "gauge",
+      "title": "Pemakaian Anggaran (%)",
+      "description": "Persentase proyeksi pengeluaran bulanan terhadap target $anggaran_bulanan.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 4,
+        "x": 5,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "((((((((sum(rate(rapl_energy_joules_total{domain=\"package-0\"}[24h])) > 0) or (vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[24h]))))) + vector($base_system_watt)) * (1 / clamp_min(vector($psu_efficiency), 0.1))) * 0.72) * $tarif_kwh) + (vector($biaya_internet + $biaya_domain_lain))) / clamp_min(vector($anggaran_bulanan), 1)) * 100",
+          "legendFormat": "__auto",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 120,
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 75
+              },
+              {
+                "color": "red",
+                "value": 95
+              }
+            ]
+          },
+          "noValue": "–"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showThresholdMarkers": true,
+        "showThresholdLabels": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Sisa Anggaran Bulanan",
+      "description": "Positif berarti masih hemat di bawah target anggaran; negatif berarti melebihi anggaran.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 5,
+        "x": 9,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "vector($anggaran_bulanan) - (((((((sum(rate(rapl_energy_joules_total{domain=\"package-0\"}[24h])) > 0) or (vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[24h]))))) + vector($base_system_watt)) * (1 / clamp_min(vector($psu_efficiency), 0.1))) * 0.72) * $tarif_kwh) + (vector($biaya_internet + $biaya_domain_lain)))",
+          "legendFormat": "__auto",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyIDR",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 0
+              },
+              {
+                "color": "green",
+                "value": 25000
+              }
+            ]
+          },
+          "noValue": "–"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Proyeksi Listrik 30 Hari",
+      "description": "Estimasi tagihan listrik PLN murni untuk seluruh perangkat server selama 720 jam/bulan.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 5,
+        "x": 14,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(((((sum(rate(rapl_energy_joules_total{domain=\"package-0\"}[24h])) > 0) or (vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[24h]))))) + vector($base_system_watt)) * (1 / clamp_min(vector($psu_efficiency), 0.1))) * 0.72) * $tarif_kwh",
+          "legendFormat": "__auto",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyIDR",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "orange",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "–"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Estimasi Biaya Tahunan (12 Bln)",
+      "description": "Akumulasi proyeksi anggaran server selama 12 bulan dengan pola beban saat ini.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 5,
+        "w": 5,
+        "x": 19,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(((((((sum(rate(rapl_energy_joules_total{domain=\"package-0\"}[24h])) > 0) or (vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[24h]))))) + vector($base_system_watt)) * (1 / clamp_min(vector($psu_efficiency), 0.1))) * 0.72) * $tarif_kwh) + (vector($biaya_internet + $biaya_domain_lain))) * 12",
+          "legendFormat": "__auto",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyIDR",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "purple",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "–"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 7,
+      "type": "row",
+      "title": "Rincian Komponen Biaya & Daya Listrik Real-Time",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 6
+      }
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "Total Daya Tembok (Wall)",
+      "description": "Total konsumsi daya aktual di stopkontak: (CPU + Sistem Dasar) / Efisiensi PSU.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 7
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(((sum(rapl_power_watts{domain=\"package-0\"}) > 0) or (vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))))) + vector($base_system_watt)) * (1 / clamp_min(vector($psu_efficiency), 0.1))",
+          "legendFormat": "__auto",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 35
+              },
+              {
+                "color": "red",
+                "value": 65
+              }
+            ]
+          },
+          "noValue": "–"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "Daya CPU Package",
+      "description": "Daya CPU dari RAPL (atau estimasi beban CPU jika RAPL tidak tersedia).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 7
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "((sum(rapl_power_watts{domain=\"package-0\"}) > 0) or (vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])))))",
+          "legendFormat": "__auto",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "cyan",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 25
+              },
+              {
+                "color": "red",
+                "value": 45
+              }
+            ]
+          },
+          "noValue": "–"
         },
         "overrides": []
       },
@@ -299,21 +708,26 @@
     },
     {
       "id": 10,
-      "title": "Estimasi Biaya CPU - 24 Jam Terakhir",
       "type": "stat",
+      "title": "Biaya Listrik / Jam",
+      "description": "",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 5,
-        "w": 12,
-        "x": 12,
-        "y": 32
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 7
       },
       "targets": [
         {
-          "expr": "(increase(rapl_energy_joules_total{domain=\"package-0\"}[24h]) / 3600000) * 1699.53",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "((((sum(rapl_power_watts{domain=\"package-0\"}) > 0) or (vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))))) + vector($base_system_watt)) * (1 / clamp_min(vector($psu_efficiency), 0.1)) / 1000) * $tarif_kwh",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true
@@ -325,7 +739,17 @@
           "decimals": 2,
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "–"
         },
         "overrides": []
       },
@@ -346,21 +770,26 @@
     },
     {
       "id": 11,
-      "title": "Akumulasi Energi CPU - 7 Hari Terakhir",
       "type": "stat",
+      "title": "Biaya Listrik / Hari",
+      "description": "",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 5,
-        "w": 12,
-        "x": 0,
-        "y": 40
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 7
       },
       "targets": [
         {
-          "expr": "increase(rapl_energy_joules_total{domain=\"package-0\"}[7d]) / 3600000",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(((((sum(rate(rapl_energy_joules_total{domain=\"package-0\"}[24h])) > 0) or (vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[24h]))))) + vector($base_system_watt)) * (1 / clamp_min(vector($psu_efficiency), 0.1))) * 0.024) * $tarif_kwh",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true
@@ -368,11 +797,21 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "kWh",
-          "decimals": 2,
+          "unit": "currencyIDR",
+          "decimals": 0,
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "–"
         },
         "overrides": []
       },
@@ -393,21 +832,26 @@
     },
     {
       "id": 12,
-      "title": "Estimasi Biaya CPU - 7 Hari Terakhir",
       "type": "stat",
+      "title": "Konsumsi Energi / Bulan",
+      "description": "Total kWh per bulan (30 hari / 720 jam) berdasarkan rata-rata daya 24 jam terakhir.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 5,
-        "w": 12,
-        "x": 12,
-        "y": 40
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 7
       },
       "targets": [
         {
-          "expr": "(increase(rapl_energy_joules_total{domain=\"package-0\"}[7d]) / 3600000) * 1699.53",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "((((sum(rate(rapl_energy_joules_total{domain=\"package-0\"}[24h])) > 0) or (vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[24h]))))) + vector($base_system_watt)) * (1 / clamp_min(vector($psu_efficiency), 0.1))) * 0.72",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true
@@ -415,11 +859,21 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "currencyIDR",
+          "unit": "kWh",
           "decimals": 2,
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "yellow",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "–"
         },
         "overrides": []
       },
@@ -440,21 +894,26 @@
     },
     {
       "id": 13,
-      "title": "Akumulasi Energi CPU - 30 Hari Terakhir",
       "type": "stat",
+      "title": "Biaya Tetap (Internet + Lain)",
+      "description": "Jumlah alokasi biaya tetap bulanan ($biaya_internet + $biaya_domain_lain).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 5,
-        "w": 12,
-        "x": 0,
-        "y": 48
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 7
       },
       "targets": [
         {
-          "expr": "increase(rapl_energy_joules_total{domain=\"package-0\"}[30d]) / 3600000",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "vector($biaya_internet + $biaya_domain_lain)",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true
@@ -462,11 +921,21 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "kWh",
-          "decimals": 2,
+          "unit": "currencyIDR",
+          "decimals": 0,
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "purple",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "–"
         },
         "overrides": []
       },
@@ -487,21 +956,261 @@
     },
     {
       "id": 14,
-      "title": "Estimasi Biaya CPU - 30 Hari Terakhir",
-      "type": "stat",
+      "type": "bargauge",
+      "title": "Rincian Komponen Biaya Bulanan (Rp/Bulan)",
+      "description": "Pecahan komponen pembentuk Total Biaya Bulanan agar terlihat pos biaya terbesar.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 5,
+        "h": 8,
         "w": 12,
-        "x": 12,
-        "y": 48
+        "x": 0,
+        "y": 11
       },
       "targets": [
         {
-          "expr": "(increase(rapl_energy_joules_total{domain=\"package-0\"}[30d]) / 3600000) * 1699.53",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(((sum(rate(rapl_energy_joules_total{domain=\"package-0\"}[24h])) > 0) or (vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[24h])))))) * 0.72 * $tarif_kwh",
+          "legendFormat": "1. Listrik CPU Package",
+          "refId": "A",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "vector($base_system_watt) * 0.72 * $tarif_kwh",
+          "legendFormat": "2. Listrik Sistem Dasar (RAM/SSD/Fan)",
+          "refId": "B",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "((((sum(rate(rapl_energy_joules_total{domain=\"package-0\"}[24h])) > 0) or (vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[24h])))))) + vector($base_system_watt)) * ((1 / clamp_min(vector($psu_efficiency), 0.1)) - 1) * 0.72 * $tarif_kwh",
+          "legendFormat": "3. Rugi Efisiensi PSU/Adaptor",
+          "refId": "C",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "vector($biaya_internet)",
+          "legendFormat": "4. Alokasi Internet / ISP",
+          "refId": "D",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "vector($biaya_domain_lain)",
+          "legendFormat": "5. Domain / Cloud / Perawatan",
+          "refId": "E",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyIDR",
+          "decimals": 0,
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "–"
+        },
+        "overrides": []
+      },
+      "options": {
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Tren Daya Listrik: Wall Power vs CPU Package (Watt)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 11
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(((sum(rapl_power_watts{domain=\"package-0\"}) > 0) or (vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))))) + vector($base_system_watt)) * (1 / clamp_min(vector($psu_efficiency), 0.1))",
+          "legendFormat": "Total Wall Power (Stopkontak)",
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "((sum(rapl_power_watts{domain=\"package-0\"}) > 0) or (vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])))))",
+          "legendFormat": "CPU Package",
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "vector($base_system_watt)",
+          "legendFormat": "Sistem Dasar (Non-CPU)",
+          "refId": "C"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 16,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total Wall Power (Stopkontak)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "CPU Package"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Sistem Dasar (Non-CPU)"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 16,
+      "type": "row",
+      "title": "Realisasi Energi & Biaya Listrik (24 Jam / 7 Hari / 30 Hari)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 19
+      }
+    },
+    {
+      "id": 17,
+      "type": "stat",
+      "title": "Energi 24 Jam (Wall)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 0,
+        "y": 20
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "((((sum(increase(rapl_energy_joules_total{domain=\"package-0\"}[24h])) / 3600000 > 0) or ((vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[24h])))) * 0.024))) + vector($base_system_watt * 0.024)) * (1 / clamp_min(vector($psu_efficiency), 0.1))",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true
@@ -509,11 +1218,21 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "currencyIDR",
+          "unit": "kWh",
           "decimals": 2,
           "color": {
             "mode": "thresholds"
-          }
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "–"
         },
         "overrides": []
       },
@@ -533,23 +1252,28 @@
       }
     },
     {
-      "id": 15,
-      "title": "Proyeksi Biaya CPU - 30 Hari",
+      "id": 18,
       "type": "stat",
+      "title": "Biaya Listrik 24 Jam",
+      "description": "",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 5,
-        "w": 12,
-        "x": 0,
-        "y": 56
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 20
       },
       "targets": [
         {
-          "expr": "increase(rapl_energy_joules_total{domain=\"package-0\"}[24h]) / 3600000 * 1699.53 * 30",
-          "legendFormat": "Proyeksi bulanan",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(((((sum(increase(rapl_energy_joules_total{domain=\"package-0\"}[24h])) / 3600000 > 0) or ((vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[24h])))) * 0.024))) + vector($base_system_watt * 0.024)) * (1 / clamp_min(vector($psu_efficiency), 0.1))) * $tarif_kwh",
+          "legendFormat": "__auto",
           "refId": "A",
           "instant": true
         }
@@ -557,7 +1281,20 @@
       "fieldConfig": {
         "defaults": {
           "unit": "currencyIDR",
-          "decimals": 0
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "–"
         },
         "overrides": []
       },
@@ -572,7 +1309,743 @@
         "orientation": "auto",
         "textMode": "auto",
         "colorMode": "value",
-        "graphMode": "area"
+        "graphMode": "area",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 19,
+      "type": "stat",
+      "title": "Energi 7 Hari (Wall)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 20
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "((((sum(increase(rapl_energy_joules_total{domain=\"package-0\"}[7d])) / 3600000 > 0) or ((vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[7d])))) * 0.168))) + vector($base_system_watt * 0.168)) * (1 / clamp_min(vector($psu_efficiency), 0.1))",
+          "legendFormat": "__auto",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kWh",
+          "decimals": 2,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "–"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 20,
+      "type": "stat",
+      "title": "Biaya Listrik 7 Hari",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 12,
+        "y": 20
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(((((sum(increase(rapl_energy_joules_total{domain=\"package-0\"}[7d])) / 3600000 > 0) or ((vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[7d])))) * 0.168))) + vector($base_system_watt * 0.168)) * (1 / clamp_min(vector($psu_efficiency), 0.1))) * $tarif_kwh",
+          "legendFormat": "__auto",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyIDR",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "–"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 21,
+      "type": "stat",
+      "title": "Energi 30 Hari (Wall)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 20
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "((((sum(increase(rapl_energy_joules_total{domain=\"package-0\"}[30d])) / 3600000 > 0) or ((vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[30d])))) * 0.72))) + vector($base_system_watt * 0.72)) * (1 / clamp_min(vector($psu_efficiency), 0.1))",
+          "legendFormat": "__auto",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "kWh",
+          "decimals": 2,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "purple",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "–"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 22,
+      "type": "stat",
+      "title": "Biaya Listrik 30 Hari",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 20
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(((((sum(increase(rapl_energy_joules_total{domain=\"package-0\"}[30d])) / 3600000 > 0) or ((vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[30d])))) * 0.72))) + vector($base_system_watt * 0.72)) * (1 / clamp_min(vector($psu_efficiency), 0.1))) * $tarif_kwh",
+          "legendFormat": "__auto",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyIDR",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "purple",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "–"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "auto"
+      }
+    },
+    {
+      "id": 23,
+      "type": "row",
+      "title": "Atribusi Biaya Listrik & Pemakaian RAM per Container Docker",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 24
+      }
+    },
+    {
+      "id": 24,
+      "type": "bargauge",
+      "title": "Estimasi Biaya Listrik CPU per Container (Rp/Bulan)",
+      "description": "Proporsi biaya listrik CPU bulanan berdasarkan rasio penggunaan CPU masing-masing container Docker.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 0,
+        "y": 25
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "topk(12, (sum by (name) (rate(container_cpu_usage_seconds_total{name!=\"\"}[1h])) / scalar(clamp_min(sum(rate(container_cpu_usage_seconds_total{name!=\"\"}[1h])) or vector(0.0001), 0.0001))) * scalar((((sum(rate(rapl_energy_joules_total{domain=\"package-0\"}[24h])) > 0) or (vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[24h])))))) * (1 / clamp_min(vector($psu_efficiency), 0.1)) * 0.72 * $tarif_kwh))",
+          "legendFormat": "{{name}}",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "currencyIDR",
+          "decimals": 0,
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "–"
+        },
+        "overrides": []
+      },
+      "options": {
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 25,
+      "type": "timeseries",
+      "title": "Docker Container Memory (MiB)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 12,
+        "x": 12,
+        "y": 25
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "container_memory_working_set_bytes{name!=\"\", image!=\"\"} / 1024 / 1024",
+          "legendFormat": "{{name}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "mebibytes",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 16,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 26,
+      "type": "row",
+      "title": "Kesehatan Hardware & Jaringan Server Ubuntu",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 34
+      }
+    },
+    {
+      "id": 27,
+      "type": "timeseries",
+      "title": "CPU Usage (%)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 35
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "100 - (avg by(instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100)",
+          "legendFormat": "{{instance}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 16,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 28,
+      "type": "timeseries",
+      "title": "RAM Usage (%)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 35
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "(1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100",
+          "legendFormat": "RAM Usage",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 16,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 29,
+      "type": "timeseries",
+      "title": "Disk Usage (%)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 43
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "100 * (1 - node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs\"})",
+          "legendFormat": "{{mountpoint}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 16,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 30,
+      "type": "timeseries",
+      "title": "CPU Temperature (°C)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 43
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "node_hwmon_temp_celsius",
+          "legendFormat": "{{chip}} {{sensor}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 16,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 31,
+      "type": "timeseries",
+      "title": "Network Download (Mbps)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 51
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(rate(node_network_receive_bytes_total{device!~\"lo|docker.*|veth.*|br-.*\"}[5m])) * 8 / 1000000",
+          "legendFormat": "Download",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Mbps",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 16,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 32,
+      "type": "timeseries",
+      "title": "Network Upload (Mbps)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 51
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(rate(node_network_transmit_bytes_total{device!~\"lo|docker.*|veth.*|br-.*\"}[5m])) * 8 / 1000000",
+          "legendFormat": "Upload",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "Mbps",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 16,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
       }
     }
   ]

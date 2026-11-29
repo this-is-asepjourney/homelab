@@ -28,7 +28,6 @@ echo "=========================================================="
 
 # 0. Bersihkan container yatim atau container rename yang gagal
 echo "[0/5] Membersihkan orphan/stale container (seluruh layanan aktif & volume tetap AMAN)..."
-docker rm -f rapl-exporter 2>/dev/null || true
 for stale in $(docker ps -a --format '{{.Names}}' | grep -E '^[0-9a-f]{12}_' || true); do
   docker rm -f "$stale" 2>/dev/null || true
 done
@@ -202,7 +201,7 @@ docker compose up -d psm-agent psm-web nextcloud
 
 # Tahap 5: Monitoring, Ingress Router, & Local DNS
 echo "[5/5] Memastikan Observability, Nginx Router, & CoreDNS aktif..."
-docker compose up -d --remove-orphans prometheus node-exporter cadvisor grafana uptime-kuma homelab-router homelab-dns
+docker compose up -d --remove-orphans prometheus node-exporter rapl-exporter cadvisor grafana uptime-kuma homelab-router homelab-dns
 
 echo ""
 echo "=========================================================="
