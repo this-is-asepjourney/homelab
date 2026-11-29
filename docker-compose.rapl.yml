@@ -1,0 +1,14 @@
+services:
+  rapl-exporter:
+    image: python:3.12-alpine
+    container_name: rapl-exporter
+    restart: unless-stopped
+    user: "0:0"
+    command: ["python", "-u", "/app/exporter.py"]
+    volumes:
+      - ./rapl-exporter/exporter.py:/app/exporter.py:ro
+      - /sys:/host-sys:ro
+    networks:
+      - homelab
+    security_opt:
+      - no-new-privileges:true

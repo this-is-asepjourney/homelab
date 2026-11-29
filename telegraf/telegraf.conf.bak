@@ -1,0 +1,53 @@
+[agent]
+  interval = "5s"
+  round_interval = true
+  metric_batch_size = 1000
+  metric_buffer_limit = 10000
+  flush_interval = "5s"
+  omit_hostname = true
+
+# ──────────────────────────────────────────────────────
+# OUTPUT: Prometheus Exporter (Port 9273)
+# ──────────────────────────────────────────────────────
+[[outputs.prometheus_client]]
+  listen = ":9273"
+  metric_version = 2
+  string_as_label = false
+  expiration_interval = "2m"
+
+# ──────────────────────────────────────────────────────
+# PROCESSOR: Konversi Status STS (ON/OFF) -> Angka (1/0)
+# ──────────────────────────────────────────────────────
+[[processors.enum]]
+  [[processors.enum.mapping]]
+    field = "STS"
+    [processors.enum.mapping.value_mappings]
+      ON = 1
+      OFF = 0
+
+# ──────────────────────────────────────────────────────
+# INPUT: Langganan Topik MQTT ESP32 Eternal IoT
+# ──────────────────────────────────────────────────────
+[[inputs.mqtt_consumer]]
+  servers = ["tcp://mosquitto:1883"]
+  topics = [
+    "+/SysCtrl",
+    "/SysCtrl",
+    "/Eternal/telemetry",
+    "/Eternal/suhu",
+    "/Eternal/lock",
+    "/Eternal/Power_time",
+    "/Eternal/rfid"
+  ]
+  username = "useriot"
+  password = "25022002"
+  data_format = "json"
+  name_override = "eternal_iot"
+  connection_timeout = "30s"
+  json_string_fields = [
+    "MAC", "IOT_MAC", "MCID", "IOT_MODEL", "MCIP", "STS", "VER",
+    "device", "serial", "status", "ip", "ssid", "signal_quality",
+    "air_status", "lock_state", "countdown", "last_nfc_uid",
+    "last_nfc_user", "last_nfc_role", "uid", "name", "role", "action"
+  ]
+  tag_keys = ["MAC", "MCID", "model", "device", "serial", "lock_state", "action"]
