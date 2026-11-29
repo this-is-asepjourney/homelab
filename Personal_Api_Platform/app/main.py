@@ -209,7 +209,7 @@ def create_app() -> FastAPI:
         if psm_containers_router:
             application.include_router(psm_containers_router, prefix="/api/v1")
 
-    # ── Mission Control Web Management UI ──────────────────────────────────────
+    # ── Mission Control & Eternal Attendance Web Management UI ─────────────────
     @application.get("/", response_class=HTMLResponse, include_in_schema=False)
     @application.get("/ui", response_class=HTMLResponse, include_in_schema=False)
     async def serve_mission_control_ui():
@@ -217,6 +217,14 @@ def create_app() -> FastAPI:
         if ui_file.exists():
             return HTMLResponse(content=ui_file.read_text(encoding="utf-8"))
         return HTMLResponse(content="<h1>PAP Core Gateway Running</h1><p><a href='/docs'>Swagger API Docs</a></p>")
+
+    @application.get("/eternal", response_class=HTMLResponse, include_in_schema=False)
+    @application.get("/attendance", response_class=HTMLResponse, include_in_schema=False)
+    async def serve_eternal_attendance_ui():
+        ui_file = Path(__file__).parent / "ui" / "eternal.html"
+        if ui_file.exists():
+            return HTMLResponse(content=ui_file.read_text(encoding="utf-8"))
+        return HTMLResponse(content="<h1>Eternal Attendance UI Not Found</h1>", status_code=404)
 
     # ── Agent Setup Script ─────────────────────────────────────────────────────
     @application.get("/install-agent.sh", include_in_schema=False)

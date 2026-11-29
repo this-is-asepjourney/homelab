@@ -6,7 +6,7 @@ Pipeline Arsitektur:
   Device IoT (ESP32) -> Mosquitto MQTT (:1883) -> Worker API PAP Core -> PostgreSQL (:5432) -> Dashboard Grafana
 """
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 import os
 from typing import Any, Dict, List, Optional
@@ -474,36 +474,150 @@ class NfcService:
             conn.close()
 
     @staticmethod
-    def push_to_device(user: Dict[str, Any]):
-        """Kirim profil user NFC langsung ke memori RAM/NVS ESP32 agar langsung aktif tanpa restart alat."""
-        target_ips = ["192.168.25.104"]
-        for ip in target_ips:
-            try:
-                payload = json.dumps({
-                    "uid": user.get("uid"),
-                    "nama": user.get("nama"),
-                    "username": user.get("username"),
-                    "role": user.get("role", "Operator"),
-                    "pin": user.get("pin", ""),
-                    "source": "server"
-                }).encode("utf-8")
-                req = urllib.request.Request(
-                    f"http://{ip}/api/nfc/register_user",
-                    data=payload,
-                    headers={
-                        "Content-Type": "application/json",
-                        "X-Source": "server-sync"
-                    },
-                    method="POST"
+    def get_device_ip(device_serial: str = "ETL-ESP32-001") -> str:
+        conn = get_eternal_pg_conn()
+        try:
+            with _get_cursor(conn) as cur:
+                cur.execute(
+                    "SELECT ip_address FROM iot_devices WHERE device_serial = %s LIMIT 1;",
+                    (device_serial or "ETL-ESP32-001",),
                 )
-                with urllib.request.urlopen(req, timeout=1.5):
-                    pass
-            except Exception:
-                pass
+                row = cur.fetchone()
+                ip = str((row or {}).get("ip_address") or "").strip()
+                if ip and ip not in ("0.0.0.0", "-", "None", "null"):
+                    return ip
+        except Exception:
+            pass
+        finally:
+            conn.close()
+        return "192.168.25.104"
+
+    @staticmethod
+    def push_to_device(user: Dict[str, Any], device_serial: Optional[str] = None) -> bool:
+        """Kirim profil user NFC langsung ke memori RAM/NVS ESP32 agar langsung aktif tanpa restart alat."""
+        serial = device_serial or user.get("device_serial") or "ETL-ESP32-001"
+        ip = NfcService.get_device_ip(serial)
+        try:
+            payload = json.dumps({
+                "uid": user.get("uid"),
+                "nama": user.get("nama"),
+                "username": user.get("username"),
+                "role": user.get("role", "Operator"),
+                "pin": user.get("pin", ""),
+                "source": "server",
+            }).encode("utf-8")
+            req = urllib.request.Request(
+                f"http://{ip}/api/nfc/register_user",
+                data=payload,
+                headers={
+                    "Content-Type": "application/json",
+                    "X-Source": "server-sync",
+                },
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=1.8):
+                return True
+        except Exception:
+            return False
+
+    @staticmethod
+    def _delete_from_device_hw(uid: str, device_serial: str = "ETL-ESP32-001") -> bool:
+        ip = NfcService.get_device_ip(device_serial)
+        try:
+            payload = json.dumps({"uid": _clean_uid(uid)}).encode("utf-8")
+            req = urllib.request.Request(
+                f"http://{ip}/api/rfid/delete",
+                data=payload,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=1.8):
+                return True
+        except Exception:
+            return False
+
+    @staticmethod
+    def update_user(uid: str, data: Dict[str, Any], push_to_hardware: bool = True) -> Dict[str, Any]:
+        """Update employee profile and optionally reassign their NFC card UID."""
+        old_uid = _clean_uid(uid)
+        if not old_uid:
+            raise ValueError("UID NFC wajib diisi")
+
+        existing = NfcService.get_user_by_uid(old_uid)
+        if not existing:
+            payload = dict(data)
+            payload["uid"] = _clean_uid(data.get("new_uid") or data.get("uid") or old_uid)
+            return NfcService.save_user(payload, push_to_hardware=push_to_hardware)
+
+        new_uid = _clean_uid(data.get("new_uid") or data.get("uid") or old_uid) or old_uid
+        nama = str(data.get("nama") if data.get("nama") is not None else existing["nama"]).strip() or "Pengguna NFC"
+        username = str(data.get("username") if data.get("username") is not None else existing["username"]).strip() or f"user_{new_uid[-4:].lower()}"
+        role = str(data.get("role") if data.get("role") is not None else existing["role"]).strip() or "Operator"
+        pin = str(data.get("pin") if data.get("pin") is not None else (existing.get("pin") or "")).strip()
+        is_active_raw = data.get("is_active") if "is_active" in data else existing.get("is_active", 1)
+        is_active = 1 if is_active_raw in (1, True, "1", "true", "TRUE") else 0
+        device_serial = data.get("device_serial") or existing.get("device_serial") or "ETL-ESP32-001"
+
+        conn = get_eternal_pg_conn()
+        try:
+            _ensure_tables(conn)
+            with _get_cursor(conn) as cur:
+                if new_uid != old_uid:
+                    cur.execute("SELECT 1 FROM nfc_users WHERE UPPER(uid) = %s LIMIT 1;", (new_uid,))
+                    if cur.fetchone():
+                        raise ValueError(f"UID kartu {new_uid} sudah terdaftar pada karyawan lain")
+
+                cur.execute("""
+                    UPDATE nfc_users
+                    SET uid = %s,
+                        nama = %s,
+                        username = %s,
+                        role = %s,
+                        pin = %s,
+                        is_active = %s,
+                        device_serial = %s
+                    WHERE UPPER(uid) = %s;
+                """, (new_uid, nama, username, role, pin, is_active, device_serial, old_uid))
+        finally:
+            conn.close()
+
+        saved_user = NfcService.get_user_by_uid(new_uid) or {"uid": new_uid, "status": "saved"}
+        if push_to_hardware:
+            if new_uid != old_uid or is_active == 0:
+                NfcService._delete_from_device_hw(old_uid, device_serial)
+            if is_active == 1:
+                NfcService.push_to_device(saved_user, device_serial)
+        return saved_user
+
+    @staticmethod
+    def sync_all_users_to_device(device_serial: str = "ETL-ESP32-001") -> Dict[str, Any]:
+        """Push every active employee NFC card to the ESP32 whitelist."""
+        users = [u for u in NfcService.list_users() if int(u.get("is_active") or 0) == 1]
+        ip = NfcService.get_device_ip(device_serial)
+        pushed = 0
+        failed = 0
+        errors: List[str] = []
+        for u in users:
+            ok = NfcService.push_to_device(u, device_serial)
+            if ok:
+                pushed += 1
+            else:
+                failed += 1
+                errors.append(f"{u.get('nama')} ({u.get('uid')})")
+        return {
+            "device_serial": device_serial,
+            "device_ip": ip,
+            "total": len(users),
+            "pushed": pushed,
+            "failed": failed,
+            "errors": errors[:5],
+        }
 
     @staticmethod
     def delete_user(uid: str, push_to_hardware: bool = True) -> bool:
         clean_uid = _clean_uid(uid)
+        existing = NfcService.get_user_by_uid(clean_uid)
+        device_serial = (existing or {}).get("device_serial") or "ETL-ESP32-001"
         conn = get_eternal_pg_conn()
         try:
             _ensure_tables(conn)
@@ -513,18 +627,7 @@ class NfcService:
 
             # Hapus juga dari hardware ESP32 bila dipicu dari dashboard/API server
             if push_to_hardware:
-                try:
-                    payload = json.dumps({"uid": clean_uid}).encode("utf-8")
-                    req = urllib.request.Request(
-                        "http://192.168.25.104/api/rfid/delete",
-                        data=payload,
-                        headers={"Content-Type": "application/json"},
-                        method="POST"
-                    )
-                    with urllib.request.urlopen(req, timeout=1.5):
-                        pass
-                except Exception:
-                    pass
+                NfcService._delete_from_device_hw(clean_uid, device_serial)
 
             return affected > 0
         finally:
@@ -960,3 +1063,406 @@ class NfcService:
             "is_locked": not is_working,
             "database": "postgresql"
         }
+
+    @staticmethod
+    def get_eternal_overview(device_serial: str = "ETL-ESP32-001") -> Dict[str, Any]:
+        """Return live Eternal device snapshot, today's KPI summary, DB counts, and recent telemetry."""
+        conn = get_eternal_pg_conn()
+        try:
+            _ensure_tables(conn)
+            with _get_cursor(conn) as cur:
+                cur.execute("""
+                    SELECT d.device_serial, d.device_name, d.mac_address, d.model,
+                           d.ip_address, d.ssid, d.wifi_rssi, d.temperature_c,
+                           d.humidity_pct, d.heat_index_c, d.firmware_version,
+                           d.mqtt_broker, d.status, d.uptime_sec, d.free_heap,
+                           d.air_quality,
+                           TO_CHAR(d.last_seen_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS last_seen_wib,
+                           GREATEST(0, COALESCE(EXTRACT(EPOCH FROM (NOW() - d.last_seen_at))::int, 999999)) AS seconds_since_seen,
+                           COALESCE(l.is_locked, 1) AS is_locked,
+                           COALESCE(l.lock_status, 'STANDBY') AS lock_status,
+                           COALESCE(l.work_status, 'STANDBY') AS work_status,
+                           COALESCE(l.work_elapsed_sec, 0) AS work_elapsed_sec,
+                           COALESCE(l.last_work_duration_sec, 0) AS last_work_duration_sec,
+                           COALESCE(l.last_work_duration_str, '00:00:00') AS last_work_duration_str,
+                           COALESCE(l.total_work_sec, 0) AS total_work_sec,
+                           COALESCE(l.total_work_sessions, 0) AS total_work_sessions,
+                           l.check_in_time,
+                           l.unlocked_by_uid, l.unlocked_by_name,
+                           l.unlocked_by_username, l.unlocked_by_role,
+                           TO_CHAR(l.unlocked_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS unlocked_at_wib,
+                           GREATEST(0, COALESCE(EXTRACT(EPOCH FROM (NOW() - l.unlocked_at))::int, 0)) AS since_checkin_sec,
+                           l.last_toggle_action
+                    FROM iot_devices d
+                    LEFT JOIN device_locks l ON l.device_serial = d.device_serial
+                    ORDER BY d.device_serial ASC;
+                """)
+                raw_devices = cur.fetchall() or []
+
+                devices: List[Dict[str, Any]] = []
+                active_device = None
+                for row in raw_devices:
+                    d = dict(row)
+                    sec_ago = int(d.get("seconds_since_seen") or 999999)
+                    is_online = sec_ago <= 90
+                    is_working = int(d.get("is_locked") if d.get("is_locked") is not None else 1) == 0
+                    elapsed = max(int(d.get("work_elapsed_sec") or 0), int(d.get("since_checkin_sec") or 0)) if is_working else 0
+                    d["online"] = is_online
+                    d["is_working"] = is_working
+                    d["live_elapsed_sec"] = elapsed
+                    d["live_elapsed_hms"] = _format_hms(elapsed)
+                    d["total_work_hms"] = _format_hms(int(d.get("total_work_sec") or 0))
+                    devices.append(d)
+                    if d.get("device_serial") == device_serial:
+                        active_device = d
+
+                if not active_device and devices:
+                    active_device = devices[0]
+
+                cur.execute("""
+                    SELECT
+                        COUNT(*) AS total_employees,
+                        SUM(CASE WHEN is_active = 1 THEN 1 ELSE 0 END) AS active_employees
+                    FROM nfc_users;
+                """)
+                emp_stats = dict(cur.fetchone() or {})
+
+                cur.execute("""
+                    SELECT
+                        COUNT(*) AS today_sessions,
+                        SUM(CASE WHEN status = 'COMPLETED' THEN 1 ELSE 0 END) AS today_completed,
+                        SUM(CASE WHEN status = 'WORKING' THEN 1 ELSE 0 END) AS working_now,
+                        COALESCE(SUM(
+                            CASE WHEN status = 'COMPLETED' THEN COALESCE(duration_sec, 0)
+                            ELSE GREATEST(COALESCE(duration_sec, 0), GREATEST(0, EXTRACT(EPOCH FROM (NOW() - check_in_at))::int))
+                            END
+                        ), 0)::bigint AS today_work_sec
+                    FROM work_attendance_sessions
+                    WHERE device_serial = %s
+                      AND (check_in_at AT TIME ZONE 'Asia/Jakarta')::date = (NOW() AT TIME ZONE 'Asia/Jakarta')::date;
+                """, (device_serial,))
+                today_stats = dict(cur.fetchone() or {})
+
+                cur.execute("""
+                    SELECT COUNT(*) AS denied_today
+                    FROM nfc_access_logs
+                    WHERE device_serial = %s
+                      AND action_type ILIKE '%%DENIED%%'
+                      AND (created_at AT TIME ZONE 'Asia/Jakarta')::date = (NOW() AT TIME ZONE 'Asia/Jakarta')::date;
+                """, (device_serial,))
+                denied_row = dict(cur.fetchone() or {})
+
+                cur.execute("""
+                    SELECT
+                        (SELECT COUNT(*) FROM nfc_users) AS nfc_users,
+                        (SELECT COUNT(*) FROM work_attendance_sessions) AS work_attendance_sessions,
+                        (SELECT COUNT(*) FROM nfc_access_logs) AS nfc_access_logs,
+                        (SELECT COUNT(*) FROM iot_telemetry_logs) AS iot_telemetry_logs;
+                """)
+                db_counts = dict(cur.fetchone() or {})
+
+                cur.execute("""
+                    SELECT temperature_c, humidity_pct, heat_index_c, wifi_rssi,
+                           COALESCE(work_active, CASE WHEN is_locked = 0 THEN 1 ELSE 0 END) AS work_active,
+                           TO_CHAR(recorded_at AT TIME ZONE 'Asia/Jakarta', 'HH24:MI:SS') AS time_wib
+                    FROM iot_telemetry_logs
+                    WHERE device_serial = %s AND temperature_c > 0
+                    ORDER BY recorded_at DESC
+                    LIMIT 30;
+                """, (device_serial,))
+                hist = [dict(r) for r in (cur.fetchall() or [])]
+                hist.reverse()
+
+            today_work_sec = int(today_stats.get("today_work_sec") or 0)
+            return {
+                "device_serial": device_serial,
+                "active_device": active_device,
+                "devices": devices,
+                "summary": {
+                    "total_employees": int(emp_stats.get("total_employees") or 0),
+                    "active_employees": int(emp_stats.get("active_employees") or 0),
+                    "working_now": int(today_stats.get("working_now") or 0),
+                    "today_sessions": int(today_stats.get("today_sessions") or 0),
+                    "today_completed": int(today_stats.get("today_completed") or 0),
+                    "today_work_sec": today_work_sec,
+                    "today_work_hms": _format_hms(today_work_sec),
+                    "denied_taps_today": int(denied_row.get("denied_today") or 0),
+                },
+                "db_counts": db_counts,
+                "telemetry_history": hist,
+            }
+        finally:
+            conn.close()
+
+    @staticmethod
+    def get_work_recap(
+        device_serial: Optional[str] = None,
+        from_date: Optional[str] = None,
+        to_date: Optional[str] = None,
+        uid: Optional[str] = None,
+        search: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Compute employee work-hour recap, daily breakdown, and filtered attendance sessions."""
+        wib_tz = timezone(timedelta(hours=7))
+        today_wib = datetime.now(wib_tz).date()
+
+        def _parse_date(raw: Optional[str], fallback):
+            if not raw:
+                return fallback
+            try:
+                return datetime.strptime(raw.strip()[:10], "%Y-%m-%d").date()
+            except ValueError:
+                return fallback
+
+        end_d = _parse_date(to_date, today_wib)
+        start_d = _parse_date(from_date, end_d - timedelta(days=29))
+        if start_d > end_d:
+            start_d, end_d = end_d, start_d
+
+        clean_uid = _clean_uid(uid) if uid else None
+        q = str(search or "").strip()
+        like_q = f"%{q}%" if q else None
+
+        sess_conds = ["(s.check_in_at AT TIME ZONE 'Asia/Jakarta')::date BETWEEN %s AND %s"]
+        sess_params: List[Any] = [start_d, end_d]
+        if device_serial:
+            sess_conds.append("s.device_serial = %s")
+            sess_params.append(device_serial)
+        if clean_uid:
+            sess_conds.append("UPPER(s.uid) = %s")
+            sess_params.append(clean_uid)
+        if like_q:
+            sess_conds.append("(s.nama ILIKE %s OR s.username ILIKE %s OR s.uid ILIKE %s OR s.role ILIKE %s)")
+            sess_params.extend([like_q, like_q, like_q, like_q])
+        sess_where = " AND ".join(sess_conds)
+
+        user_conds = ["1=1"]
+        user_params: List[Any] = []
+        if clean_uid:
+            user_conds.append("UPPER(u.uid) = %s")
+            user_params.append(clean_uid)
+        if like_q:
+            user_conds.append("(u.nama ILIKE %s OR u.username ILIKE %s OR u.uid ILIKE %s OR u.role ILIKE %s)")
+            user_params.extend([like_q, like_q, like_q, like_q])
+        user_where = " AND ".join(user_conds)
+
+        live_dur_sql = (
+            "CASE WHEN s.status = 'COMPLETED' THEN COALESCE(s.duration_sec, 0) "
+            "ELSE GREATEST(COALESCE(s.duration_sec, 0), GREATEST(0, EXTRACT(EPOCH FROM (NOW() - s.check_in_at))::int)) END"
+        )
+
+        conn = get_eternal_pg_conn()
+        try:
+            _ensure_tables(conn)
+            with _get_cursor(conn) as cur:
+                cur.execute(f"""
+                    SELECT s.id, s.device_serial, s.session_id, s.uid, s.nama, s.username, s.role, s.status,
+                           TO_CHAR(s.check_in_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS check_in_at,
+                           TO_CHAR(s.check_out_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS check_out_at,
+                           s.check_in_wib, s.check_out_wib,
+                           ({live_dur_sql})::int AS duration_sec,
+                           s.duration_hms, s.duration_detail,
+                           s.suhu_in, s.humidity_in, s.suhu_out, s.humidity_out, s.trigger_event
+                    FROM work_attendance_sessions s
+                    WHERE {sess_where}
+                    ORDER BY s.check_in_at DESC, s.id DESC
+                    LIMIT 200;
+                """, tuple(sess_params))
+                sessions: List[Dict[str, Any]] = []
+                for row in (cur.fetchall() or []):
+                    item = dict(row)
+                    dur = int(item.get("duration_sec") or 0)
+                    item["duration_sec"] = dur
+                    item["live_duration_hms"] = _format_hms(dur)
+                    if not item.get("duration_hms") or item.get("duration_hms") == "00:00:00" or item.get("status") == "WORKING":
+                        item["duration_hms"] = item["live_duration_hms"]
+                    sessions.append(item)
+
+                # Per-employee aggregation for selected period + all-time
+                period_sub_conds = ["(s.check_in_at AT TIME ZONE 'Asia/Jakarta')::date BETWEEN %s AND %s"]
+                period_sub_params: List[Any] = [start_d, end_d]
+                all_sub_conds = ["1=1"]
+                all_sub_params: List[Any] = []
+                if device_serial:
+                    period_sub_conds.append("s.device_serial = %s")
+                    period_sub_params.append(device_serial)
+                    all_sub_conds.append("s.device_serial = %s")
+                    all_sub_params.append(device_serial)
+
+                cur.execute(f"""
+                    WITH period_agg AS (
+                        SELECT UPPER(s.uid) AS uid_key,
+                               COUNT(*) AS p_sessions,
+                               SUM(CASE WHEN s.status = 'COMPLETED' THEN 1 ELSE 0 END) AS p_completed,
+                               SUM(CASE WHEN s.status = 'WORKING' THEN 1 ELSE 0 END) AS p_working,
+                               COALESCE(SUM({live_dur_sql}), 0)::bigint AS p_sec
+                        FROM work_attendance_sessions s
+                        WHERE {' AND '.join(period_sub_conds)}
+                        GROUP BY UPPER(s.uid)
+                    ),
+                    all_agg AS (
+                        SELECT UPPER(s.uid) AS uid_key,
+                               COUNT(*) AS a_sessions,
+                               COALESCE(SUM({live_dur_sql}), 0)::bigint AS a_sec
+                        FROM work_attendance_sessions s
+                        WHERE {' AND '.join(all_sub_conds)}
+                        GROUP BY UPPER(s.uid)
+                    )
+                    SELECT u.uid, u.nama, u.username, u.role, u.is_active, u.total_taps,
+                           COALESCE(p.p_sessions, 0) AS period_sessions,
+                           COALESCE(p.p_completed, 0) AS period_completed,
+                           COALESCE(p.p_working, 0) AS is_working_now,
+                           COALESCE(p.p_sec, 0)::bigint AS period_work_sec,
+                           GREATEST(COALESCE(u.total_sessions, 0), COALESCE(a.a_sessions, 0)) AS all_time_sessions,
+                           GREATEST(COALESCE(u.total_work_sec, 0), COALESCE(a.a_sec, 0))::bigint AS all_time_work_sec,
+                           TO_CHAR(u.last_login_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD HH24:MI:SS') AS last_login_at
+                    FROM nfc_users u
+                    LEFT JOIN period_agg p ON UPPER(u.uid) = p.uid_key
+                    LEFT JOIN all_agg a ON UPPER(u.uid) = a.uid_key
+                    WHERE {user_where}
+                    ORDER BY COALESCE(p.p_sec, 0) DESC, GREATEST(COALESCE(u.total_work_sec, 0), COALESCE(a.a_sec, 0)) DESC, u.id ASC;
+                """, tuple(period_sub_params + all_sub_params + user_params))
+
+                by_employee: List[Dict[str, Any]] = []
+                for row in (cur.fetchall() or []):
+                    emp = dict(row)
+                    p_sec = int(emp.get("period_work_sec") or 0)
+                    p_sess = int(emp.get("period_sessions") or 0)
+                    a_sec = int(emp.get("all_time_work_sec") or 0)
+                    avg_sec = (p_sec // p_sess) if p_sess > 0 else 0
+                    emp["period_work_sec"] = p_sec
+                    emp["period_work_hms"] = _format_hms(p_sec)
+                    emp["avg_session_sec"] = avg_sec
+                    emp["avg_session_hms"] = _format_hms(avg_sec)
+                    emp["all_time_work_sec"] = a_sec
+                    emp["all_time_work_hms"] = _format_hms(a_sec)
+                    emp["is_working_now"] = int(emp.get("is_working_now") or 0) > 0
+                    by_employee.append(emp)
+
+                cur.execute(f"""
+                    SELECT TO_CHAR((s.check_in_at AT TIME ZONE 'Asia/Jakarta')::date, 'YYYY-MM-DD') AS date_wib,
+                           COUNT(*) AS sessions,
+                           SUM(CASE WHEN s.status = 'COMPLETED' THEN 1 ELSE 0 END) AS completed,
+                           COALESCE(SUM({live_dur_sql}), 0)::bigint AS work_sec
+                    FROM work_attendance_sessions s
+                    WHERE {sess_where}
+                    GROUP BY (s.check_in_at AT TIME ZONE 'Asia/Jakarta')::date
+                    ORDER BY 1 ASC;
+                """, tuple(sess_params))
+                daily_breakdown: List[Dict[str, Any]] = []
+                for row in (cur.fetchall() or []):
+                    drow = dict(row)
+                    wsec = int(drow.get("work_sec") or 0)
+                    drow["work_sec"] = wsec
+                    drow["work_hms"] = _format_hms(wsec)
+                    daily_breakdown.append(drow)
+
+            total_sessions = len(sessions)
+            completed_sessions = sum(1 for s in sessions if s.get("status") == "COMPLETED")
+            working_sessions = sum(1 for s in sessions if s.get("status") == "WORKING")
+            total_work_sec = sum(int(s.get("duration_sec") or 0) for s in sessions)
+            avg_session_sec = (total_work_sec // total_sessions) if total_sessions > 0 else 0
+
+            return {
+                "filters": {
+                    "from_date": start_d.isoformat(),
+                    "to_date": end_d.isoformat(),
+                    "device_serial": device_serial or "ALL",
+                    "uid": clean_uid,
+                    "search": q or None,
+                },
+                "totals": {
+                    "total_sessions": total_sessions,
+                    "completed_sessions": completed_sessions,
+                    "working_sessions": working_sessions,
+                    "total_work_sec": total_work_sec,
+                    "total_work_hms": _format_hms(total_work_sec),
+                    "avg_session_sec": avg_session_sec,
+                    "avg_session_hms": _format_hms(avg_session_sec),
+                },
+                "by_employee": by_employee,
+                "daily_breakdown": daily_breakdown,
+                "sessions": sessions,
+            }
+        finally:
+            conn.close()
+
+    @staticmethod
+    def force_checkout_session(session_id: int) -> Dict[str, Any]:
+        """Manually check-out an active WORKING session from the admin web UI."""
+        conn = get_eternal_pg_conn()
+        try:
+            _ensure_tables(conn)
+            with _get_cursor(conn) as cur:
+                cur.execute("""
+                    SELECT id, device_serial, uid, nama, username, role, status,
+                           GREATEST(0, EXTRACT(EPOCH FROM (NOW() - check_in_at))::int) AS elapsed_sec
+                    FROM work_attendance_sessions
+                    WHERE id = %s
+                    LIMIT 1;
+                """, (session_id,))
+                row = cur.fetchone()
+                if not row:
+                    raise ValueError(f"Sesi absensi #{session_id} tidak ditemukan")
+                if row["status"] != "WORKING":
+                    return {"status": "already_completed", "session_id": session_id}
+
+                dur_sec = int(row.get("elapsed_sec") or 0)
+                dur_hms = _format_hms(dur_sec)
+                wib_now = datetime.now(timezone(timedelta(hours=7))).strftime("%Y-%m-%d %H:%M:%S WIB")
+
+                cur.execute("""
+                    UPDATE work_attendance_sessions
+                    SET status = 'COMPLETED',
+                        check_out_at = NOW(),
+                        check_out_wib = COALESCE(check_out_wib, %s),
+                        duration_sec = GREATEST(COALESCE(duration_sec, 0), %s),
+                        duration_hms = %s,
+                        duration_detail = COALESCE(duration_detail, 'Check-Out Manual Admin Web'),
+                        trigger_event = 'ADMIN_WEB_CHECKOUT',
+                        updated_at = NOW()
+                    WHERE id = %s;
+                """, (wib_now, dur_sec, dur_hms, session_id))
+
+                cur.execute("""
+                    UPDATE nfc_users
+                    SET total_work_sec = COALESCE(total_work_sec, 0) + %s,
+                        total_sessions = COALESCE(total_sessions, 0) + 1,
+                        last_login_at = NOW()
+                    WHERE UPPER(uid) = %s;
+                """, (dur_sec, _clean_uid(row["uid"])))
+
+                cur.execute("""
+                    UPDATE device_locks
+                    SET is_locked = 1,
+                        lock_status = 'STANDBY',
+                        work_status = 'STANDBY',
+                        work_elapsed_sec = 0,
+                        last_work_duration_sec = %s,
+                        last_work_duration_str = %s,
+                        last_toggle_action = 'ADMIN_WEB_CHECKOUT',
+                        updated_at = NOW()
+                    WHERE device_serial = %s AND UPPER(COALESCE(unlocked_by_uid, '')) = %s;
+                """, (dur_sec, dur_hms, row["device_serial"], _clean_uid(row["uid"])))
+
+                return {
+                    "status": "success",
+                    "session_id": session_id,
+                    "uid": row["uid"],
+                    "nama": row["nama"],
+                    "duration_sec": dur_sec,
+                    "duration_hms": dur_hms,
+                }
+        finally:
+            conn.close()
+
+    @staticmethod
+    def delete_session(session_id: int) -> bool:
+        conn = get_eternal_pg_conn()
+        try:
+            _ensure_tables(conn)
+            with _get_cursor(conn) as cur:
+                cur.execute("DELETE FROM work_attendance_sessions WHERE id = %s;", (session_id,))
+                return cur.rowcount > 0
+        finally:
+            conn.close()

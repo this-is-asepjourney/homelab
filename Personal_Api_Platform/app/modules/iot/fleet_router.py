@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 import time
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from pydantic import BaseModel, field_validator
 from sqlalchemy.orm import Session
 
@@ -732,7 +732,8 @@ def create_nfc_user(payload: dict):
     """Register or update an NFC user with name, username, and role."""
     from app.modules.iot.nfc_service import NfcService
     try:
-        saved = NfcService.save_user(payload)
+        push_hw = bool(payload.get("push_to_hardware", True))
+        saved = NfcService.save_user(payload, push_to_hardware=push_hw)
         return {"status": "success", "message": "Pengguna NFC berhasil disimpan!", "data": saved}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
@@ -740,12 +741,12 @@ def create_nfc_user(payload: dict):
 
 @compat_devices_router.put("/api/nfc/users/{uid}")
 def update_nfc_user(uid: str, payload: dict):
-    """Update role, identity, or active status for a specific NFC UID."""
+    """Update role, identity, active status, or reassign NFC UID for an employee."""
     from app.modules.iot.nfc_service import NfcService
     try:
-        payload["uid"] = uid
-        saved = NfcService.save_user(payload)
-        return {"status": "success", "message": "Identitas & Role NFC berhasil diperbarui!", "data": saved}
+        push_hw = bool(payload.get("push_to_hardware", True))
+        saved = NfcService.update_user(uid, payload, push_to_hardware=push_hw)
+        return {"status": "success", "message": "Identitas karyawan & kartu NFC berhasil diperbarui!", "data": saved}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -835,6 +836,195 @@ def list_work_attendance(
         return {"status": "success", "data": sessions, "total": len(sessions)}
     except Exception as e:
         return {"status": "error", "message": str(e), "data": []}
+
+
+@compat_devices_router.get("/api/eternal/overview")
+def eternal_overview(
+    device_serial: str = Query("ETL-ESP32-001"),
+    db: Session = Depends(get_db),
+):
+    """Unified Eternal Attendance & Device state synchronized with MQTT, PostgreSQL, Prometheus & Fleet."""
+    from app.modules.iot.nfc_service import NfcService
+    from app.services.mqtt_influx_consumer import mqtt_influx_consumer
+
+    overview = NfcService.get_eternal_overview(device_serial=device_serial)
+
+    try:
+        mqtt_status = mqtt_influx_consumer.get_status()
+    except Exception as e:
+        mqtt_status = {"running": False, "connected": False, "error": str(e)}
+
+    try:
+        prom_health = PrometheusAdapter().check_health()
+    except Exception as e:
+        prom_health = {"reachable": False, "error": str(e)}
+
+    try:
+        fleet_stats = FleetService(db).get_fleet_stats()
+    except Exception:
+        fleet_stats = {}
+
+    return {
+        "status": "success",
+        "data": {
+            **overview,
+            "server_modules": {
+                "mqtt_worker": mqtt_status,
+                "postgresql": {
+                    "connected": True,
+                    "database": "eternal_iot",
+                    "tables": overview.get("db_counts", {}),
+                },
+                "prometheus": prom_health,
+                "grafana": {
+                    "dashboard_uid": "eternal-iot-main",
+                    "path": "/d/eternal-iot-main",
+                },
+                "fleet_stats": fleet_stats,
+            },
+        },
+    }
+
+
+@compat_devices_router.get("/api/eternal/recap")
+def eternal_work_recap(
+    device_serial: Optional[str] = Query(None),
+    from_date: Optional[str] = Query(None),
+    to_date: Optional[str] = Query(None),
+    uid: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),
+):
+    """Employee work-hour recap, daily breakdown, and attendance sessions."""
+    from app.modules.iot.nfc_service import NfcService
+    try:
+        recap = NfcService.get_work_recap(
+            device_serial=device_serial,
+            from_date=from_date,
+            to_date=to_date,
+            uid=uid,
+            search=search,
+        )
+        return {"status": "success", "data": recap}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@compat_devices_router.get("/api/eternal/recap/export.csv")
+def export_eternal_recap_csv(
+    device_serial: Optional[str] = Query(None),
+    from_date: Optional[str] = Query(None),
+    to_date: Optional[str] = Query(None),
+    uid: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),
+):
+    """Export filtered Eternal work attendance sessions as CSV (UTF-8 BOM)."""
+    import csv
+    import io
+    from app.modules.iot.nfc_service import NfcService
+
+    recap = NfcService.get_work_recap(
+        device_serial=device_serial,
+        from_date=from_date,
+        to_date=to_date,
+        uid=uid,
+        search=search,
+    )
+    buf = io.StringIO()
+    writer = csv.writer(buf)
+    writer.writerow([
+        "ID", "Device", "UID", "Nama", "Username", "Role", "Status",
+        "Waktu Masuk", "Waktu Pulang", "Durasi (detik)", "Durasi (HH:MM:SS)",
+        "Detail Durasi", "Suhu Masuk (C)", "Kelembapan Masuk (%)",
+        "Suhu Pulang (C)", "Kelembapan Pulang (%)", "Trigger Event",
+    ])
+    for s in recap.get("sessions", []):
+        writer.writerow([
+            s.get("id"),
+            s.get("device_serial"),
+            s.get("uid"),
+            s.get("nama"),
+            s.get("username"),
+            s.get("role"),
+            s.get("status"),
+            s.get("check_in_wib") or s.get("check_in_at"),
+            s.get("check_out_wib") or s.get("check_out_at") or "",
+            s.get("duration_sec") or 0,
+            s.get("duration_hms") or "00:00:00",
+            s.get("duration_detail") or "",
+            s.get("suhu_in") if s.get("suhu_in") is not None else "",
+            s.get("humidity_in") if s.get("humidity_in") is not None else "",
+            s.get("suhu_out") if s.get("suhu_out") is not None else "",
+            s.get("humidity_out") if s.get("humidity_out") is not None else "",
+            s.get("trigger_event") or "",
+        ])
+
+    csv_bytes = ("\ufeff" + buf.getvalue()).encode("utf-8")
+    return Response(
+        content=csv_bytes,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="rekap-absensi-eternal.csv"'},
+    )
+
+
+@compat_devices_router.post("/api/eternal/device/command")
+def eternal_device_command(payload: dict):
+    """Send remote command to ESP32 Eternal via MQTT or sync active NFC whitelist."""
+    from app.modules.iot.nfc_service import NfcService
+    from app.services.mqtt_influx_consumer import mqtt_influx_consumer
+
+    cmd = str((payload or {}).get("cmd") or "").strip().lower()
+    device_serial = str((payload or {}).get("device_serial") or "ETL-ESP32-001").strip()
+
+    if cmd == "sync_users":
+        res = NfcService.sync_all_users_to_device(device_serial=device_serial)
+        return {
+            "status": "success",
+            "message": f"Sinkronisasi selesai: {res['pushed']}/{res['total']} kartu terkirim ke ESP32 ({res['device_ip']})",
+            "data": res,
+        }
+
+    allowed_cmds = {"checkin", "checkout", "toggle", "on", "off", "unlock", "lock"}
+    if cmd not in allowed_cmds:
+        raise HTTPException(status_code=400, detail=f"Command '{cmd}' tidak dikenal")
+
+    pub = mqtt_influx_consumer.publish_command(
+        "/Eternal/lock/cmd",
+        {"cmd": cmd, "device_serial": device_serial, "source": "pap-web"},
+    )
+    if not pub.get("ok"):
+        raise HTTPException(status_code=502, detail=f"Gagal publish MQTT: {pub.get('error', 'unknown')}")
+
+    return {
+        "status": "success",
+        "message": f"Perintah '{cmd}' berhasil dikirim ke /Eternal/lock/cmd",
+        "data": pub,
+    }
+
+
+@compat_devices_router.post("/api/eternal/sessions/{session_id}/checkout")
+def eternal_force_checkout(session_id: int):
+    """Manually check-out an active WORKING session."""
+    from app.modules.iot.nfc_service import NfcService
+    try:
+        res = NfcService.force_checkout_session(session_id)
+        return {"status": "success", "message": f"Sesi #{session_id} berhasil di-checkout.", "data": res}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@compat_devices_router.delete("/api/eternal/sessions/{session_id}")
+def eternal_delete_session(session_id: int):
+    """Delete an attendance session record."""
+    from app.modules.iot.nfc_service import NfcService
+    try:
+        ok = NfcService.delete_session(session_id)
+        if not ok:
+            raise HTTPException(status_code=404, detail="Sesi absensi tidak ditemukan")
+        return {"status": "success", "message": f"Sesi #{session_id} berhasil dihapus."}
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @compat_devices_router.post("/api/nfc/handshake")

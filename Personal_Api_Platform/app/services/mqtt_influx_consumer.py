@@ -588,6 +588,58 @@ class MqttPgConsumer:
                 except Exception:
                     pass
 
+    def publish_command(self, topic: str, payload: Dict[str, Any]) -> Dict[str, Any]:
+        """Publish a remote command to Mosquitto MQTT (reuses live worker client or short one-shot connection)."""
+        body = json.dumps(payload)
+        if self.client and self.connected:
+            try:
+                info = self.client.publish(topic, body, qos=0)
+                if info.rc == 0:
+                    return {
+                        "ok": True,
+                        "topic": topic,
+                        "broker": f"{self.host}:{self.port}",
+                        "payload": payload,
+                        "mode": "worker_client",
+                    }
+            except Exception:
+                pass
+
+        try:
+            import paho.mqtt.client as mqtt
+
+            try:
+                tmp_client = mqtt.Client(
+                    mqtt.CallbackAPIVersion.VERSION2,
+                    client_id=f"pap-cmd-{int(time.time() * 1000) % 100000}",
+                )
+            except Exception:
+                tmp_client = mqtt.Client(client_id=f"pap-cmd-{int(time.time() * 1000) % 100000}")
+
+            if self.username:
+                tmp_client.username_pw_set(self.username, self.password)
+            tmp_client.connect(self.host, self.port, keepalive=15)
+            tmp_client.loop_start()
+            info = tmp_client.publish(topic, body, qos=0)
+            info.wait_for_publish(timeout=3.0)
+            tmp_client.loop_stop()
+            tmp_client.disconnect()
+            return {
+                "ok": True,
+                "topic": topic,
+                "broker": f"{self.host}:{self.port}",
+                "payload": payload,
+                "mode": "oneshot_client",
+            }
+        except Exception as e:
+            return {
+                "ok": False,
+                "topic": topic,
+                "broker": f"{self.host}:{self.port}",
+                "payload": payload,
+                "error": str(e),
+            }
+
 
 # Global singleton instance
 mqtt_influx_consumer = MqttPgConsumer()

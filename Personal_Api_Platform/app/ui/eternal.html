@@ -1,0 +1,1438 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Eternal Attendance &amp; IoT Manager</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🕒</text></svg>">
+  <style>
+    :root {
+      --bg-dark: #060a14;
+      --bg-surface: #0b1222;
+      --bg-card: #111a2e;
+      --bg-card-alt: #0d1527;
+      --border: #1f2e4d;
+      --border-strong: #2d426b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --dim: #64748b;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --cyan: #06b6d4;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --purple: #8b5cf6;
+      --radius: 12px;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+    body {
+      background: radial-gradient(circle at 12% 0%, #0f1c3a 0%, var(--bg-dark) 48%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.82em;
+      background: rgba(15, 23, 42, 0.85);
+      padding: 0.14rem 0.45rem;
+      border-radius: 6px;
+      border: 1px solid rgba(59, 130, 246, 0.25);
+      color: #93c5fd;
+    }
+    header {
+      background: rgba(10, 17, 34, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 0.85rem 1.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.85rem;
+      position: sticky;
+      top: 0;
+      z-index: 60;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.45);
+    }
+    .brand { display: flex; align-items: center; gap: 0.8rem; }
+    .brand-icon {
+      font-size: 1.55rem;
+      background: linear-gradient(135deg, #059669, #2563eb);
+      border-radius: 11px;
+      padding: 7px 11px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 0 18px rgba(16, 185, 129, 0.35);
+    }
+    .brand-title {
+      font-size: 1.15rem;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+      background: linear-gradient(90deg, #ffffff, #6ee7b7);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .brand-sub { font-size: 0.74rem; color: var(--muted); }
+    .header-right { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      padding: 0.3rem 0.7rem;
+      border-radius: 9999px;
+      font-size: 0.73rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .badge-success { background: rgba(16, 185, 129, 0.14); color: #34d399; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .badge-info { background: rgba(59, 130, 246, 0.14); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.35); }
+    .badge-cyan { background: rgba(6, 182, 212, 0.14); color: #22d3ee; border: 1px solid rgba(6, 182, 212, 0.35); }
+    .badge-warning { background: rgba(245, 158, 11, 0.15); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35); }
+    .badge-danger { background: rgba(239, 68, 68, 0.15); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.35); }
+    .badge-purple { background: rgba(139, 92, 246, 0.14); color: #c084fc; border: 1px solid rgba(139, 92, 246, 0.35); }
+    .badge-muted { background: rgba(148, 163, 184, 0.12); color: #cbd5e1; border: 1px solid rgba(148, 163, 184, 0.25); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; display: inline-block; box-shadow: 0 0 8px currentColor; }
+    .dot-pulse { animation: pulse 1.6s infinite; }
+    @keyframes pulse { 0%, 100% { transform: scale(0.95); opacity: 0.75; } 50% { transform: scale(1.28); opacity: 1; } }
+
+    .btn {
+      padding: 0.44rem 0.85rem;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.38rem;
+      transition: all 0.16s;
+      text-decoration: none;
+      color: #fff;
+      background: #1a2742;
+      border-color: var(--border-strong);
+    }
+    .btn:hover { background: #24365b; transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; transform: none; }
+    .btn-primary { background: linear-gradient(135deg, #2563eb, #1d4ed8); border-color: #60a5fa; }
+    .btn-primary:hover { background: linear-gradient(135deg, #1d4ed8, #1e40af); }
+    .btn-success { background: linear-gradient(135deg, #059669, #047857); border-color: #34d399; }
+    .btn-success:hover { background: linear-gradient(135deg, #047857, #065f46); }
+    .btn-warning { background: rgba(245, 158, 11, 0.18); border-color: rgba(245, 158, 11, 0.45); color: #fcd34d; }
+    .btn-warning:hover { background: rgba(245, 158, 11, 0.3); }
+    .btn-danger { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.45); color: #fca5a5; }
+    .btn-danger:hover { background: rgba(239, 68, 68, 0.3); }
+    .btn-sm { padding: 0.28rem 0.58rem; font-size: 0.72rem; border-radius: 6px; }
+    .btn-active { background: var(--primary); border-color: #60a5fa; color: #fff; }
+
+    .nav-tabs {
+      display: flex;
+      gap: 0.45rem;
+      padding: 0.6rem 1.5rem;
+      background: rgba(8, 13, 26, 0.94);
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+      position: sticky;
+      top: 59px;
+      z-index: 50;
+    }
+    .nav-tab {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      padding: 0.48rem 1rem;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      transition: all 0.16s;
+      white-space: nowrap;
+    }
+    .nav-tab:hover { color: #fff; background: rgba(255, 255, 255, 0.05); }
+    .nav-tab.active {
+      color: #fff;
+      background: linear-gradient(135deg, #1d4ed8, #2563eb);
+      border-color: #60a5fa;
+      box-shadow: 0 0 14px rgba(37, 99, 235, 0.35);
+    }
+
+    main { flex: 1; padding: 1.25rem 1.5rem; max-width: 1480px; width: 100%; margin: 0 auto; }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; animation: fadeIn 0.18s ease-out; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 0.9rem;
+      margin-bottom: 1.2rem;
+    }
+    .kpi-card {
+      background: linear-gradient(180deg, rgba(20, 31, 56, 0.92), rgba(13, 21, 39, 0.96));
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem 1.15rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+    }
+    .kpi-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      color: var(--muted);
+      font-weight: 700;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .kpi-value { font-size: 1.5rem; font-weight: 800; color: #fff; letter-spacing: -0.3px; }
+    .kpi-sub { font-size: 0.75rem; color: var(--muted); line-height: 1.4; }
+
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 1.15rem; margin-bottom: 1.2rem; }
+    .grid-3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.15rem; margin-bottom: 1.2rem; }
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.15rem;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+      margin-bottom: 1.15rem;
+    }
+    .card-title {
+      font-size: 0.96rem;
+      font-weight: 700;
+      margin-bottom: 0.85rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.6rem;
+      flex-wrap: wrap;
+      color: #f1f5f9;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 0.55rem;
+      align-items: center;
+      flex-wrap: wrap;
+      margin-bottom: 0.95rem;
+      background: rgba(8, 15, 31, 0.65);
+      border: 1px solid var(--border);
+      padding: 0.75rem 0.9rem;
+      border-radius: 10px;
+    }
+    .form-control {
+      background: #080f1f;
+      border: 1px solid var(--border-strong);
+      border-radius: 8px;
+      padding: 0.44rem 0.7rem;
+      color: #fff;
+      font-size: 0.8rem;
+    }
+    .form-control:focus { outline: none; border-color: var(--primary); }
+    .form-group { display: flex; flex-direction: column; gap: 0.3rem; margin-bottom: 0.85rem; }
+    .form-label { font-size: 0.76rem; font-weight: 600; color: var(--muted); }
+
+    .table-wrap { width: 100%; overflow-x: auto; border-radius: 9px; border: 1px solid var(--border); }
+    table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    th {
+      background: #0b1326;
+      color: var(--muted);
+      font-weight: 700;
+      text-align: left;
+      padding: 0.62rem 0.75rem;
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+      font-size: 0.73rem;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+    }
+    td {
+      padding: 0.62rem 0.75rem;
+      border-bottom: 1px solid rgba(31, 46, 77, 0.55);
+      color: #e2e8f0;
+      vertical-align: middle;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: rgba(59, 130, 246, 0.06); }
+
+    .status-list { list-style: none; display: flex; flex-direction: column; gap: 0.55rem; }
+    .status-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.6rem;
+      padding: 0.6rem 0.85rem;
+      background: rgba(6, 10, 20, 0.6);
+      border-radius: 8px;
+      font-size: 0.81rem;
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .chart-box {
+      width: 100%;
+      min-height: 210px;
+      background: rgba(6, 11, 23, 0.65);
+      border: 1px solid rgba(59, 130, 246, 0.18);
+      border-radius: 10px;
+      padding: 0.75rem;
+    }
+
+    .modal-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      backdrop-filter: blur(5px);
+      z-index: 100;
+      align-items: center;
+      justify-content: center;
+      padding: 1rem;
+    }
+    .modal-backdrop.active { display: flex; }
+    .modal-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 560px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 1.3rem;
+      box-shadow: 0 25px 40px rgba(0, 0, 0, 0.75);
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 1rem;
+      padding-bottom: 0.65rem;
+      border-bottom: 1px solid var(--border);
+    }
+    .modal-title { font-size: 1.02rem; font-weight: 700; }
+    .modal-close { background: none; border: none; color: var(--muted); font-size: 1.4rem; cursor: pointer; }
+
+    .toast {
+      position: fixed;
+      right: 1.25rem;
+      bottom: 1.25rem;
+      z-index: 120;
+      padding: 0.7rem 1rem;
+      border-radius: 10px;
+      font-size: 0.82rem;
+      font-weight: 600;
+      background: #10203a;
+      border: 1px solid var(--primary);
+      color: #f8fafc;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6);
+      display: none;
+      max-width: 380px;
+    }
+    .toast.show { display: block; animation: fadeIn 0.2s ease-out; }
+    .uid-chip { cursor: pointer; transition: border-color 0.15s; }
+    .uid-chip:hover { border-color: #60a5fa; color: #fff; }
+    footer {
+      border-top: 1px solid var(--border);
+      padding: 0.85rem 1.5rem;
+      text-align: center;
+      font-size: 0.74rem;
+      color: var(--muted);
+      background: #050912;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="brand">
+      <div class="brand-icon">🕒</div>
+      <div>
+        <div class="brand-title">Eternal Attendance &amp; IoT Manager</div>
+        <div class="brand-sub">Absensi Kerja NFC &bull; Rekap Jam Kerja &bull; Sinkronisasi ESP32 v3.2.0 &bull; PostgreSQL &bull; MQTT</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <select class="form-control" id="select-device-serial" onchange="onDeviceChange()" style="font-weight:600;">
+        <option value="ETL-ESP32-001">ETL-ESP32-001</option>
+      </select>
+      <span class="badge badge-muted" id="hdr-device-pill"><span class="dot"></span> Memuat...</span>
+      <span class="badge badge-info" id="hdr-work-pill">STANDBY</span>
+      <button class="btn btn-sm" id="btn-auto-refresh" onclick="toggleAutoRefresh()">⏱️ Auto 10s: ON</button>
+      <button class="btn btn-primary btn-sm" onclick="refreshAll(true)">🔄 Refresh</button>
+      <a class="btn btn-sm" id="link-grafana-eternal" href="http://192.168.25.105:3000/d/eternal-iot-main" target="_blank">📊 Grafana</a>
+      <a class="btn btn-sm" href="/">🛡️ PAP Core</a>
+    </div>
+  </header>
+
+  <nav class="nav-tabs">
+    <button class="nav-tab active" id="nav-tab-recap" onclick="switchTab('tab-recap')">📊 Rekap Jam Kerja</button>
+    <button class="nav-tab" id="nav-tab-employees" onclick="switchTab('tab-employees')">👥 List Karyawan &amp; CRUD NFC</button>
+    <button class="nav-tab" id="nav-tab-device" onclick="switchTab('tab-device')">📟 Keadaan Device &amp; Modul Server</button>
+  </nav>
+
+  <main>
+    <!-- 4 KPI CARDS -->
+    <section class="kpi-grid">
+      <div class="kpi-card" style="border-left: 4px solid var(--success);">
+        <div class="kpi-label">
+          <span>Status Kerja Aktif</span>
+          <span class="badge badge-info" id="kpi-work-badge">STANDBY</span>
+        </div>
+        <div class="kpi-value" id="kpi-active-worker">Standby</div>
+        <div class="kpi-sub">
+          Durasi berjalan: <b id="kpi-live-stopwatch" style="color:#34d399; font-family: ui-monospace, monospace;">00:00:00</b><br>
+          <span id="kpi-checkin-time">Belum ada pekerja check-in</span>
+        </div>
+      </div>
+
+      <div class="kpi-card" style="border-left: 4px solid var(--primary);">
+        <div class="kpi-label">
+          <span>Absensi Hari Ini (WIB)</span>
+          <span class="badge badge-info" id="kpi-today-sessions">0 sesi</span>
+        </div>
+        <div class="kpi-value" id="kpi-today-hms">00:00:00</div>
+        <div class="kpi-sub" id="kpi-today-sub">Selesai: 0 &bull; Sedang bekerja: 0</div>
+      </div>
+
+      <div class="kpi-card" style="border-left: 4px solid var(--purple);">
+        <div class="kpi-label">
+          <span>Karyawan &amp; Whitelist NFC</span>
+          <span class="badge badge-purple" id="kpi-emp-badge">0 aktif</span>
+        </div>
+        <div class="kpi-value" id="kpi-emp-total">0 Orang</div>
+        <div class="kpi-sub" id="kpi-emp-sub">Tap ditolak hari ini: 0</div>
+      </div>
+
+      <div class="kpi-card" style="border-left: 4px solid var(--cyan);">
+        <div class="kpi-label">
+          <span>Device &amp; Sinkronisasi Server</span>
+          <span class="badge badge-cyan" id="kpi-temp-badge">-- °C</span>
+        </div>
+        <div class="kpi-value" id="kpi-rssi-val">-- dBm</div>
+        <div class="kpi-sub" id="kpi-modules-inline">MQTT: -- &bull; PG: -- &bull; Prom: --</div>
+      </div>
+    </section>
+
+    <!-- TAB 1: REKAP JAM KERJA -->
+    <section id="tab-recap" class="tab-content active">
+      <div class="toolbar">
+        <button class="btn btn-sm" id="preset-today" onclick="applyDatePreset('today')">Hari Ini</button>
+        <button class="btn btn-sm" id="preset-7d" onclick="applyDatePreset('7d')">7 Hari</button>
+        <button class="btn btn-sm btn-active" id="preset-30d" onclick="applyDatePreset('30d')">30 Hari</button>
+        <button class="btn btn-sm" id="preset-month" onclick="applyDatePreset('month')">Bulan Ini</button>
+        <span style="color:var(--border-strong)">|</span>
+        <label class="form-label" for="recap-from" style="margin:0;">Dari</label>
+        <input type="date" id="recap-from" class="form-control">
+        <label class="form-label" for="recap-to" style="margin:0;">Sampai</label>
+        <input type="date" id="recap-to" class="form-control">
+        <select id="recap-employee-filter" class="form-control">
+          <option value="">Semua Karyawan</option>
+        </select>
+        <input type="text" id="recap-search" class="form-control" placeholder="Cari nama / UID / role..." style="min-width:190px;" onkeydown="if(event.key==='Enter')loadRecap()">
+        <button class="btn btn-primary btn-sm" onclick="loadRecap()">🔍 Terapkan</button>
+        <button class="btn btn-success btn-sm" onclick="exportRecapCsv()">📥 Export CSV</button>
+      </div>
+
+      <div class="grid-2">
+        <div class="card" style="margin-bottom:0;">
+          <div class="card-title">
+            <span>📈 Grafik Jam Kerja Harian</span>
+            <span class="badge badge-info" id="recap-range-badge">30 Hari Terakhir</span>
+          </div>
+          <div class="kpi-grid" style="grid-template-columns: repeat(4, minmax(110px, 1fr)); margin-bottom:0.8rem;">
+            <div class="status-item" style="flex-direction:column; align-items:flex-start;">
+              <span style="font-size:0.7rem; color:var(--muted);">Total Sesi</span>
+              <b id="recap-tot-sessions" style="font-size:1.15rem;">0</b>
+            </div>
+            <div class="status-item" style="flex-direction:column; align-items:flex-start;">
+              <span style="font-size:0.7rem; color:var(--muted);">Selesai</span>
+              <b id="recap-tot-completed" style="font-size:1.15rem; color:#60a5fa;">0</b>
+            </div>
+            <div class="status-item" style="flex-direction:column; align-items:flex-start;">
+              <span style="font-size:0.7rem; color:var(--muted);">Total Jam</span>
+              <b id="recap-tot-hms" style="font-size:1.15rem; color:#34d399;">00:00:00</b>
+            </div>
+            <div class="status-item" style="flex-direction:column; align-items:flex-start;">
+              <span style="font-size:0.7rem; color:var(--muted);">Rata-rata/Sesi</span>
+              <b id="recap-avg-hms" style="font-size:1.15rem; color:#c084fc;">00:00:00</b>
+            </div>
+          </div>
+          <div class="chart-box" id="recap-daily-chart">
+            <div style="color:var(--muted); text-align:center; padding-top:4rem;">Memuat grafik...</div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:0;">
+          <div class="card-title">
+            <span>🏆 Rekap Jam Kerja per Karyawan</span>
+            <span class="badge badge-purple" id="recap-emp-count">0 karyawan</span>
+          </div>
+          <div class="table-wrap" style="max-height: 315px; overflow-y: auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Karyawan</th>
+                  <th>Role</th>
+                  <th>Sesi</th>
+                  <th>Jam Periode</th>
+                  <th>Rata-rata</th>
+                  <th>Total Akumulasi</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-recap-employee">
+                <tr><td colspan="6" style="text-align:center; color:var(--muted);">Memuat data...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:1.15rem;">
+        <div class="card-title">
+          <span>🕒 Detail Sesi Absensi Kerja (Check-In / Check-Out)</span>
+          <span class="badge badge-cyan" id="recap-sess-count">0 baris</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Nama</th>
+                <th>UID / Role</th>
+                <th>Status</th>
+                <th>Masuk (WIB)</th>
+                <th>Pulang (WIB)</th>
+                <th>Durasi</th>
+                <th>Suhu (In / Out)</th>
+                <th>Trigger</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-recap-sessions">
+              <tr><td colspan="9" style="text-align:center; color:var(--muted);">Memuat sesi...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: LIST KARYAWAN & CRUD NFC -->
+    <section id="tab-employees" class="tab-content">
+      <div class="toolbar">
+        <input type="text" id="emp-search" class="form-control" placeholder="Cari nama, username, UID NFC..." style="min-width:230px;" oninput="renderEmployeesTable()">
+        <select id="emp-role-filter" class="form-control" onchange="renderEmployeesTable()">
+          <option value="">Semua Role</option>
+          <option value="Superadmin">Superadmin</option>
+          <option value="Supervisor">Supervisor</option>
+          <option value="Operator">Operator</option>
+          <option value="Staff">Staff</option>
+        </select>
+        <select id="emp-status-filter" class="form-control" onchange="renderEmployeesTable()">
+          <option value="">Semua Status</option>
+          <option value="1">Aktif</option>
+          <option value="0">Nonaktif</option>
+        </select>
+        <button class="btn btn-success btn-sm" onclick="openEmployeeModal(null)">➕ Tambah Karyawan &amp; NFC</button>
+        <button class="btn btn-warning btn-sm" onclick="registerFromLatestTap()">📡 Ambil UID Tap Terakhir</button>
+        <button class="btn btn-primary btn-sm" id="btn-sync-whitelist" onclick="syncWhitelistToEsp32()">📤 Sync Semua ke ESP32</button>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>👥 Daftar Karyawan &amp; Kartu NFC Terdaftar</span>
+          <span class="badge badge-info" id="emp-table-count">0 karyawan</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Karyawan</th>
+                <th>UID Kartu NFC</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th>Total Tap</th>
+                <th>Total Sesi</th>
+                <th>Akumulasi Jam</th>
+                <th>Terakhir Absen</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-employees">
+              <tr><td colspan="9" style="text-align:center; color:var(--muted);">Memuat daftar karyawan...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>📟 Log Tap NFC Terbaru (Auto Deteksi Kartu Belum Terdaftar)</span>
+          <button class="btn btn-sm" onclick="loadTapLogs()">🔄 Muat Ulang Log</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Waktu</th>
+                <th>Nama</th>
+                <th>UID Kartu</th>
+                <th>Role</th>
+                <th>Aksi</th>
+                <th>Durasi</th>
+                <th>Quick Action</th>
+              </tr>
+            </thead>
+            <tbody id="tbody-tap-logs">
+              <tr><td colspan="7" style="text-align:center; color:var(--muted);">Memuat log tap...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: KEADAAN DEVICE & MODUL SERVER -->
+    <section id="tab-device" class="tab-content">
+      <div class="grid-2">
+        <div class="card" style="margin-bottom:0;">
+          <div class="card-title">
+            <span>📟 Status Hardware ESP32 Eternal</span>
+            <span class="badge badge-muted" id="dev-online-badge">Checking...</span>
+          </div>
+          <ul class="status-list" id="list-device-specs">
+            <li class="status-item"><span>Memuat detail device...</span></li>
+          </ul>
+          <div style="margin-top:1rem; display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <button class="btn btn-success btn-sm" onclick="sendDeviceCommand('checkin')">▶️ Remote Check-In</button>
+            <button class="btn btn-warning btn-sm" onclick="sendDeviceCommand('checkout')">⏹️ Remote Check-Out</button>
+            <button class="btn btn-sm" onclick="sendDeviceCommand('toggle')">🔁 Toggle Status</button>
+            <button class="btn btn-primary btn-sm" onclick="sendDeviceCommand('sync_users')">📤 Sync Whitelist ke ESP32</button>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom:0;">
+          <div class="card-title">
+            <span>🔗 Sinkronisasi Modul Server</span>
+            <span class="badge badge-cyan" id="srv-sync-badge">Sinkron</span>
+          </div>
+          <ul class="status-list" id="list-server-modules">
+            <li class="status-item"><span>Memeriksa modul server...</span></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:1.15rem;">
+        <div class="card-title">
+          <span>🌡️ Sensor Ruangan Kerja (DHT11) — 30 Sampel Terakhir</span>
+          <span class="badge badge-info" id="dev-air-quality">Kualitas Udara: --</span>
+        </div>
+        <div class="kpi-grid" style="grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); margin-bottom:0.9rem;">
+          <div class="status-item" style="flex-direction:column; align-items:flex-start;">
+            <span style="font-size:0.7rem; color:var(--muted);">Suhu Udara</span>
+            <b id="sens-temp" style="font-size:1.3rem; color:#fb923c;">-- °C</b>
+          </div>
+          <div class="status-item" style="flex-direction:column; align-items:flex-start;">
+            <span style="font-size:0.7rem; color:var(--muted);">Kelembapan</span>
+            <b id="sens-hum" style="font-size:1.3rem; color:#38bdf8;">-- %</b>
+          </div>
+          <div class="status-item" style="flex-direction:column; align-items:flex-start;">
+            <span style="font-size:0.7rem; color:var(--muted);">Heat Index</span>
+            <b id="sens-hi" style="font-size:1.3rem; color:#f87171;">-- °C</b>
+          </div>
+          <div class="status-item" style="flex-direction:column; align-items:flex-start;">
+            <span style="font-size:0.7rem; color:var(--muted);">Durasi Sesi Terakhir</span>
+            <b id="sens-last-dur" style="font-size:1.3rem; color:#34d399;">00:00:00</b>
+          </div>
+        </div>
+        <div class="chart-box" id="device-sensor-chart">
+          <div style="color:var(--muted); text-align:center; padding-top:4rem;">Memuat grafik sensor...</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- MODAL TAMBAH / EDIT KARYAWAN & NFC -->
+  <div class="modal-backdrop" id="modal-employee">
+    <div class="modal-box">
+      <div class="modal-header">
+        <div class="modal-title" id="modal-emp-title">➕ Tambah Karyawan &amp; Kartu NFC</div>
+        <button class="modal-close" onclick="closeEmployeeModal()">&times;</button>
+      </div>
+      <form onsubmit="submitEmployeeForm(event)">
+        <input type="hidden" id="emp-edit-mode" value="create">
+        <input type="hidden" id="emp-original-uid" value="">
+
+        <div class="form-group">
+          <label class="form-label" for="emp-uid">UID Kartu NFC</label>
+          <div style="display:flex; gap:0.5rem;">
+            <input type="text" id="emp-uid" class="form-control" required placeholder="Contoh: 058E208F87A200" style="flex:1; font-family:ui-monospace, monospace; text-transform:uppercase;">
+            <button type="button" class="btn btn-warning btn-sm" onclick="fillLatestTapUid()">📡 Scan Tap Terakhir</button>
+          </div>
+        </div>
+
+        <div class="grid-2" style="grid-template-columns: 1fr 1fr; gap:0.75rem; margin-bottom:0;">
+          <div class="form-group">
+            <label class="form-label" for="emp-nama">Nama Lengkap</label>
+            <input type="text" id="emp-nama" class="form-control" required placeholder="Nama karyawan">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="emp-username">Username</label>
+            <input type="text" id="emp-username" class="form-control" placeholder="username">
+          </div>
+        </div>
+
+        <div class="grid-3" style="grid-template-columns: 1fr 1fr 1fr; gap:0.75rem; margin-bottom:0;">
+          <div class="form-group">
+            <label class="form-label" for="emp-role">Role / Jabatan</label>
+            <select id="emp-role" class="form-control">
+              <option value="Operator">Operator</option>
+              <option value="Supervisor">Supervisor</option>
+              <option value="Staff">Staff</option>
+              <option value="Admin">Admin</option>
+              <option value="Superadmin">Superadmin</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="emp-pin">PIN (Opsional)</label>
+            <input type="text" id="emp-pin" class="form-control" placeholder="Kosongkan jika tidak perlu">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="emp-active">Status Kartu</label>
+            <select id="emp-active" class="form-control">
+              <option value="1">Aktif</option>
+              <option value="0">Nonaktif</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group" style="flex-direction:row; align-items:center; gap:0.5rem;">
+          <input type="checkbox" id="emp-push-hw" checked>
+          <label for="emp-push-hw" class="form-label" style="margin:0; cursor:pointer;">Otomatis sinkronkan ke memori whitelist ESP32 setelah disimpan</label>
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:0.55rem; margin-top:1rem;">
+          <button type="button" class="btn btn-sm" onclick="closeEmployeeModal()">Batal</button>
+          <button type="submit" class="btn btn-success" id="btn-save-emp">💾 Simpan Karyawan &amp; NFC</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast-box"></div>
+
+  <footer>
+    Eternal Attendance &amp; IoT Manager &bull; Terintegrasi dengan PAP Core Gateway (:8000), Mosquitto MQTT (:1883), PostgreSQL <code>eternal_iot</code> (:5432), Prometheus (:9090), dan Grafana (:3000)
+  </footer>
+
+  <script>
+    const state = {
+      deviceSerial: 'ETL-ESP32-001',
+      autoRefresh: true,
+      refreshTimer: null,
+      stopwatchTimer: null,
+      isWorking: false,
+      liveElapsedSec: 0,
+      employees: [],
+      tapLogs: [],
+      overview: null,
+      recap: null
+    };
+
+    function esc(v) {
+      return String(v == null ? '' : v)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function fmtHms(sec) {
+      const s = Math.max(0, Math.floor(Number(sec) || 0));
+      const h = Math.floor(s / 3600);
+      const m = Math.floor((s % 3600) / 60);
+      const r = s % 60;
+      return [h, m, r].map((n) => String(n).padStart(2, '0')).join(':');
+    }
+
+    function fmtBytes(b) {
+      const n = Number(b) || 0;
+      if (n >= 1048576) return (n / 1048576).toFixed(2) + ' MB';
+      if (n >= 1024) return (n / 1024).toFixed(1) + ' KB';
+      return n + ' B';
+    }
+
+    function showToast(msg, type = 'info') {
+      const box = document.getElementById('toast-box');
+      if (!box) return;
+      box.textContent = msg;
+      box.style.borderColor = type === 'error' ? '#ef4444' : (type === 'success' ? '#10b981' : '#3b82f6');
+      box.classList.add('show');
+      clearTimeout(box._timer);
+      box._timer = setTimeout(() => box.classList.remove('show'), 3600);
+    }
+
+    async function apiFetch(url, opts = {}) {
+      const res = await fetch(url, opts);
+      let data = null;
+      const text = await res.text();
+      try { data = text ? JSON.parse(text) : {}; } catch (_) { data = { detail: text }; }
+      if (!res.ok) {
+        throw new Error((data && (data.detail || data.message)) || ('HTTP ' + res.status));
+      }
+      return data;
+    }
+
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-content').forEach((el) => el.classList.remove('active'));
+      document.querySelectorAll('.nav-tab').forEach((el) => el.classList.remove('active'));
+      const target = document.getElementById(tabId);
+      const navBtn = document.getElementById('nav-' + tabId);
+      if (target) target.classList.add('active');
+      if (navBtn) navBtn.classList.add('active');
+    }
+
+    function toggleAutoRefresh() {
+      state.autoRefresh = !state.autoRefresh;
+      const btn = document.getElementById('btn-auto-refresh');
+      if (btn) btn.textContent = state.autoRefresh ? '⏱️ Auto 10s: ON' : '⏸️ Auto 10s: OFF';
+      if (state.refreshTimer) clearInterval(state.refreshTimer);
+      if (state.autoRefresh) {
+        state.refreshTimer = setInterval(() => refreshAll(false), 10000);
+      }
+    }
+
+    function startStopwatchLoop() {
+      if (state.stopwatchTimer) clearInterval(state.stopwatchTimer);
+      state.stopwatchTimer = setInterval(() => {
+        if (state.isWorking) {
+          state.liveElapsedSec += 1;
+          const el = document.getElementById('kpi-live-stopwatch');
+          if (el) el.textContent = fmtHms(state.liveElapsedSec);
+        }
+      }, 1000);
+    }
+
+    function wibDateStr(offsetDays = 0) {
+      const now = new Date(Date.now() + 7 * 3600 * 1000 + offsetDays * 86400 * 1000);
+      return now.toISOString().slice(0, 10);
+    }
+
+    function applyDatePreset(preset, triggerLoad = true) {
+      ['preset-today', 'preset-7d', 'preset-30d', 'preset-month'].forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.remove('btn-active');
+      });
+      const toEl = document.getElementById('recap-to');
+      const fromEl = document.getElementById('recap-from');
+      const today = wibDateStr(0);
+      toEl.value = today;
+
+      if (preset === 'today') {
+        fromEl.value = today;
+        document.getElementById('preset-today').classList.add('btn-active');
+        document.getElementById('recap-range-badge').textContent = 'Hari Ini';
+      } else if (preset === '7d') {
+        fromEl.value = wibDateStr(-6);
+        document.getElementById('preset-7d').classList.add('btn-active');
+        document.getElementById('recap-range-badge').textContent = '7 Hari Terakhir';
+      } else if (preset === 'month') {
+        fromEl.value = today.slice(0, 8) + '01';
+        document.getElementById('preset-month').classList.add('btn-active');
+        document.getElementById('recap-range-badge').textContent = 'Bulan Ini';
+      } else {
+        fromEl.value = wibDateStr(-29);
+        document.getElementById('preset-30d').classList.add('btn-active');
+        document.getElementById('recap-range-badge').textContent = '30 Hari Terakhir';
+      }
+      if (triggerLoad) loadRecap();
+    }
+
+    function updateGrafanaLink() {
+      const link = document.getElementById('link-grafana-eternal');
+      if (!link) return;
+      const h = window.location.hostname || '192.168.25.105';
+      if (h.endsWith('tailscale.homelab')) {
+        link.href = 'http://grafana.tailscale.homelab/d/eternal-iot-main';
+      } else if (h.endsWith('.homelab')) {
+        link.href = 'http://grafana.homelab/d/eternal-iot-main';
+      } else {
+        link.href = 'http://' + h + ':3000/d/eternal-iot-main';
+      }
+    }
+
+    async function loadOverview() {
+      const res = await apiFetch('/api/eternal/overview?device_serial=' + encodeURIComponent(state.deviceSerial));
+      const ov = res.data || {};
+      state.overview = ov;
+
+      const sel = document.getElementById('select-device-serial');
+      if (sel && Array.isArray(ov.devices) && ov.devices.length) {
+        const cur = state.deviceSerial;
+        sel.innerHTML = ov.devices.map((d) =>
+          `<option value="${esc(d.device_serial)}" ${d.device_serial === cur ? 'selected' : ''}>${esc(d.device_serial)} — ${esc(d.device_name || 'Eternal')}</option>`
+        ).join('');
+      }
+
+      const dev = ov.active_device || {};
+      const sum = ov.summary || {};
+      const mods = ov.server_modules || {};
+      const isOnline = !!dev.online;
+      const isWorking = !!dev.is_working;
+
+      state.isWorking = isWorking;
+      state.liveElapsedSec = Number(dev.live_elapsed_sec || 0);
+
+      const devPill = document.getElementById('hdr-device-pill');
+      devPill.className = 'badge ' + (isOnline ? 'badge-success' : 'badge-danger');
+      devPill.innerHTML = `<span class="dot ${isOnline ? 'dot-pulse' : ''}"></span> ${isOnline ? 'ONLINE' : 'OFFLINE'} (${dev.seconds_since_seen != null ? dev.seconds_since_seen + 's' : '--'})`;
+
+      const workPill = document.getElementById('hdr-work-pill');
+      workPill.className = 'badge ' + (isWorking ? 'badge-success' : 'badge-info');
+      workPill.textContent = isWorking ? 'SEDANG BEKERJA' : 'STANDBY';
+
+      const kpiBadge = document.getElementById('kpi-work-badge');
+      kpiBadge.className = 'badge ' + (isWorking ? 'badge-success' : 'badge-info');
+      kpiBadge.textContent = isWorking ? 'WORKING' : 'STANDBY';
+
+      document.getElementById('kpi-active-worker').textContent = isWorking ? (dev.unlocked_by_name || 'Pekerja Aktif') : 'Standby';
+      document.getElementById('kpi-live-stopwatch').textContent = isWorking ? fmtHms(state.liveElapsedSec) : '00:00:00';
+      document.getElementById('kpi-checkin-time').textContent = isWorking
+        ? (`Masuk: ${dev.check_in_time || dev.unlocked_at_wib || '-'} (${dev.unlocked_by_role || '-'})`)
+        : (`Sesi terakhir: ${dev.last_work_duration_str || '00:00:00'}`);
+
+      document.getElementById('kpi-today-sessions').textContent = `${sum.today_sessions || 0} sesi`;
+      document.getElementById('kpi-today-hms').textContent = sum.today_work_hms || '00:00:00';
+      document.getElementById('kpi-today-sub').textContent = `Selesai: ${sum.today_completed || 0} • Sedang bekerja: ${sum.working_now || 0}`;
+
+      document.getElementById('kpi-emp-badge').textContent = `${sum.active_employees || 0} aktif`;
+      document.getElementById('kpi-emp-total').textContent = `${sum.total_employees || 0} Orang`;
+      document.getElementById('kpi-emp-sub').textContent = `Tap ditolak hari ini: ${sum.denied_taps_today || 0}`;
+
+      const tempVal = dev.temperature_c != null ? Number(dev.temperature_c).toFixed(1) : '--';
+      document.getElementById('kpi-temp-badge').textContent = `${tempVal} °C / ${dev.humidity_pct != null ? Math.round(dev.humidity_pct) : '--'}%`;
+      document.getElementById('kpi-rssi-val').textContent = `${dev.wifi_rssi != null ? dev.wifi_rssi : '--'} dBm`;
+
+      const mqttOk = !!(mods.mqtt_worker && mods.mqtt_worker.connected);
+      const pgOk = !!(mods.postgresql && mods.postgresql.connected);
+      const promOk = !!(mods.prometheus && mods.prometheus.reachable);
+      document.getElementById('kpi-modules-inline').textContent =
+        `MQTT: ${mqttOk ? 'OK' : 'OFF'} • PG: ${pgOk ? 'OK' : 'ERR'} • Prom: ${promOk ? 'OK' : 'STANDBY'}`;
+
+      renderDeviceTab(dev, mods, ov.telemetry_history || []);
+    }
+
+    function renderDeviceTab(dev, mods, history) {
+      const onlineBadge = document.getElementById('dev-online-badge');
+      onlineBadge.className = 'badge ' + (dev.online ? 'badge-success' : 'badge-danger');
+      onlineBadge.textContent = dev.online ? `ONLINE (${dev.seconds_since_seen}s lalu)` : 'OFFLINE (>90s)';
+
+      const specs = [
+        ['Nama & Serial', `${esc(dev.device_name || 'Eternal')} (${esc(dev.device_serial || '-')})`],
+        ['Model & Firmware', `${esc(dev.model || 'Eternal-ESP32')} • v${esc(dev.firmware_version || '3.2.0')}`],
+        ['IP & MAC Address', `<code>${esc(dev.ip_address || '-')}</code> • <code>${esc(dev.mac_address || '-')}</code>`],
+        ['WiFi SSID & RSSI', `${esc(dev.ssid || '-')} (${dev.wifi_rssi ?? '--'} dBm)`],
+        ['Uptime & Free Heap', `${fmtHms(dev.uptime_sec || 0)} • ${fmtBytes(dev.free_heap || 0)}`],
+        ['Status Absensi Device', `${dev.is_working ? '<span class="badge badge-success">WORKING</span>' : '<span class="badge badge-info">STANDBY</span>'} ${dev.is_working ? esc(dev.unlocked_by_name || '') : ''}`],
+        ['Akumulasi Device', `${dev.total_work_sessions || 0} sesi • ${esc(dev.total_work_hms || '00:00:00')}`],
+        ['Terakhir Terlihat (WIB)', `${esc(dev.last_seen_wib || '-')}`]
+      ];
+      document.getElementById('list-device-specs').innerHTML = specs.map(([k, v]) =>
+        `<li class="status-item"><span style="color:var(--muted);">${k}</span><b>${v}</b></li>`
+      ).join('');
+
+      const mqtt = mods.mqtt_worker || {};
+      const pg = mods.postgresql || {};
+      const tbls = pg.tables || {};
+      const prom = mods.prometheus || {};
+      const fleet = mods.fleet_stats || {};
+
+      const modRows = [
+        ['Mosquitto MQTT Worker', mqtt.connected ? `<span class="badge badge-success">Connected (${mqtt.messages_count || 0} msg)</span>` : '<span class="badge badge-danger">Disconnected</span>'],
+        ['Broker & Topik Terakhir', `<code>${esc(mqtt.broker || 'mosquitto:1883')}</code> • <code>${esc(mqtt.last_topic || '-')}</code>`],
+        ['PostgreSQL eternal_iot', pg.connected ? `<span class="badge badge-success">Terhubung</span> (${tbls.nfc_users || 0} user, ${tbls.work_attendance_sessions || 0} sesi)` : '<span class="badge badge-danger">Error</span>'],
+        ['Prometheus Metrics', prom.reachable ? '<span class="badge badge-success">Reachable (:9090)</span>' : '<span class="badge badge-warning">Standby</span>'],
+        ['Grafana Dashboard', `<code>eternal-iot-main</code> • <a href="${esc(document.getElementById('link-grafana-eternal').href)}" target="_blank" style="color:#60a5fa;">Buka</a>`],
+        ['PAP IoT Fleet Registry', `${fleet.online ?? 0}/${fleet.total ?? 0} device online`]
+      ];
+      document.getElementById('list-server-modules').innerHTML = modRows.map(([k, v]) =>
+        `<li class="status-item"><span style="color:var(--muted);">${k}</span><span>${v}</span></li>`
+      ).join('');
+
+      document.getElementById('dev-air-quality').textContent = `Kualitas Udara: ${dev.air_quality || '-'}`;
+      document.getElementById('sens-temp').textContent = `${dev.temperature_c != null ? Number(dev.temperature_c).toFixed(1) : '--'} °C`;
+      document.getElementById('sens-hum').textContent = `${dev.humidity_pct != null ? Number(dev.humidity_pct).toFixed(0) : '--'} %`;
+      document.getElementById('sens-hi').textContent = `${dev.heat_index_c != null ? Number(dev.heat_index_c).toFixed(1) : '--'} °C`;
+      document.getElementById('sens-last-dur').textContent = dev.last_work_duration_str || '00:00:00';
+
+      renderSensorChart(history);
+    }
+
+    function renderSensorChart(points) {
+      const box = document.getElementById('device-sensor-chart');
+      if (!points || points.length < 2) {
+        box.innerHTML = '<div style="color:var(--muted); text-align:center; padding-top:4rem;">Belum cukup sampel sensor untuk menggambar grafik.</div>';
+        return;
+      }
+      const W = 720, H = 190, padL = 36, padR = 16, padT = 18, padB = 26;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const temps = points.map((p) => Number(p.temperature_c || 0));
+      const hums = points.map((p) => Number(p.humidity_pct || 0));
+      const tMin = Math.floor(Math.min(...temps) - 2);
+      const tMax = Math.ceil(Math.max(...temps) + 2);
+
+      const xPos = (i) => padL + (i / (points.length - 1)) * plotW;
+      const yTemp = (v) => padT + plotH - ((v - tMin) / Math.max(1, tMax - tMin)) * plotH;
+      const yHum = (v) => padT + plotH - (Math.min(100, Math.max(0, v)) / 100) * plotH;
+
+      const tLine = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${xPos(i).toFixed(1)},${yTemp(Number(p.temperature_c || 0)).toFixed(1)}`).join(' ');
+      const hLine = points.map((p, i) => `${i === 0 ? 'M' : 'L'}${xPos(i).toFixed(1)},${yHum(Number(p.humidity_pct || 0)).toFixed(1)}`).join(' ');
+
+      box.innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:190px; display:block;">
+          <line x1="${padL}" y1="${padT}" x2="${padL}" y2="${H - padB}" stroke="#243559" stroke-width="1"/>
+          <line x1="${padL}" y1="${H - padB}" x2="${W - padR}" y2="${H - padB}" stroke="#243559" stroke-width="1"/>
+          <path d="${hLine}" fill="none" stroke="#38bdf8" stroke-width="2" stroke-dasharray="4,3"/>
+          <path d="${tLine}" fill="none" stroke="#fb923c" stroke-width="2.5"/>
+          <text x="${padL + 6}" y="13" fill="#fb923c" font-size="11" font-weight="700">● Suhu (°C: ${tMin}–${tMax})</text>
+          <text x="${padL + 150}" y="13" fill="#38bdf8" font-size="11" font-weight="700">● Kelembapan (%: 0–100)</text>
+          <text x="${padL}" y="${H - 6}" fill="#94a3b8" font-size="10">${esc(points[0].time_wib || '')}</text>
+          <text x="${W - padR - 48}" y="${H - 6}" fill="#94a3b8" font-size="10">${esc(points[points.length - 1].time_wib || '')}</text>
+        </svg>`;
+    }
+
+    function renderDailyChart(days) {
+      const box = document.getElementById('recap-daily-chart');
+      if (!days || !days.length) {
+        box.innerHTML = '<div style="color:var(--muted); text-align:center; padding-top:4rem;">Belum ada data absensi pada rentang tanggal ini.</div>';
+        return;
+      }
+      const slice = days.slice(-14);
+      const W = 580, H = 190, padL = 36, padR = 14, padT = 18, padB = 34;
+      const plotW = W - padL - padR, plotH = H - padT - padB;
+      const maxHrs = Math.max(1, ...slice.map((d) => (Number(d.work_sec || 0) / 3600)));
+      const barW = Math.max(10, Math.min(28, (plotW / slice.length) * 0.62));
+      const step = plotW / slice.length;
+
+      const bars = slice.map((d, i) => {
+        const hrs = Number(d.work_sec || 0) / 3600;
+        const bh = Math.max(2, (hrs / maxHrs) * plotH);
+        const x = padL + i * step + (step - barW) / 2;
+        const y = padT + plotH - bh;
+        const lbl = (d.date_wib || '').slice(5);
+        return `
+          <g>
+            <title>${esc(d.date_wib)}: ${esc(d.work_hms)} (${d.sessions} sesi)</title>
+            <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${bh.toFixed(1)}" rx="4" fill="#3b82f6"/>
+            <text x="${(x + barW / 2).toFixed(1)}" y="${(y - 4).toFixed(1)}" text-anchor="middle" fill="#cbd5e1" font-size="9">${hrs.toFixed(1)}j</text>
+            <text x="${(x + barW / 2).toFixed(1)}" y="${H - 12}" text-anchor="middle" fill="#94a3b8" font-size="9">${esc(lbl)}</text>
+          </g>`;
+      }).join('');
+
+      box.innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:190px; display:block;">
+          <line x1="${padL}" y1="${padT + plotH}" x2="${W - padR}" y2="${padT + plotH}" stroke="#243559" stroke-width="1"/>
+          ${bars}
+        </svg>`;
+    }
+
+    async function loadRecap() {
+      const params = new URLSearchParams();
+      params.set('device_serial', state.deviceSerial);
+      const fromVal = document.getElementById('recap-from').value;
+      const toVal = document.getElementById('recap-to').value;
+      const uidVal = document.getElementById('recap-employee-filter').value;
+      const searchVal = document.getElementById('recap-search').value.trim();
+      if (fromVal) params.set('from_date', fromVal);
+      if (toVal) params.set('to_date', toVal);
+      if (uidVal) params.set('uid', uidVal);
+      if (searchVal) params.set('search', searchVal);
+
+      const res = await apiFetch('/api/eternal/recap?' + params.toString());
+      const rec = res.data || {};
+      state.recap = rec;
+
+      const tot = rec.totals || {};
+      document.getElementById('recap-tot-sessions').textContent = tot.total_sessions || 0;
+      document.getElementById('recap-tot-completed').textContent = tot.completed_sessions || 0;
+      document.getElementById('recap-tot-hms').textContent = tot.total_work_hms || '00:00:00';
+      document.getElementById('recap-avg-hms').textContent = tot.avg_session_hms || '00:00:00';
+
+      renderDailyChart(rec.daily_breakdown || []);
+
+      const byEmp = rec.by_employee || [];
+      document.getElementById('recap-emp-count').textContent = `${byEmp.length} karyawan`;
+      const empBody = document.getElementById('tbody-recap-employee');
+      empBody.innerHTML = byEmp.length ? byEmp.map((e) => `
+        <tr>
+          <td>
+            <b>${esc(e.nama)}</b>
+            ${e.is_working_now ? '<span class="badge badge-success" style="margin-left:4px; padding:1px 6px; font-size:0.65rem;">WORKING</span>' : ''}
+            <div style="font-size:0.72rem; color:var(--muted);">${esc(e.username)}</div>
+          </td>
+          <td><span class="badge badge-info">${esc(e.role)}</span></td>
+          <td>${e.period_sessions || 0}</td>
+          <td><b style="color:#34d399; font-family:ui-monospace, monospace;">${esc(e.period_work_hms)}</b></td>
+          <td style="font-family:ui-monospace, monospace;">${esc(e.avg_session_hms)}</td>
+          <td><span style="font-family:ui-monospace, monospace;">${esc(e.all_time_work_hms)}</span> <small style="color:var(--muted);">(${e.all_time_sessions || 0}x)</small></td>
+        </tr>
+      `).join('') : '<tr><td colspan="6" style="text-align:center; color:var(--muted);">Tidak ada data karyawan.</td></tr>';
+
+      const sess = rec.sessions || [];
+      document.getElementById('recap-sess-count').textContent = `${sess.length} sesi`;
+      const sessBody = document.getElementById('tbody-recap-sessions');
+      sessBody.innerHTML = sess.length ? sess.map((s) => {
+        const isW = s.status === 'WORKING';
+        const suhuIn = s.suhu_in != null ? Number(s.suhu_in).toFixed(1) + '°' : '–';
+        const suhuOut = s.suhu_out != null ? Number(s.suhu_out).toFixed(1) + '°' : '–';
+        return `
+          <tr>
+            <td><b>${esc(s.nama)}</b><div style="font-size:0.72rem; color:var(--muted);">${esc(s.username || '')}</div></td>
+            <td><code>${esc(s.uid)}</code><div style="font-size:0.72rem; color:var(--muted); margin-top:2px;">${esc(s.role)}</div></td>
+            <td>${isW ? '<span class="badge badge-success">SEDANG BEKERJA</span>' : '<span class="badge badge-info">SELESAI</span>'}</td>
+            <td>${esc(s.check_in_wib || s.check_in_at || '-')}</td>
+            <td>${esc(s.check_out_wib || s.check_out_at || '–')}</td>
+            <td><b style="font-family:ui-monospace, monospace; color:${isW ? '#34d399' : '#f8fafc'};">${esc(s.duration_hms || '00:00:00')}</b></td>
+            <td>${suhuIn} / ${suhuOut}</td>
+            <td><code>${esc(s.trigger_event || '-')}</code></td>
+            <td style="white-space:nowrap;">
+              ${isW ? `<button class="btn btn-warning btn-sm" onclick="forceCheckout(${s.id})">⏹️ Pulang</button>` : ''}
+              <button class="btn btn-danger btn-sm" onclick="deleteSession(${s.id})">🗑️</button>
+            </td>
+          </tr>`;
+      }).join('') : '<tr><td colspan="9" style="text-align:center; color:var(--muted);">Belum ada sesi absensi pada periode ini.</td></tr>';
+    }
+
+    function exportRecapCsv() {
+      const params = new URLSearchParams();
+      params.set('device_serial', state.deviceSerial);
+      const fromVal = document.getElementById('recap-from').value;
+      const toVal = document.getElementById('recap-to').value;
+      const uidVal = document.getElementById('recap-employee-filter').value;
+      const searchVal = document.getElementById('recap-search').value.trim();
+      if (fromVal) params.set('from_date', fromVal);
+      if (toVal) params.set('to_date', toVal);
+      if (uidVal) params.set('uid', uidVal);
+      if (searchVal) params.set('search', searchVal);
+      window.open('/api/eternal/recap/export.csv?' + params.toString(), '_blank');
+    }
+
+    async function loadEmployees() {
+      const res = await apiFetch('/api/nfc/users');
+      state.employees = res.data || [];
+
+      const filterSel = document.getElementById('recap-employee-filter');
+      if (filterSel) {
+        const cur = filterSel.value;
+        filterSel.innerHTML = '<option value="">Semua Karyawan</option>' + state.employees.map((u) =>
+          `<option value="${esc(u.uid)}" ${u.uid === cur ? 'selected' : ''}>${esc(u.nama)} (${esc(u.role)})</option>`
+        ).join('');
+      }
+      renderEmployeesTable();
+    }
+
+    function renderEmployeesTable() {
+      const q = (document.getElementById('emp-search').value || '').trim().toLowerCase();
+      const roleF = document.getElementById('emp-role-filter').value;
+      const statusF = document.getElementById('emp-status-filter').value;
+
+      const list = state.employees.filter((u) => {
+        if (roleF && String(u.role || '') !== roleF) return false;
+        if (statusF !== '' && String(u.is_active) !== statusF) return false;
+        if (q) {
+          const hay = `${u.nama || ''} ${u.username || ''} ${u.uid || ''} ${u.role || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      document.getElementById('emp-table-count').textContent = `${list.length} dari ${state.employees.length} karyawan`;
+      const tbody = document.getElementById('tbody-employees');
+      tbody.innerHTML = list.length ? list.map((u) => {
+        const active = Number(u.is_active) === 1;
+        return `
+          <tr>
+            <td><b>${esc(u.nama)}</b><div style="font-size:0.72rem; color:var(--muted);">@${esc(u.username)}</div></td>
+            <td><code class="uid-chip" title="Klik untuk salin UID" onclick="copyUid('${esc(u.uid)}')">${esc(u.uid)}</code></td>
+            <td><span class="badge badge-info">${esc(u.role)}</span></td>
+            <td>${active ? '<span class="badge badge-success">Aktif</span>' : '<span class="badge badge-danger">Nonaktif</span>'}</td>
+            <td>${u.total_taps || 0}</td>
+            <td>${u.total_sessions || 0}</td>
+            <td><b style="font-family:ui-monospace, monospace; color:#34d399;">${fmtHms(u.total_work_sec || 0)}</b></td>
+            <td>${esc(u.last_login_at || '–')}</td>
+            <td style="white-space:nowrap; display:flex; gap:0.3rem; flex-wrap:wrap;">
+              <button class="btn btn-sm" onclick="openEmployeeModal('${esc(u.uid)}')">✏️ Edit</button>
+              <button class="btn btn-sm ${active ? 'btn-warning' : 'btn-success'}" onclick="toggleEmployeeActive('${esc(u.uid)}', ${active ? 0 : 1})">${active ? '⏸️ Nonaktif' : '▶️ Aktifkan'}</button>
+              <button class="btn btn-danger btn-sm" onclick="deleteEmployee('${esc(u.uid)}', '${esc(u.nama)}')">🗑️</button>
+            </td>
+          </tr>`;
+      }).join('') : '<tr><td colspan="9" style="text-align:center; color:var(--muted);">Tidak ada karyawan cocok.</td></tr>';
+    }
+
+    async function loadTapLogs() {
+      const res = await apiFetch('/api/nfc/logs?limit=40');
+      state.tapLogs = res.data || [];
+      const tbody = document.getElementById('tbody-tap-logs');
+      const knownUids = new Set(state.employees.map((u) => String(u.uid || '').toUpperCase()));
+
+      tbody.innerHTML = state.tapLogs.length ? state.tapLogs.map((l) => {
+        const act = String(l.action_type || '').toUpperCase();
+        const isDenied = act.includes('DENIED');
+        const isIn = !isDenied && (act.includes('CHECK_IN') || act.includes('CHECKIN') || act.includes('UNLOCK') || act.includes('TAP_ON'));
+        const badge = isDenied
+          ? '<span class="badge badge-danger">DITOLAK</span>'
+          : (isIn ? '<span class="badge badge-success">MASUK</span>' : '<span class="badge badge-info">PULANG</span>');
+        const unregistered = !knownUids.has(String(l.uid || '').toUpperCase());
+        return `
+          <tr>
+            <td>${esc(l.created_at)}</td>
+            <td><b>${esc(l.nama)}</b></td>
+            <td><code>${esc(l.uid)}</code></td>
+            <td>${esc(l.role)}</td>
+            <td>${badge} <small style="color:var(--muted);">${esc(l.action_type)}</small></td>
+            <td style="font-family:ui-monospace, monospace;">${Number(l.work_duration_sec || 0) > 0 ? esc(l.work_duration_hms || fmtHms(l.work_duration_sec)) : '–'}</td>
+            <td>
+              ${unregistered ? `<button class="btn btn-success btn-sm" onclick="openEmployeeModalWithUid('${esc(l.uid)}')">➕ Daftarkan Kartu</button>` : '<span style="color:var(--dim); font-size:0.74rem;">Terdaftar</span>'}
+            </td>
+          </tr>`;
+      }).join('') : '<tr><td colspan="7" style="text-align:center; color:var(--muted);">Belum ada log tap NFC.</td></tr>';
+    }
+
+    function copyUid(uid) {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(uid).then(() => showToast('UID disalin: ' + uid, 'success')).catch(() => {});
+      }
+    }
+
+    function openEmployeeModal(uid) {
+      const modal = document.getElementById('modal-employee');
+      const modeEl = document.getElementById('emp-edit-mode');
+      const origEl = document.getElementById('emp-original-uid');
+      const titleEl = document.getElementById('modal-emp-title');
+
+      if (uid) {
+        const u = state.employees.find((x) => String(x.uid).toUpperCase() === String(uid).toUpperCase());
+        if (!u) return;
+        modeEl.value = 'edit';
+        origEl.value = u.uid;
+        titleEl.textContent = `✏️ Edit Karyawan: ${u.nama}`;
+        document.getElementById('emp-uid').value = u.uid;
+        document.getElementById('emp-nama').value = u.nama || '';
+        document.getElementById('emp-username').value = u.username || '';
+        document.getElementById('emp-role').value = u.role || 'Operator';
+        document.getElementById('emp-pin').value = u.pin || '';
+        document.getElementById('emp-active').value = String(u.is_active ?? 1);
+      } else {
+        modeEl.value = 'create';
+        origEl.value = '';
+        titleEl.textContent = '➕ Tambah Karyawan & Kartu NFC';
+        document.getElementById('emp-uid').value = '';
+        document.getElementById('emp-nama').value = '';
+        document.getElementById('emp-username').value = '';
+        document.getElementById('emp-role').value = 'Operator';
+        document.getElementById('emp-pin').value = '';
+        document.getElementById('emp-active').value = '1';
+      }
+      document.getElementById('emp-push-hw').checked = true;
+      modal.classList.add('active');
+    }
+
+    function openEmployeeModalWithUid(uid) {
+      openEmployeeModal(null);
+      document.getElementById('emp-uid').value = String(uid || '').toUpperCase();
+    }
+
+    function closeEmployeeModal() {
+      document.getElementById('modal-employee').classList.remove('active');
+    }
+
+    async function fillLatestTapUid() {
+      try {
+        const res = await apiFetch('/api/nfc/latest-tap');
+        const tap = res.data;
+        if (!tap || !tap.uid) {
+          showToast('Belum ada tap kartu terbaru di log.', 'error');
+          return;
+        }
+        document.getElementById('emp-uid').value = String(tap.uid).toUpperCase();
+        showToast(`UID tap terakhir dimuat: ${tap.uid}`, 'success');
+      } catch (e) {
+        showToast('Gagal mengambil tap terakhir: ' + e.message, 'error');
+      }
+    }
+
+    async function registerFromLatestTap() {
+      try {
+        const res = await apiFetch('/api/nfc/latest-tap');
+        const tap = res.data;
+        if (!tap || !tap.uid) {
+          showToast('Belum ada tap kartu terbaru di log.', 'error');
+          return;
+        }
+        const existing = state.employees.find((x) => String(x.uid).toUpperCase() === String(tap.uid).toUpperCase());
+        if (existing) {
+          openEmployeeModal(existing.uid);
+          showToast(`Kartu ${tap.uid} sudah terdaftar atas nama ${existing.nama} (dibuka mode Edit).`, 'info');
+        } else {
+          openEmployeeModalWithUid(tap.uid);
+          showToast(`Kartu baru ${tap.uid} siap didaftarkan.`, 'success');
+        }
+      } catch (e) {
+        showToast('Gagal cek tap terakhir: ' + e.message, 'error');
+      }
+    }
+
+    async function submitEmployeeForm(e) {
+      e.preventDefault();
+      const mode = document.getElementById('emp-edit-mode').value;
+      const origUid = document.getElementById('emp-original-uid').value;
+      const uidInput = document.getElementById('emp-uid').value.trim().toUpperCase();
+      const payload = {
+        uid: uidInput,
+        new_uid: uidInput,
+        nama: document.getElementById('emp-nama').value.trim(),
+        username: document.getElementById('emp-username').value.trim(),
+        role: document.getElementById('emp-role').value,
+        pin: document.getElementById('emp-pin').value.trim(),
+        is_active: Number(document.getElementById('emp-active').value),
+        push_to_hardware: document.getElementById('emp-push-hw').checked,
+        device_serial: state.deviceSerial
+      };
+
+      const btn = document.getElementById('btn-save-emp');
+      btn.disabled = true;
+      try {
+        if (mode === 'edit' && origUid) {
+          await apiFetch('/api/nfc/users/' + encodeURIComponent(origUid), {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          showToast(`Karyawan ${payload.nama} diperbarui!`, 'success');
+        } else {
+          await apiFetch('/api/nfc/users', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          showToast(`Karyawan ${payload.nama} berhasil ditambahkan!`, 'success');
+        }
+        closeEmployeeModal();
+        await refreshAll(false);
+      } catch (err) {
+        showToast('Gagal menyimpan: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function toggleEmployeeActive(uid, nextVal) {
+      try {
+        await apiFetch('/api/nfc/users/' + encodeURIComponent(uid), {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ is_active: nextVal })
+        });
+        showToast(nextVal ? `Kartu ${uid} diaktifkan.` : `Kartu ${uid} dinonaktifkan.`, 'success');
+        await refreshAll(false);
+      } catch (err) {
+        showToast('Gagal mengubah status: ' + err.message, 'error');
+      }
+    }
+
+    async function deleteEmployee(uid, nama) {
+      if (!confirm(`Hapus karyawan "${nama}" (UID: ${uid}) dari database & whitelist ESP32?`)) return;
+      try {
+        await apiFetch('/api/nfc/users/' + encodeURIComponent(uid), { method: 'DELETE' });
+        showToast(`Karyawan ${nama} dihapus.`, 'success');
+        await refreshAll(false);
+      } catch (err) {
+        showToast('Gagal menghapus: ' + err.message, 'error');
+      }
+    }
+
+    async function syncWhitelistToEsp32() {
+      const btn = document.getElementById('btn-sync-whitelist');
+      if (btn) btn.disabled = true;
+      try {
+        const res = await apiFetch('/api/eternal/device/command', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cmd: 'sync_users', device_serial: state.deviceSerial })
+        });
+        showToast(res.message || 'Sinkronisasi whitelist selesai.', 'success');
+      } catch (err) {
+        showToast('Gagal sinkronisasi: ' + err.message, 'error');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function sendDeviceCommand(cmd) {
+      try {
+        const res = await apiFetch('/api/eternal/device/command', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cmd, device_serial: state.deviceSerial })
+        });
+        showToast(res.message || `Perintah ${cmd} terkirim.`, 'success');
+        setTimeout(() => refreshAll(false), 1200);
+      } catch (err) {
+        showToast('Gagal kirim perintah: ' + err.message, 'error');
+      }
+    }
+
+    async function forceCheckout(sessionId) {
+      if (!confirm(`Tutup sesi kerja #${sessionId} secara manual (Check-Out)?`)) return;
+      try {
+        const res = await apiFetch(`/api/eternal/sessions/${sessionId}/checkout`, { method: 'POST' });
+        showToast(res.message || 'Check-out manual berhasil.', 'success');
+        await refreshAll(false);
+      } catch (err) {
+        showToast('Gagal check-out: ' + err.message, 'error');
+      }
+    }
+
+    async function deleteSession(sessionId) {
+      if (!confirm(`Hapus catatan sesi absensi #${sessionId}?`)) return;
+      try {
+        await apiFetch(`/api/eternal/sessions/${sessionId}`, { method: 'DELETE' });
+        showToast(`Sesi #${sessionId} dihapus.`, 'success');
+        await refreshAll(false);
+      } catch (err) {
+        showToast('Gagal menghapus sesi: ' + err.message, 'error');
+      }
+    }
+
+    function onDeviceChange() {
+      state.deviceSerial = document.getElementById('select-device-serial').value || 'ETL-ESP32-001';
+      refreshAll(true);
+    }
+
+    async function refreshAll(showBanner = false) {
+      try {
+        await Promise.all([loadOverview(), loadEmployees(), loadRecap(), loadTapLogs()]);
+        if (showBanner) showToast('Data Eternal Attendance & Device diperbarui.', 'success');
+      } catch (err) {
+        showToast('Sebagian data gagal dimuat: ' + err.message, 'error');
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+      updateGrafanaLink();
+      applyDatePreset('30d', false);
+      startStopwatchLoop();
+      refreshAll(false);
+      state.refreshTimer = setInterval(() => refreshAll(false), 10000);
+    });
+  </script>
+</body>
+</html>
