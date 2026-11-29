@@ -285,14 +285,18 @@ services:
     container_name: cadvisor
     restart: unless-stopped
     mem_limit: 192m
+    cpu_shares: 256
     logging: *default-logging
     privileged: true
     command:
       - "--housekeeping_interval=30s"
-      - "--max_housekeeping_interval=35s"
+      - "--max_housekeeping_interval=60s"
+      - "--storage_duration=1m0s"
       - "--docker_only=true"
       - "--store_container_labels=false"
-      - "--disable_metrics=percpu,sched,hugetlb,referenced_memory,cpu_topology,resctrl"
+      - "--event_storage_event_limit=default=0"
+      - "--event_storage_age_limit=default=0"
+      - "--disable_metrics=disk,diskIO,percpu,sched,hugetlb,referenced_memory,cpu_topology,resctrl,tcp,udp,advtcp,process,cpuset,memory_numa"
     ports:
       - "8081:8080"
     volumes:

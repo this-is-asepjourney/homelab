@@ -748,6 +748,24 @@
 
     <!-- TAB 4: IOT FLEET -->
     <div id="tab-iot" class="tab-content">
+      <div class="card" style="margin-bottom: 1.15rem; border-left: 4px solid #10b981; background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(17, 26, 46, 0.96));">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;">
+          <div>
+            <div style="font-size: 1.04rem; font-weight: 800; color: #f8fafc; display: flex; align-items: center; gap: 0.5rem;">
+              <span>🕒 Eternal Attendance &amp; IoT Manager</span>
+              <span class="badge badge-success">ESP32 v3.2.0 Sync</span>
+            </div>
+            <div class="card-desc" style="margin-top: 0.28rem;">
+              Kelola rekap jam kerja karyawan, list karyawan &amp; CRUD kartu NFC, remote command ESP32, serta pantau status sinkronisasi Mosquitto MQTT &amp; PostgreSQL <code>eternal_iot</code>.
+            </div>
+          </div>
+          <div style="display: flex; gap: 0.55rem; flex-wrap: wrap;">
+            <a href="/eternal" target="_blank" class="btn btn-primary" style="background: linear-gradient(135deg, #059669, #10b981); border-color: #34d399;">🕒 Buka Eternal Attendance Manager</a>
+            <a href="http://192.168.25.105:3000/d/eternal-iot-main" id="iot-eternal-grafana-btn" target="_blank" class="btn btn-secondary">📊 Buka Grafana Eternal</a>
+          </div>
+        </div>
+      </div>
+
       <div class="card" style="margin-bottom: 1.25rem;">
         <div class="card-title">
           <span>📟 Armada IoT &amp; Pipeline MQTT &rarr; PostgreSQL (<code>eternal_iot</code>)</span>
@@ -1080,6 +1098,16 @@
             : `http://${STATE.networkMode === 'tailscale' ? STATE.tsIp : STATE.lanIp}:${fb.port}`;
         }
       });
+
+      const etGrafBtn = document.getElementById('iot-eternal-grafana-btn');
+      if (etGrafBtn) {
+        const gBase = byName['grafana']
+          ? resolveServiceHref(byName['grafana'])
+          : (STATE.networkMode === 'domain'
+              ? fallbackPorts['grafana'].domain
+              : `http://${STATE.networkMode === 'tailscale' ? STATE.tsIp : STATE.lanIp}:3000`);
+        etGrafBtn.href = gBase.replace(/\/+$/, '') + '/d/eternal-iot-main';
+      }
     }
 
     // ═════════════════════════════════════════════════════════════════════════
@@ -1406,7 +1434,7 @@
     const NODES = {
       router:     { x: 510, y: 52,  elId: 'node-router',     svc: 'homelab-router', title: 'Nginx Ingress :80 & CoreDNS :53', desc: 'Mengatur routing *.homelab & *.tailscale.homelab serta halaman Maintenance 503.' },
       core:       { x: 510, y: 240, elId: 'node-core',       svc: 'pap-api',        title: 'PAP Core Central Engine (:8000)', desc: 'Central API Gateway, Unified Backup, DNS Manager, Auth/RBAC, dan In-Process IoT MQTT->PG Consumer.' },
-      esp32:      { x: 145, y: 110, elId: 'node-esp32',      svc: null,             title: 'ESP32 Hardware & IoT Fleet', desc: 'Perangkat Heatpress & NFC (HPM 55, AF-450, APM-LOGO) mengirim data via Mosquitto MQTT & REST API.' },
+      esp32:      { x: 145, y: 110, elId: 'node-esp32',      svc: null,             title: 'ESP32 Hardware & IoT Fleet', desc: 'Perangkat Eternal Attendance NFC (v3.2.0) & Heatpress Fleet mengirim data via Mosquitto MQTT & REST API.' },
       apps:       { x: 145, y: 240, elId: 'node-apps',       svc: 'nextcloud',      title: 'Deployed Projects & Nextcloud', desc: 'Aplikasi terdeploy via PSM (Stock UMKM, ArchFlow, dll) serta Nextcloud (:8080).' },
       minio:      { x: 150, y: 390, elId: 'node-minio',      svc: 'minio',          title: 'MinIO Silo S3 (:9000/:9002) & Redis (:6379)', desc: 'Object storage bucket (images, stock-umkm, homelab-storage, backups) & cache Redis 7.' },
       psm:        { x: 870, y: 110, elId: 'node-psm',        svc: 'psm-web',        title: 'Personal Server Manager (:3005 / :8001)', desc: 'Control plane UI + API + psm-agent untuk Git/ZIP build, Docker management, dan rollback.' },
