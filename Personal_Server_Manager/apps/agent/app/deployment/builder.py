@@ -715,8 +715,47 @@ class DeploymentEngine:
             # 4. Optimize Next.js configs in workspace for single-worker low-RAM compilation when enabled
             if getattr(agent_settings, "LOW_RAM_NEXT_BUILD", True):
                 DeploymentEngine._optimize_nextjs_configs_for_low_ram(workspace_dir, log_callback)
+
+            # 5. Guard NestJS/TypeScript entrypoints against dist/main.js vs dist/src/main.js layout mismatches
+            DeploymentEngine._heal_nestjs_entrypoint_paths(workspace_dir, log_callback)
         except Exception as e:
             log_callback("warning", f"[Docker-Build] Dockerfile inspection note: {e}")
+
+    @staticmethod
+    def _heal_nestjs_entrypoint_paths(
+        workspace_dir: str,
+        log_callback: Callable[[str, str], None],
+    ) -> int:
+        """
+        Ensure shell entrypoints invoking `node dist/main.js` automatically fall back to `dist/src/main.js`
+        (common when Prisma `prisma/seed.ts` shares `tsconfig.build.json` with `src/main.ts` in NestJS).
+        """
+        patched = 0
+        for rel in ("entrypoint.sh", "docker/entrypoint.sh", "scripts/entrypoint.sh"):
+            ep_path = os.path.join(workspace_dir, rel)
+            if not os.path.isfile(ep_path):
+                continue
+            try:
+                with open(ep_path, "r", encoding="utf-8", errors="ignore") as f:
+                    raw = f.read()
+                if "dist/src/main.js" in raw or "node dist/main.js" not in raw:
+                    continue
+                updated = raw.replace(
+                    "node dist/main.js",
+                    'node "$([ -f dist/main.js ] && echo dist/main.js || echo dist/src/main.js)"',
+                )
+                if updated != raw:
+                    with open(ep_path, "w", encoding="utf-8", newline="\n") as f:
+                        f.write(updated)
+                    patched += 1
+            except Exception:
+                continue
+        if patched > 0:
+            log_callback(
+                "info",
+                "[Auto-Heal] Menambahkan fallback 'dist/src/main.js' pada entrypoint NestJS untuk mencegah crash-loop.",
+            )
+        return patched
 
     @staticmethod
     def _optimize_nextjs_configs_for_low_ram(

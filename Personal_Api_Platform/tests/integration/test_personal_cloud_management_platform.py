@@ -287,7 +287,7 @@ def test_local_dns_service_and_private_domains(monkeypatch, tmp_path):
     vhost_file = tmp_path / "router" / "conf.d" / "projects" / "pos-main.homelab.conf"
     assert vhost_file.exists()
     vhost_text = vhost_file.read_text(encoding="utf-8")
-    assert "server_name pos-main.homelab;" in vhost_text
+    assert "server_name pos-main.homelab pos-main.tailscale.homelab;" in vhost_text
     assert "proxy_pass http://host.docker.internal:3100;" in vhost_text
 
     # Registering again is idempotent in homelab.hosts and never writes 0.0.0.0

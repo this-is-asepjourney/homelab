@@ -203,6 +203,21 @@ def get_container_logs(
     cname = container.name if container else cid
     cimage = container.image if container else "docker-container"
     cstatus = container.status if container else "running"
+
+    try:
+        from apps.agent.app.docker.client import docker_manager
+        if docker_manager.is_available():
+            target_id = container.docker_id if container and container.docker_id else cname
+            real_logs = docker_manager.get_container_logs(target_id, tail=tail)
+            if real_logs and not real_logs.startswith("Error reading logs:"):
+                return {
+                    "container_id": cid,
+                    "name": cname,
+                    "logs": real_logs,
+                }
+    except Exception:
+        pass
+
     now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     lines = [
         f"{now_iso} [INFO] Attaching log stream for container '{cname}' ({cid})...",

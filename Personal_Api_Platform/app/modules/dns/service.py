@@ -417,6 +417,9 @@ class DnsService:
         maint_dir = cls.get_maintenance_dir()
         maint_file = maint_dir / f"{clean_domain}.html"
         lan_ip = _get_lan_ip()
+        ts_ip = _get_tailscale_ip()
+        ts_domain = cls._to_tailscale_domain(clean_domain)
+        server_names = f"{clean_domain} {ts_domain}" if ts_domain != clean_domain else clean_domain
         safe_retry = max(5, int(retry_after or 60))
 
         # 1. Write static Nginx virtual host config (either Maintenance 503 or upstream proxy)
@@ -433,7 +436,7 @@ class DnsService:
 # upstream: http://{target_host}:{target_port}
 server {{
     listen 80;
-    server_name {clean_domain};
+    server_name {server_names};
 
     error_page 503 /__maintenance__.html;
 
@@ -459,7 +462,7 @@ server {{
             conf_content = f"""# Virtual Host for Project: {slug}
 server {{
     listen 80;
-    server_name {clean_domain};
+    server_name {server_names};
 
     client_max_body_size 100M;
 
@@ -480,9 +483,11 @@ server {{
         # 2. Idempotently upsert domain in homelab.hosts
         hosts_file = cls.get_hosts_file_path()
         entry_line = f"{lan_ip} {clean_domain}"
+        ts_entry_line = f"{ts_ip} {ts_domain}" if ts_domain != clean_domain else None
         existing_lines = hosts_file.read_text(encoding="utf-8").splitlines() if hosts_file.exists() else []
         updated_lines: List[str] = []
         replaced = False
+        ts_replaced = False
         for line in existing_lines:
             stripped = line.strip()
             parts = stripped.split() if stripped and not stripped.startswith("#") else []
@@ -490,12 +495,18 @@ server {{
                 if not replaced:
                     updated_lines.append(entry_line)
                     replaced = True
-                # Skip duplicate entries for the same domain
+                continue
+            if ts_entry_line and len(parts) >= 2 and ts_domain in parts[1:]:
+                if not ts_replaced:
+                    updated_lines.append(ts_entry_line)
+                    ts_replaced = True
                 continue
             updated_lines.append(line)
 
         if not replaced:
             updated_lines.append(entry_line)
+        if ts_entry_line and not ts_replaced:
+            updated_lines.append(ts_entry_line)
 
         hosts_file.write_text("\n".join(updated_lines) + "\n", encoding="utf-8")
 
@@ -506,8 +517,11 @@ server {{
             "success": True,
             "domain": clean_domain,
             "url": f"http://{clean_domain}",
+            "tailscale_domain": ts_domain,
+            "tailscale_url": f"http://{ts_domain}",
             "target": f"{target_host}:{target_port}",
             "lan_ip": lan_ip,
+            "tailscale_ip": ts_ip,
             "maintenance_mode": bool(maintenance_mode),
             "config_file": str(vhost_file),
         }
@@ -530,6 +544,7 @@ server {{
                     pass
 
         # Clean exact host entry from homelab.hosts
+        ts_domain = cls._to_tailscale_domain(clean_domain)
         hosts_file = cls.get_hosts_file_path()
         if hosts_file.exists():
             try:
@@ -538,7 +553,7 @@ server {{
                 for ln in lines:
                     stripped = ln.strip()
                     parts = stripped.split() if stripped and not stripped.startswith("#") else []
-                    if len(parts) >= 2 and clean_domain in parts[1:]:
+                    if len(parts) >= 2 and (clean_domain in parts[1:] or ts_domain in parts[1:]):
                         removed = True
                         continue
                     filtered.append(ln)
