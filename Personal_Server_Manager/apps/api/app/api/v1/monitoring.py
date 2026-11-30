@@ -37,6 +37,7 @@ router = APIRouter(prefix="/monitoring", tags=["Monitoring Center"])
 PROMETHEUS_CONFIG_FILE = os.path.join(settings.STORAGE_BASE_DIR, "prometheus_settings.json")
 S3_BUCKETS_REGISTRY_FILE = os.path.join(settings.STORAGE_BASE_DIR, "s3_buckets_registry.json")
 _MINIO_STATUS_CACHE: Dict[str, Any] = {"expires_at": 0.0, "data": None}
+_PROM_STATUS_CACHE: Dict[str, Any] = {"expires_at": 0.0, "url": "", "data": None}
 
 
 class PrometheusConfigUpdate(BaseModel):
@@ -143,47 +144,67 @@ def save_prometheus_config(url: str) -> Dict[str, Any]:
     return data
 
 
-def probe_prometheus_instance(configured_url: str) -> Dict[str, Any]:
-    """Probe Prometheus HTTP API at configured URL and common homelab/Docker candidates."""
+def probe_prometheus_instance(configured_url: str, force_refresh: bool = False) -> Dict[str, Any]:
+    """Probe Prometheus HTTP API with 15s in-memory cache so /monitoring/overview responds in <10ms."""
+    now_ts = time.time()
+    is_testing = os.getenv("TESTING", "").lower() == "true"
+    if (
+        not force_refresh
+        and not is_testing
+        and _PROM_STATUS_CACHE["data"] is not None
+        and _PROM_STATUS_CACHE["url"] == configured_url
+        and now_ts < _PROM_STATUS_CACHE["expires_at"]
+    ):
+        return _PROM_STATUS_CACHE["data"]
+
+    if is_testing:
+        return {
+            "connected": False,
+            "url": configured_url,
+            "configured_url": configured_url,
+            "version": None,
+            "active_targets": [],
+            "error": "Skipped external probe in test mode",
+            "scrape_endpoint": "/api/v1/monitoring/prometheus/metrics",
+        }
+
     env_url = os.getenv("PROMETHEUS_URL", "http://prometheus:9090").strip().rstrip("/")
-    candidates = [configured_url.rstrip("/")]
-    for fallback in [
+    candidates = []
+    # Always prioritize internal Docker service `http://prometheus:9090` before legacy host ports
+    for cand in [
+        configured_url.rstrip("/"),
         env_url,
         "http://prometheus:9090",
         "http://host.docker.internal:9090",
-        "http://172.17.0.1:9090",
         "http://127.0.0.1:9090",
-        "http://host.docker.internal:9001",
     ]:
-        if fallback and fallback not in candidates:
-            candidates.append(fallback)
+        if cand and cand not in candidates:
+            candidates.append(cand)
 
     last_error = "Connection refused or Prometheus not reachable on configured URL"
     for base_url in candidates:
         if not base_url.startswith("http"):
             continue
         try:
-            # 1. Check /-/healthy or /api/v1/status/buildinfo
             req = urllib.request.Request(
                 f"{base_url}/api/v1/status/buildinfo",
                 headers={"Accept": "application/json", "User-Agent": "PSM-Monitor/1.0"},
             )
-            with urllib.request.urlopen(req, timeout=2.0) as res:
+            with urllib.request.urlopen(req, timeout=1.2) as res:
                 if res.status == 200:
                     body = json.loads(res.read().decode("utf-8"))
                     version = body.get("data", {}).get("version", "2.x")
 
-                    # Also fetch active scrape targets if possible
                     targets_list = []
                     try:
                         t_req = urllib.request.Request(
                             f"{base_url}/api/v1/targets",
                             headers={"Accept": "application/json"},
                         )
-                        with urllib.request.urlopen(t_req, timeout=2.0) as t_res:
+                        with urllib.request.urlopen(t_req, timeout=1.2) as t_res:
                             t_body = json.loads(t_res.read().decode("utf-8"))
                             active = t_body.get("data", {}).get("activeTargets", [])
-                            for t in active[:10]:
+                            for t in active[:12]:
                                 targets_list.append({
                                     "job": t.get("labels", {}).get("job", "unknown"),
                                     "instance": t.get("labels", {}).get("instance", ""),
@@ -194,7 +215,7 @@ def probe_prometheus_instance(configured_url: str) -> Dict[str, Any]:
                     except Exception:
                         pass
 
-                    return {
+                    ok_res = {
                         "connected": True,
                         "url": base_url,
                         "configured_url": configured_url,
@@ -203,10 +224,12 @@ def probe_prometheus_instance(configured_url: str) -> Dict[str, Any]:
                         "error": None,
                         "scrape_endpoint": "/api/v1/monitoring/prometheus/metrics",
                     }
+                    _PROM_STATUS_CACHE.update({"expires_at": now_ts + 15.0, "url": configured_url, "data": ok_res})
+                    return ok_res
         except Exception as e:
             last_error = str(e)
 
-    return {
+    fail_res = {
         "connected": False,
         "url": configured_url,
         "configured_url": configured_url,
@@ -215,6 +238,8 @@ def probe_prometheus_instance(configured_url: str) -> Dict[str, Any]:
         "error": last_error,
         "scrape_endpoint": "/api/v1/monitoring/prometheus/metrics",
     }
+    _PROM_STATUS_CACHE.update({"expires_at": now_ts + 10.0, "url": configured_url, "data": fail_res})
+    return fail_res
 
 
 @router.get("/prometheus/status")
@@ -229,7 +254,7 @@ def update_prometheus_config(
     current_user: User = Depends(require_role("owner", "admin", "operator")),
 ):
     saved = save_prometheus_config(payload.prometheus_url)
-    status_info = probe_prometheus_instance(saved["prometheus_url"])
+    status_info = probe_prometheus_instance(saved["prometheus_url"], force_refresh=True)
     return {
         "message": "Prometheus URL updated",
         "config": saved,

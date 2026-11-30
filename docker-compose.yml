@@ -532,7 +532,7 @@ services:
       PSM_BUILD_IONICE_CLASS: "2"
       PSM_BUILD_IONICE_LEVEL: "7"
       PSM_BUILD_CGROUP_PARENT: "homelab-build.slice"
-      PSM_NODE_MAX_OLD_SPACE_MB: "896"
+      PSM_NODE_MAX_OLD_SPACE_MB: "768"
       PSM_APP_MEMORY_LIMIT: ""
       PSM_APP_MEMORY_SWAP: ""
       PSM_APP_CPUS: ""
