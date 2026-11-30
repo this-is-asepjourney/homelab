@@ -473,3 +473,65 @@ def test_responsive_central_pulse_and_hub_overview(
     assert hub_data["main_api"]["responsiveness_mode"] == "cached_parallel_hub"
     assert "backup_vault" in hub_data
 
+
+def test_central_engine_architecture_attendance_links_and_lightweight_transport(
+    client: TestClient, db_session: Session, admin_headers: dict[str, str]
+):
+    """Verifies 12-node Homelab architecture map, Attendance LAN/Tailscale links, and multiplexed WS/coalescing."""
+    seed_platform_registry(db_session)
+
+    # 1. Central pulse includes attendance_hub with LAN IP, Tailscale IP, and .homelab links
+    pulse_res = client.get("/api/v1/system/central-pulse")
+    assert pulse_res.status_code == 200
+    pulse = pulse_res.json()["data"]
+    assert "attendance_hub" in pulse
+    att_links = pulse["attendance_hub"]["links"]
+    assert att_links["lan_url"] == "http://192.168.25.105:8000/eternal"
+    assert att_links["lan_attendance_url"] == "http://192.168.25.105:8000/attendance"
+    assert att_links["tailscale_url"] == "http://100.78.113.53:8000/eternal"
+    assert att_links["tailscale_attendance_url"] == "http://100.78.113.53:8000/attendance"
+    assert att_links["domain_url"] == "http://absensi.homelab"
+    assert att_links["tailscale_domain_url"] == "http://absensi.tailscale.homelab"
+
+    svc_names = {s["name"] for s in pulse["services"]}
+    assert "eternal-attendance" in svc_names
+    assert "rapl-exporter" in svc_names
+
+    # 2. PAP Core UI (/) renders 12-node architecture map + Attendance LAN/Tailscale direct links + Eternal UI (/attendance)
+    ui_res = client.get("/")
+    assert ui_res.status_code == 200
+    ui_html = ui_res.text
+    assert 'id="node-attendance"' in ui_html
+    assert 'id="tab-attendance"' in ui_html
+    assert "http://192.168.25.105:8000/eternal" in ui_html
+    assert "http://100.78.113.53:8000/eternal" in ui_html
+    assert "Zero-Idle Multiplex" in ui_html
+
+    att_ui_res = client.get("/attendance")
+    assert att_ui_res.status_code == 200
+    assert "Eternal Attendance" in att_ui_res.text
+
+    # 3. Multiplexed WebSocket delivers init_snapshot immediately and handles attendance_flow
+    with client.websocket_connect("/api/v1/traffic/ws") as ws:
+        init_msg = ws.receive_json()
+        assert init_msg["type"] == "init_snapshot"
+        assert init_msg["stats"]["transport_mode"] == "multiplexed_ws_sse_zero_idle"
+
+        sim_res = client.post("/api/v1/traffic/simulate", json={"action": "attendance_flow"})
+        assert sim_res.status_code == 200
+
+        live_msg = ws.receive_json()
+        assert live_msg["type"] == "api_traffic"
+        assert live_msg["tag"] == "CHECK_IN"
+
+    # 4. Micro-coalescing protects server against duplicate rapid bursts
+    from app.modules.traffic.broadcaster import TrafficBroadcaster
+    tb = TrafficBroadcaster(max_events_per_sec=5)
+    for _ in range(10):
+        tb.record_and_broadcast("GET", "/eternal", 200, 0.8, "192.168.25.105")
+    stats = tb.get_stats()
+    assert stats["total_requests"] == 10
+    assert stats["coalesced_events"] >= 8
+    assert stats["recent_count"] <= 2
+
+

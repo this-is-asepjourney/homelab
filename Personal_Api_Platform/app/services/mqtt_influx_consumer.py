@@ -37,34 +37,21 @@ class MqttPgConsumer:
         self.last_message_at = None
         self.last_topic = None
         self.devices_last_seen: Dict[str, float] = {}
+        self._recent_msg_dedup: Dict[int, float] = {}
 
+        # Non-overlapping wildcard topic filters (prevents duplicate callback delivery per packet)
         self.topics = [
-            ("/SysCtrl", 0),
-            ("SysCtrl", 0),
-            ("Eternal/SysCtrl", 0),
-            ("/Eternal/telemetry", 0),
-            ("Eternal/telemetry", 0),
-            ("/Eternal/attendance", 0),
-            ("Eternal/attendance", 0),
-            ("/Eternal/rfid", 0),
-            ("/Eternal/lock", 0),
             ("/Eternal/#", 0),
             ("Eternal/#", 0),
+            ("/eternal/#", 0),
+            ("eternal/#", 0),
+            ("/SysCtrl", 0),
+            ("SysCtrl", 0),
+            ("/sysctrl", 0),
+            ("sysctrl", 0),
             ("+/SysCtrl", 0),
             ("pap/iot/+/telemetry", 0),
-            ("eternal/#", 0),
-            ("eternal/telemetry", 0),
-            ("/eternal/telemetry", 0),
-            ("/eternal/attendance", 0),
-            ("eternal/attendance", 0),
-            ("eternal/rfid", 0),
-            ("/eternal/rfid", 0),
-            ("eternal/lock", 0),
-            ("/eternal/lock", 0),
-            ("sysctrl", 0),
-            ("/sysctrl", 0),
             ("iot/#", 0),
-            ("iot/eternal/#", 0),
         ]
 
     def start(self):
@@ -148,13 +135,25 @@ class MqttPgConsumer:
     def _on_message(self, client, userdata, msg):
         """Process incoming telemetry message and write to PostgreSQL `eternal_iot`."""
         try:
-            self.messages_count += 1
-            self.last_message_at = datetime.now(timezone.utc).isoformat()
-            self.last_topic = msg.topic
             topic = msg.topic
             raw_payload = msg.payload.decode("utf-8", errors="replace").strip()
             if not raw_payload:
                 return
+
+            # Deduplicate identical MQTT echo bursts within 350ms to avoid redundant DB I/O
+            now_mono = time.monotonic()
+            dedup_key = hash((topic.lstrip("/").lower(), raw_payload))
+            prev_ts = self._recent_msg_dedup.get(dedup_key, 0.0)
+            if (now_mono - prev_ts) < 0.35:
+                return
+            self._recent_msg_dedup[dedup_key] = now_mono
+            if len(self._recent_msg_dedup) > 128:
+                cutoff = now_mono - 2.0
+                self._recent_msg_dedup = {k: v for k, v in self._recent_msg_dedup.items() if v > cutoff}
+
+            self.messages_count += 1
+            self.last_message_at = datetime.now(timezone.utc).isoformat()
+            self.last_topic = topic
 
             data = None
             try:
@@ -239,11 +238,11 @@ class MqttPgConsumer:
                     duration_ms=1.6,
                     client_ip=str(data.get("ip") or "192.168.25.104"),
                     source="esp32",
-                    target="core",
+                    target="attendance",
                     sub_target="postgres",
                     tag="WORK_ATTENDANCE",
-                    color="#34d399" if is_working else "#38bdf8",
-                    detail=f"ESP32 -> Core -> PostgreSQL eternal_iot [{user_name} ({role}) | {dur_hms}]",
+                    color="#10b981" if is_working else "#38bdf8",
+                    detail=f"ESP32 -> Attendance -> PostgreSQL eternal_iot [{user_name} ({role}) | {dur_hms}]",
                 )
             except Exception:
                 pass

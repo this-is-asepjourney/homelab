@@ -97,6 +97,8 @@ DEFAULT_HOSTS_TEMPLATE = """# Homelab Local DNS Static Hosts Mapping
 
 192.168.25.105 homelab
 192.168.25.105 api.homelab
+192.168.25.105 eternal.homelab
+192.168.25.105 absensi.homelab
 192.168.25.105 psm.homelab
 192.168.25.105 psm-api.homelab
 192.168.25.105 nextcloud.homelab
@@ -109,12 +111,15 @@ DEFAULT_HOSTS_TEMPLATE = """# Homelab Local DNS Static Hosts Mapping
 192.168.25.105 s3.homelab
 
 100.78.113.53 api.tailscale.homelab
+100.78.113.53 eternal.tailscale.homelab
+100.78.113.53 absensi.tailscale.homelab
 100.78.113.53 psm.tailscale.homelab
 100.78.113.53 psm-api.tailscale.homelab
 100.78.113.53 nextcloud.tailscale.homelab
 100.78.113.53 grafana.tailscale.homelab
 100.78.113.53 prometheus.tailscale.homelab
 100.78.113.53 kuma.tailscale.homelab
+100.78.113.53 uptime.tailscale.homelab
 100.78.113.53 cadvisor.tailscale.homelab
 100.78.113.53 minio.tailscale.homelab
 100.78.113.53 s3.tailscale.homelab
@@ -123,6 +128,8 @@ DEFAULT_HOSTS_TEMPLATE = """# Homelab Local DNS Static Hosts Mapping
 BUILTIN_SERVICES = [
     {"domain": "homelab", "target": "pap-api:8000", "type": "Dashboard", "desc": "Homelab Mission Control UI"},
     {"domain": "api.homelab", "target": "pap-api:8000", "type": "Core Gateway", "desc": "PAP Central API Gateway"},
+    {"domain": "absensi.homelab", "target": "pap-api:8000/eternal", "type": "Attendance & IoT", "desc": "Eternal Work Attendance & NFC Manager"},
+    {"domain": "eternal.homelab", "target": "pap-api:8000/eternal", "type": "Attendance & IoT", "desc": "Eternal Attendance Alias"},
     {"domain": "psm.homelab", "target": "psm-web:3005", "type": "Console", "desc": "Personal Server Manager"},
     {"domain": "psm-api.homelab", "target": "psm-api:8000", "type": "Control Plane API", "desc": "PSM Operations API"},
     {"domain": "nextcloud.homelab", "target": "nextcloud:80", "type": "Cloud Storage", "desc": "Nextcloud Personal Drive"},

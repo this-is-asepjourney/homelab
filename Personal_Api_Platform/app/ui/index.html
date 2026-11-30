@@ -246,12 +246,49 @@
     .topology-svg-wrapper {
       position: relative;
       width: 100%;
-      height: 500px;
+      height: 520px;
       border-radius: 10px;
       background: rgba(4, 8, 18, 0.45);
       border: 1px solid rgba(59, 130, 246, 0.2);
       overflow: hidden;
     }
+    .att-access-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(255px, 1fr));
+      gap: 0.75rem;
+      margin-bottom: 1.2rem;
+      padding: 0.95rem 1.1rem;
+      border-radius: var(--radius);
+      background: linear-gradient(135deg, rgba(16, 185, 129, 0.12) 0%, rgba(13, 23, 44, 0.96) 55%, rgba(139, 92, 246, 0.1) 100%);
+      border: 1px solid rgba(16, 185, 129, 0.35);
+      box-shadow: 0 6px 20px rgba(0,0,0,0.3);
+    }
+    .att-link-box {
+      background: rgba(6, 11, 24, 0.78);
+      border: 1px solid rgba(59, 130, 246, 0.24);
+      border-radius: 9px;
+      padding: 0.6rem 0.75rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+    .att-link-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.4rem;
+      flex-wrap: wrap;
+    }
+    .att-url-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.74rem;
+      color: #6ee7b7;
+      text-decoration: none;
+      word-break: break-all;
+      font-weight: 600;
+    }
+    .att-url-code:hover { text-decoration: underline; color: #a7f3d0; }
+    .log-tag-attendance { color: #10b981; font-weight: 700; }
     #topology-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
     #topology-svg { width: 100%; height: 100%; z-index: 5; }
     .topo-node { transition: filter 0.2s ease; cursor: pointer; }
@@ -392,13 +429,13 @@
         <button class="mode-btn" id="net-btn-domain" onclick="setNetworkMode('domain')">.homelab</button>
       </div>
       <div class="quick-links" id="header-quick-links">
+        <a href="http://192.168.25.105:8000/eternal" target="_blank" class="quick-link-btn" data-svc="eternal-attendance" style="border-color: rgba(16,185,129,0.5); background: rgba(16,185,129,0.16); color: #6ee7b7;">🕒 Attendance</a>
         <a href="http://192.168.25.105:3005" target="_blank" class="quick-link-btn" data-svc="psm-web">🎛️ PSM</a>
         <a href="http://192.168.25.105:3000" target="_blank" class="quick-link-btn" data-svc="grafana">📊 Grafana</a>
         <a href="http://192.168.25.105:9090" target="_blank" class="quick-link-btn" data-svc="prometheus">📈 Prom</a>
         <a href="http://192.168.25.105:3001" target="_blank" class="quick-link-btn" data-svc="uptime-kuma">🟢 Kuma</a>
         <a href="http://192.168.25.105:9002" target="_blank" class="quick-link-btn" data-svc="minio">☁️ MinIO</a>
         <a href="http://192.168.25.105:8080" target="_blank" class="quick-link-btn" data-svc="nextcloud">📁 Cloud</a>
-        <a href="/eternal" target="_blank" class="quick-link-btn">🕒 Absensi</a>
         <a href="/docs" target="_blank" class="quick-link-btn">📖 Swagger</a>
       </div>
     </div>
@@ -407,6 +444,7 @@
   <!-- NAVIGATION TABS -->
   <nav class="nav-tabs">
     <button class="nav-tab active" onclick="switchTab('tab-topology')">📡 Arsitektur &amp; Live Flow</button>
+    <button class="nav-tab" onclick="switchTab('tab-attendance')">🕒 Attendance (IP &amp; Tailscale)</button>
     <button class="nav-tab" onclick="switchTab('tab-overview')">📊 Kesehatan Server &amp; Core</button>
     <button class="nav-tab" onclick="switchTab('tab-backups')">💾 Backup &amp; MinIO S3</button>
     <button class="nav-tab" onclick="switchTab('tab-iot')">📟 IoT Fleet &amp; MQTT&rarr;PG</button>
@@ -451,18 +489,66 @@
 
     <!-- TAB 1: TOPOLOGY & LIVE FLOW -->
     <div id="tab-topology" class="tab-content active">
+      <!-- ATTENDANCE DIRECT IP / TAILSCALE ACCESS BANNER IN PAP CORE -->
+      <div class="att-access-strip">
+        <div style="display:flex; flex-direction:column; justify-content:center; gap:0.3rem;">
+          <div style="display:flex; align-items:center; gap:0.5rem; flex-wrap:wrap;">
+            <span style="font-size:0.96rem; font-weight:800; color:#fff;">🕒 Eternal Attendance Hub (PAP Core)</span>
+            <span class="badge badge-success" id="att-strip-status-badge">Online &bull; Standby</span>
+          </div>
+          <div style="font-size:0.75rem; color:var(--text-muted); line-height:1.45;" id="att-strip-summary">
+            Terintegrasi penuh di PAP Core (:8000) &rarr; PostgreSQL <code>eternal_iot</code> &amp; ESP32 NFC. Pilih akses langsung IP LAN atau Tailscale:
+          </div>
+          <div style="display:flex; gap:0.45rem; flex-wrap:wrap; margin-top:0.2rem;">
+            <button class="btn btn-sm btn-primary" style="background:linear-gradient(135deg,#059669,#10b981);" onclick="switchTab('tab-attendance')">⚡ Buka Panel Attendance di PAP</button>
+            <button class="btn btn-sm btn-secondary" onclick="triggerSimAction('attendance_flow')">▶ Uji Aliran Data Absensi</button>
+          </div>
+        </div>
+
+        <div class="att-link-box">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:0.71rem; font-weight:700; color:#93c5fd; text-transform:uppercase;">🏠 Link Akses IP LAN (Lokal)</span>
+            <span class="badge badge-info" style="font-size:0.65rem; padding:0.12rem 0.45rem;">Wi-Fi / Kabel</span>
+          </div>
+          <div class="att-link-row">
+            <a id="att-lan-link" href="http://192.168.25.105:8000/eternal" target="_blank" class="att-url-code">http://192.168.25.105:8000/eternal</a>
+            <div style="display:flex; gap:0.3rem;">
+              <a id="att-lan-btn" href="http://192.168.25.105:8000/eternal" target="_blank" class="btn btn-sm btn-primary" style="padding:0.2rem 0.5rem; font-size:0.7rem;">Buka ↗</a>
+              <button class="btn btn-sm btn-secondary" style="padding:0.2rem 0.45rem; font-size:0.7rem;" onclick="copyUrlById('att-lan-link', this)">Salin</button>
+            </div>
+          </div>
+          <div style="font-size:0.69rem; color:var(--text-dim);">Alias: <a id="att-lan-alt" href="http://192.168.25.105:8000/attendance" target="_blank" style="color:#94a3b8;">http://192.168.25.105:8000/attendance</a></div>
+        </div>
+
+        <div class="att-link-box" style="border-color:rgba(139, 92, 246, 0.35);">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <span style="font-size:0.71rem; font-weight:700; color:#c4b5fd; text-transform:uppercase;">🌐 Link Akses IP Tailscale (Remote)</span>
+            <span class="badge badge-purple" style="font-size:0.65rem; padding:0.12rem 0.45rem;">Luar Jaringan</span>
+          </div>
+          <div class="att-link-row">
+            <a id="att-ts-link" href="http://100.78.113.53:8000/eternal" target="_blank" class="att-url-code" style="color:#c4b5fd;">http://100.78.113.53:8000/eternal</a>
+            <div style="display:flex; gap:0.3rem;">
+              <a id="att-ts-btn" href="http://100.78.113.53:8000/eternal" target="_blank" class="btn btn-sm btn-primary" style="background:#7c3aed; padding:0.2rem 0.5rem; font-size:0.7rem;">Buka ↗</a>
+              <button class="btn btn-sm btn-secondary" style="padding:0.2rem 0.45rem; font-size:0.7rem;" onclick="copyUrlById('att-ts-link', this)">Salin</button>
+            </div>
+          </div>
+          <div style="font-size:0.69rem; color:var(--text-dim);">Domain: <a href="http://absensi.homelab" target="_blank" style="color:#94a3b8;">absensi.homelab</a> &bull; <a href="http://absensi.tailscale.homelab" target="_blank" style="color:#94a3b8;">absensi.tailscale.homelab</a></div>
+        </div>
+      </div>
+
       <div class="topology-container">
         <div class="topology-header">
           <div>
             <div style="font-size: 1.1rem; font-weight: 800; color: #fff; display: flex; align-items: center; gap: 0.6rem; flex-wrap: wrap;">
-              <span>⚡ Peta Arsitektur Homelab Central Engine</span>
+              <span>⚡ Peta Arsitektur Homelab Central Engine (v3.0 Flow Terkini)</span>
               <span id="stream-status-pill" class="stream-pill">
                 <span class="badge-dot pulse-dot pulse-dot-red"></span>
                 <span id="stream-status-text">LIVE STREAM</span>
               </span>
+              <span class="badge badge-cyan" id="transport-eff-badge" title="On-demand 0-FPS idle canvas + Multiplexed WS push">⚡ Zero-Idle Multiplex</span>
             </div>
             <div style="font-size: 0.76rem; color: var(--text-muted); margin-top: 0.2rem;">
-              Klik node mana saja untuk melihat status &amp; membuka layanannya. Aliran trafik nyata via WebSocket/SSE terhubung ke PAP Core (:8000).
+              Klik node untuk inspeksi &amp; link IP LAN/Tailscale. Transportasi event-driven satu koneksi WebSocket/SSE (hemat CPU, coalesced, 0% beban saat idle).
             </div>
           </div>
           <div style="display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;">
@@ -478,7 +564,7 @@
 
         <div class="topology-svg-wrapper">
           <canvas id="topology-canvas"></canvas>
-          <svg id="topology-svg" viewBox="0 0 1020 500" xmlns="http://www.w3.org/2000/svg">
+          <svg id="topology-svg" viewBox="0 0 1040 520" xmlns="http://www.w3.org/2000/svg">
             <defs>
               <linearGradient id="coreGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                 <stop offset="0%" stop-color="#1d4ed8"/>
@@ -488,163 +574,296 @@
                 <stop offset="0%" stop-color="#1a2744"/>
                 <stop offset="100%" stop-color="#0d1527"/>
               </linearGradient>
+              <linearGradient id="attGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#0f2d2a"/>
+                <stop offset="100%" stop-color="#0d1829"/>
+              </linearGradient>
               <filter id="glowCore" x="-25%" y="-25%" width="150%" height="150%">
                 <feGaussianBlur stdDeviation="9" result="blur"/>
                 <feComposite in="SourceGraphic" in2="blur" operator="over"/>
               </filter>
             </defs>
 
-            <!-- CONNECTION LINES -->
-            <g id="svg-paths" stroke="#243559" stroke-width="2" stroke-dasharray="6,6" fill="none">
-              <path d="M 510,78 L 510,188" />
-              <path d="M 420,52 Q 260,52 145,207" />
-              <path d="M 600,52 Q 760,52 870,77" />
-              <path d="M 600,52 Q 795,180 850,405" />
-              <path d="M 510,240 Q 310,130 228,110" />
-              <path d="M 510,240 L 228,240" />
-              <path d="M 510,240 Q 310,340 233,390" />
-              <path d="M 510,240 Q 710,130 788,110" />
-              <path d="M 510,240 Q 700,230 788,220" />
-              <path d="M 510,240 Q 700,290 788,325" />
-              <path d="M 510,240 Q 690,360 768,435" />
-              <path d="M 510,240 Q 430,370 370,407" />
-              <path d="M 510,240 Q 590,370 650,407" />
-              <path d="M 145,77 Q 510,90 788,220" />
-              <path d="M 870,249 L 870,296" />
-              <path d="M 870,354 L 850,405" />
-              <path d="M 443,435 Q 640,485 768,435" />
-              <path d="M 233,390 Q 300,435 298,435" />
+            <!-- CONNECTION LINES (12-Node Homelab v3.0 Topology) -->
+            <g id="svg-paths" stroke="#243559" stroke-width="1.9" stroke-dasharray="6,6" fill="none">
+              <!-- Ingress Router (:80/:53) routes -->
+              <path d="M 520,76 L 520,190" />
+              <path d="M 425,50 Q 275,60 232,186" stroke="#1f4c47" />
+              <path d="M 425,50 Q 260,120 232,296" />
+              <path d="M 615,50 Q 765,50 808,86" />
+              <path d="M 615,50 Q 810,180 808,416" />
+
+              <!-- PAP Core (:8000) left-side connections -->
+              <path d="M 520,245 Q 340,130 232,86" />
+              <path d="M 520,245 Q 340,210 232,196" stroke="#1d5c4b" stroke-width="2.2" />
+              <path d="M 520,245 Q 340,290 232,306" />
+              <path d="M 520,245 Q 340,365 232,416" />
+
+              <!-- PAP Core (:8000) right-side connections -->
+              <path d="M 520,245 Q 700,130 808,86" />
+              <path d="M 520,245 Q 700,210 808,196" />
+              <path d="M 520,245 Q 700,290 808,306" />
+              <path d="M 520,245 Q 700,365 808,416" />
+
+              <!-- PAP Core & Attendance to Databases -->
+              <path d="M 520,245 Q 440,375 385,424" />
+              <path d="M 520,245 Q 600,375 655,424" />
+              <path d="M 232,212 Q 430,395 575,452" stroke="#1d5c4b" />
+
+              <!-- Cross-layer pipelines (ESP32 -> Attendance, ESP32 -> MQTT -> Prom -> Grafana, PG -> Grafana) -->
+              <path d="M 148,115 L 148,167" stroke="#1d5c4b" />
+              <path d="M 232,80 Q 520,95 808,190" />
+              <path d="M 892,224 L 892,278" />
+              <path d="M 892,334 L 892,388" />
+              <path d="M 735,452 Q 815,465 840,444" />
             </g>
 
-            <!-- 0. ROUTER & DNS -->
-            <g id="node-router" class="topo-node" onclick="inspectNode('router')" transform="translate(510, 52)">
-              <rect x="-95" y="-26" width="190" height="52" rx="10" fill="url(#nodeGrad)" stroke="#38bdf8" stroke-width="2"/>
-              <circle id="dot-router" cx="80" cy="-14" r="4.5" fill="#10b981"/>
-              <text x="-80" y="-3" font-size="16">🚪</text>
-              <text x="-55" y="-5" fill="#38bdf8" font-size="10.5" font-weight="800">Ingress :80 &amp; DNS :53</text>
-              <text x="-55" y="8" fill="#cbd5e1" font-size="8">CoreDNS &bull; Nginx VHost</text>
-              <text x="-55" y="19" fill="#64748b" font-size="7.3" font-family="monospace">*.homelab &bull; *.tailscale</text>
+            <!-- 0. ROUTER & DNS (:80 & :53) -->
+            <g id="node-router" class="topo-node" onclick="inspectNode('router')" transform="translate(520, 50)">
+              <rect x="-98" y="-26" width="196" height="52" rx="10" fill="url(#nodeGrad)" stroke="#38bdf8" stroke-width="2"/>
+              <circle id="dot-router" cx="83" cy="-14" r="4.5" fill="#10b981"/>
+              <text x="-83" y="-3" font-size="16">🚪</text>
+              <text x="-58" y="-5" fill="#38bdf8" font-size="10.5" font-weight="800">Ingress :80 &amp; DNS :53</text>
+              <text x="-58" y="8" fill="#cbd5e1" font-size="8">Nginx VHost &bull; CoreDNS</text>
+              <text x="-58" y="19" fill="#64748b" font-size="7.2" font-family="monospace">*.homelab &bull; absensi.homelab</text>
             </g>
 
-            <!-- 1. CORE -->
-            <g id="node-core" class="topo-node" onclick="inspectNode('core')" transform="translate(510, 240)">
-              <circle r="66" fill="#1e3a8a" opacity="0.3" filter="url(#glowCore)"/>
-              <circle r="53" fill="url(#coreGrad)" stroke="#60a5fa" stroke-width="3"/>
-              <circle id="dot-core" cx="38" cy="-35" r="5" fill="#34d399"/>
-              <text y="-14" text-anchor="middle" font-size="22">🛡️</text>
-              <text y="8" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="800">PAP CORE API</text>
-              <text y="23" text-anchor="middle" fill="#bfdbfe" font-size="8.5" font-family="monospace" id="svg-core-ip">192.168.25.105:8000</text>
-              <text y="36" text-anchor="middle" fill="#34d399" font-size="7.8" font-weight="700">● CENTRAL ENGINE</text>
+            <!-- 1. PAP CORE CENTRAL ENGINE (:8000) -->
+            <g id="node-core" class="topo-node" onclick="inspectNode('core')" transform="translate(520, 245)">
+              <circle r="68" fill="#1e3a8a" opacity="0.32" filter="url(#glowCore)"/>
+              <circle r="55" fill="url(#coreGrad)" stroke="#60a5fa" stroke-width="3"/>
+              <circle id="dot-core" cx="39" cy="-36" r="5" fill="#34d399"/>
+              <text y="-15" text-anchor="middle" font-size="22">🛡️</text>
+              <text y="7" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="800">PAP CORE API</text>
+              <text y="21" text-anchor="middle" fill="#bfdbfe" font-size="8.2" font-family="monospace" id="svg-core-ip">192.168.25.105:8000</text>
+              <text y="34" text-anchor="middle" fill="#34d399" font-size="7.5" font-weight="700">● CENTRAL ENGINE</text>
             </g>
 
-            <!-- 2. ESP32 -->
-            <g id="node-esp32" class="topo-node" onclick="inspectNode('esp32')" transform="translate(145, 110)">
-              <rect x="-82.5" y="-32" width="165" height="64" rx="10" fill="url(#nodeGrad)" stroke="#38bdf8" stroke-width="2"/>
-              <circle id="dot-esp32" cx="68" cy="-19" r="4.5" fill="#10b981"/>
-              <text x="-68" y="-9" font-size="17">📟</text>
-              <text x="-43" y="-9" fill="#38bdf8" font-size="10.5" font-weight="800">ESP32 IoT Fleet</text>
-              <text x="-43" y="4" fill="#cbd5e1" font-size="8">HPM 55 &bull; AF-450 &bull; NFC</text>
-              <text x="-43" y="17" fill="#64748b" font-size="7.8" font-family="monospace">MQTT + REST Telemetry</text>
+            <!-- 2. ESP32 IOT & NFC HARDWARE -->
+            <g id="node-esp32" class="topo-node" onclick="inspectNode('esp32')" transform="translate(148, 86)">
+              <rect x="-84" y="-29" width="168" height="58" rx="10" fill="url(#nodeGrad)" stroke="#38bdf8" stroke-width="2"/>
+              <circle id="dot-esp32" cx="70" cy="-17" r="4.5" fill="#10b981"/>
+              <text x="-70" y="-7" font-size="16">📟</text>
+              <text x="-45" y="-8" fill="#38bdf8" font-size="10.2" font-weight="800">ESP32 IoT &amp; NFC</text>
+              <text x="-45" y="5" fill="#cbd5e1" font-size="7.8">ETL-ESP32 v3.2 &bull; HPM 55</text>
+              <text x="-45" y="17" fill="#64748b" font-size="7.3" font-family="monospace">MQTT :1883 + NFC Tap</text>
             </g>
 
-            <!-- 3. APPS & NEXTCLOUD -->
-            <g id="node-apps" class="topo-node" onclick="inspectNode('apps')" transform="translate(145, 240)">
-              <rect x="-82.5" y="-32" width="165" height="64" rx="10" fill="url(#nodeGrad)" stroke="#34d399" stroke-width="2"/>
-              <circle id="dot-apps" cx="68" cy="-19" r="4.5" fill="#10b981"/>
-              <text x="-68" y="-9" font-size="17">🧩</text>
-              <text x="-43" y="-9" fill="#34d399" font-size="10.5" font-weight="800">Apps &amp; Nextcloud</text>
-              <text x="-43" y="4" fill="#cbd5e1" font-size="8">Stock UMKM &bull; Nextcloud</text>
-              <text x="-43" y="17" fill="#64748b" font-size="7.8" font-family="monospace">:8080 &bull; :3100+ Projects</text>
+            <!-- 3. ETERNAL ATTENDANCE (DEDICATED PAP CORE MODULE) -->
+            <g id="node-attendance" class="topo-node" onclick="inspectNode('attendance')" transform="translate(148, 196)">
+              <rect x="-84" y="-29" width="168" height="58" rx="10" fill="url(#attGrad)" stroke="#10b981" stroke-width="2.3"/>
+              <circle id="dot-attendance" cx="70" cy="-17" r="4.5" fill="#10b981"/>
+              <text x="-70" y="-7" font-size="16">🕒</text>
+              <text x="-45" y="-8" fill="#34d399" font-size="10.2" font-weight="800">Eternal Attendance</text>
+              <text x="-45" y="5" fill="#cbd5e1" font-size="7.7" id="svg-att-sub">Absensi Kerja &amp; Rekap NFC</text>
+              <text x="-45" y="17" fill="#6ee7b7" font-size="7.2" font-family="monospace">LAN &amp; TS :8000/eternal</text>
             </g>
 
-            <!-- 4. MINIO S3 & REDIS -->
-            <g id="node-minio" class="topo-node" onclick="inspectNode('minio')" transform="translate(150, 390)">
-              <rect x="-82.5" y="-32" width="165" height="64" rx="10" fill="url(#nodeGrad)" stroke="#22d3ee" stroke-width="2"/>
-              <circle id="dot-minio" cx="68" cy="-19" r="4.5" fill="#10b981"/>
-              <text x="-68" y="-9" font-size="17">☁️</text>
-              <text x="-43" y="-9" fill="#22d3ee" font-size="10.5" font-weight="800">MinIO S3 &amp; Redis</text>
-              <text x="-43" y="4" fill="#cbd5e1" font-size="8">Silo S3 Vault &amp; Cache</text>
-              <text x="-43" y="17" fill="#64748b" font-size="7.8" font-family="monospace">:9000/:9002 &bull; :6379</text>
+            <!-- 4. DEPLOYED APPS & NEXTCLOUD -->
+            <g id="node-apps" class="topo-node" onclick="inspectNode('apps')" transform="translate(148, 306)">
+              <rect x="-84" y="-29" width="168" height="58" rx="10" fill="url(#nodeGrad)" stroke="#34d399" stroke-width="2"/>
+              <circle id="dot-apps" cx="70" cy="-17" r="4.5" fill="#10b981"/>
+              <text x="-70" y="-7" font-size="16">🧩</text>
+              <text x="-45" y="-8" fill="#34d399" font-size="10.2" font-weight="800">Apps &amp; Nextcloud</text>
+              <text x="-45" y="5" fill="#cbd5e1" font-size="7.6">ArchFlow &bull; FinApp &bull; Stock</text>
+              <text x="-45" y="17" fill="#64748b" font-size="7.3" font-family="monospace">Nextcloud :8080 &bull; VHosts</text>
             </g>
 
-            <!-- 5. PSM CONTROL PLANE -->
-            <g id="node-psm" class="topo-node" onclick="inspectNode('psm')" transform="translate(870, 110)">
-              <rect x="-82.5" y="-32" width="165" height="64" rx="10" fill="url(#nodeGrad)" stroke="#a78bfa" stroke-width="2"/>
-              <circle id="dot-psm" cx="68" cy="-19" r="4.5" fill="#10b981"/>
-              <text x="-68" y="-9" font-size="17">🎛️</text>
-              <text x="-43" y="-9" fill="#a78bfa" font-size="10.5" font-weight="800">PSM Control Plane</text>
-              <text x="-43" y="4" fill="#cbd5e1" font-size="8">Web :3005 &bull; API :8001</text>
-              <text x="-43" y="17" fill="#64748b" font-size="7.8" font-family="monospace">psm-agent Orchestrator</text>
+            <!-- 5. MINIO S3 & REDIS -->
+            <g id="node-minio" class="topo-node" onclick="inspectNode('minio')" transform="translate(148, 416)">
+              <rect x="-84" y="-29" width="168" height="58" rx="10" fill="url(#nodeGrad)" stroke="#22d3ee" stroke-width="2"/>
+              <circle id="dot-minio" cx="70" cy="-17" r="4.5" fill="#10b981"/>
+              <text x="-70" y="-7" font-size="16">☁️</text>
+              <text x="-45" y="-8" fill="#22d3ee" font-size="10.2" font-weight="800">MinIO S3 &amp; Redis 7</text>
+              <text x="-45" y="5" fill="#cbd5e1" font-size="7.7">S3 Vault + Backup + Cache</text>
+              <text x="-45" y="17" fill="#64748b" font-size="7.3" font-family="monospace">:9000/:9002 &bull; :6379</text>
             </g>
 
-            <!-- 6. MOSQUITTO + TELEGRAF -->
-            <g id="node-mqtt" class="topo-node" onclick="inspectNode('mqtt')" transform="translate(870, 220)">
-              <rect x="-82.5" y="-28" width="165" height="56" rx="10" fill="url(#nodeGrad)" stroke="#06b6d4" stroke-width="2"/>
-              <circle id="dot-mqtt" cx="68" cy="-16" r="4.5" fill="#10b981"/>
-              <text x="-68" y="-7" font-size="16">📡</text>
-              <text x="-43" y="-7" fill="#22d3ee" font-size="10.2" font-weight="800">Mosquitto &amp; Telegraf</text>
-              <text x="-43" y="6" fill="#cbd5e1" font-size="7.8">MQTT Broker + Metrics</text>
-              <text x="-43" y="17" fill="#64748b" font-size="7.5" font-family="monospace">:1883 &bull; :9273</text>
+            <!-- 6. PSM CONTROL PLANE -->
+            <g id="node-psm" class="topo-node" onclick="inspectNode('psm')" transform="translate(892, 86)">
+              <rect x="-84" y="-29" width="168" height="58" rx="10" fill="url(#nodeGrad)" stroke="#a78bfa" stroke-width="2"/>
+              <circle id="dot-psm" cx="70" cy="-17" r="4.5" fill="#10b981"/>
+              <text x="-70" y="-7" font-size="16">🎛️</text>
+              <text x="-45" y="-8" fill="#a78bfa" font-size="10.2" font-weight="800">PSM Control Plane</text>
+              <text x="-45" y="5" fill="#cbd5e1" font-size="7.7">Web :3005 &bull; API :8001</text>
+              <text x="-45" y="17" fill="#64748b" font-size="7.2" font-family="monospace">psm-agent [build.slice]</text>
             </g>
 
-            <!-- 7. PROMETHEUS + KUMA + CADVISOR -->
-            <g id="node-prometheus" class="topo-node" onclick="inspectNode('prometheus')" transform="translate(870, 325)">
-              <rect x="-82.5" y="-28" width="165" height="56" rx="10" fill="url(#nodeGrad)" stroke="#f59e0b" stroke-width="2"/>
-              <circle id="dot-prometheus" cx="68" cy="-16" r="4.5" fill="#10b981"/>
-              <text x="-68" y="-7" font-size="16">📈</text>
-              <text x="-43" y="-7" fill="#fbbf24" font-size="10.2" font-weight="800">Prometheus &amp; Kuma</text>
-              <text x="-43" y="6" fill="#cbd5e1" font-size="7.8">TSDB + SLA + cAdvisor</text>
-              <text x="-43" y="17" fill="#64748b" font-size="7.5" font-family="monospace">:9090 &bull; :3001 &bull; :8081</text>
+            <!-- 7. MOSQUITTO + TELEGRAF -->
+            <g id="node-mqtt" class="topo-node" onclick="inspectNode('mqtt')" transform="translate(892, 196)">
+              <rect x="-84" y="-28" width="168" height="56" rx="10" fill="url(#nodeGrad)" stroke="#06b6d4" stroke-width="2"/>
+              <circle id="dot-mqtt" cx="70" cy="-16" r="4.5" fill="#10b981"/>
+              <text x="-70" y="-7" font-size="16">📡</text>
+              <text x="-45" y="-7" fill="#22d3ee" font-size="10.2" font-weight="800">Mosquitto &amp; Telegraf</text>
+              <text x="-45" y="6" fill="#cbd5e1" font-size="7.7">MQTT Broker + Collector</text>
+              <text x="-45" y="17" fill="#64748b" font-size="7.3" font-family="monospace">:1883 &bull; :9273</text>
             </g>
 
-            <!-- 8. GRAFANA -->
-            <g id="node-grafana" class="topo-node" onclick="inspectNode('grafana')" transform="translate(850, 435)">
-              <rect x="-82.5" y="-28" width="165" height="56" rx="10" fill="url(#nodeGrad)" stroke="#f43f5e" stroke-width="2"/>
-              <circle id="dot-grafana" cx="68" cy="-16" r="4.5" fill="#10b981"/>
-              <text x="-68" y="-7" font-size="16">📊</text>
-              <text x="-43" y="-7" fill="#fb7185" font-size="10.2" font-weight="800">Grafana Utama</text>
-              <text x="-43" y="6" fill="#cbd5e1" font-size="7.8">PromQL + PG eternal_iot</text>
-              <text x="-43" y="17" fill="#64748b" font-size="7.5" font-family="monospace">Port :3000</text>
+            <!-- 8. PROMETHEUS + KUMA + CADVISOR + RAPL -->
+            <g id="node-prometheus" class="topo-node" onclick="inspectNode('prometheus')" transform="translate(892, 306)">
+              <rect x="-84" y="-28" width="168" height="56" rx="10" fill="url(#nodeGrad)" stroke="#f59e0b" stroke-width="2"/>
+              <circle id="dot-prometheus" cx="70" cy="-16" r="4.5" fill="#10b981"/>
+              <text x="-70" y="-7" font-size="16">📈</text>
+              <text x="-45" y="-7" fill="#fbbf24" font-size="10" font-weight="800">Prom, Kuma &amp; RAPL</text>
+              <text x="-45" y="6" fill="#cbd5e1" font-size="7.5">TSDB + SLA + Watt + cAdv</text>
+              <text x="-45" y="17" fill="#64748b" font-size="7.1" font-family="monospace">:9090 &bull; :3001 &bull; :9112</text>
             </g>
 
-            <!-- 9. MYSQL 8.4 -->
-            <g id="node-mysql" class="topo-node" onclick="inspectNode('mysql')" transform="translate(370, 435)">
-              <rect x="-72.5" y="-28" width="145" height="56" rx="8" fill="url(#nodeGrad)" stroke="#f59e0b" stroke-width="1.8"/>
-              <circle id="dot-mysql" cx="59" cy="-16" r="4" fill="#10b981"/>
-              <text x="-60" y="-7" font-size="15">🐬</text>
-              <text x="-37" y="-7" fill="#fbbf24" font-size="10" font-weight="800">MySQL 8.4</text>
-              <text x="-37" y="6" fill="#cbd5e1" font-size="7.5">fadb &bull; stock_umkm</text>
-              <text x="-37" y="17" fill="#64748b" font-size="7.3" font-family="monospace">Port :3306</text>
+            <!-- 9. GRAFANA -->
+            <g id="node-grafana" class="topo-node" onclick="inspectNode('grafana')" transform="translate(892, 416)">
+              <rect x="-84" y="-28" width="168" height="56" rx="10" fill="url(#nodeGrad)" stroke="#f43f5e" stroke-width="2"/>
+              <circle id="dot-grafana" cx="70" cy="-16" r="4.5" fill="#10b981"/>
+              <text x="-70" y="-7" font-size="16">📊</text>
+              <text x="-45" y="-7" fill="#fb7185" font-size="10.2" font-weight="800">Grafana Utama</text>
+              <text x="-45" y="6" fill="#cbd5e1" font-size="7.6">Server &bull; Budget &bull; Eternal</text>
+              <text x="-45" y="17" fill="#64748b" font-size="7.3" font-family="monospace">Port :3000</text>
             </g>
 
-            <!-- 10. POSTGRESQL 16 -->
-            <g id="node-postgres" class="topo-node" onclick="inspectNode('postgres')" transform="translate(650, 435)">
-              <rect x="-77.5" y="-28" width="155" height="56" rx="8" fill="url(#nodeGrad)" stroke="#38bdf8" stroke-width="1.8"/>
-              <circle id="dot-postgres" cx="64" cy="-16" r="4" fill="#10b981"/>
-              <text x="-64" y="-7" font-size="15">🐘</text>
-              <text x="-40" y="-7" fill="#38bdf8" font-size="10" font-weight="800">PostgreSQL 16</text>
-              <text x="-40" y="6" fill="#cbd5e1" font-size="7.3">pap_core &bull; psm &bull; eternal_iot</text>
-              <text x="-40" y="17" fill="#64748b" font-size="7.3" font-family="monospace">Port :5432</text>
+            <!-- 10. MYSQL 8.4 -->
+            <g id="node-mysql" class="topo-node" onclick="inspectNode('mysql')" transform="translate(385, 452)">
+              <rect x="-74" y="-28" width="148" height="56" rx="8" fill="url(#nodeGrad)" stroke="#f59e0b" stroke-width="1.8"/>
+              <circle id="dot-mysql" cx="60" cy="-16" r="4" fill="#10b981"/>
+              <text x="-61" y="-7" font-size="15">🐬</text>
+              <text x="-38" y="-7" fill="#fbbf24" font-size="10" font-weight="800">MySQL 8.4</text>
+              <text x="-38" y="6" fill="#cbd5e1" font-size="7.5">fadb &bull; stock_umkm</text>
+              <text x="-38" y="17" fill="#64748b" font-size="7.3" font-family="monospace">Port :3306</text>
+            </g>
+
+            <!-- 11. POSTGRESQL 16 -->
+            <g id="node-postgres" class="topo-node" onclick="inspectNode('postgres')" transform="translate(655, 452)">
+              <rect x="-80" y="-28" width="160" height="56" rx="8" fill="url(#nodeGrad)" stroke="#38bdf8" stroke-width="1.8"/>
+              <circle id="dot-postgres" cx="66" cy="-16" r="4" fill="#10b981"/>
+              <text x="-66" y="-7" font-size="15">🐘</text>
+              <text x="-42" y="-7" fill="#38bdf8" font-size="10" font-weight="800">PostgreSQL 16</text>
+              <text x="-42" y="6" fill="#cbd5e1" font-size="7.3">pap_core &bull; psm &bull; eternal_iot</text>
+              <text x="-42" y="17" fill="#64748b" font-size="7.3" font-family="monospace">Port :5432</text>
             </g>
           </svg>
         </div>
 
         <!-- ACTION BUTTONS -->
         <div class="sim-controls-panel">
-          <button class="sim-btn sim-btn-emerald" onclick="triggerSimAction('nfc_tap')">🟢 Tap NFC (ESP32&rarr;PG)</button>
+          <button class="sim-btn sim-btn-emerald" onclick="triggerSimAction('attendance_flow')">🕒 Absensi NFC (ESP32&rarr;PAP&rarr;PG)</button>
+          <button class="sim-btn sim-btn-emerald" onclick="triggerSimAction('nfc_tap')">🟢 Tap Kartu NFC</button>
           <button class="sim-btn sim-btn-cyan" onclick="triggerSimAction('telemetry')">🔵 IoT MQTT&rarr;PG+Prom</button>
           <button class="sim-btn sim-btn-emerald" onclick="triggerSimAction('dns_ingress')">🌐 DNS &amp; Ingress :80</button>
           <button class="sim-btn sim-btn-amber" onclick="triggerSimAction('stock')">🟡 Stock UMKM &amp; S3</button>
-          <button class="sim-btn sim-btn-purple" onclick="triggerSimAction('psm_deploy')">🎛️ PSM Deploy Flow</button>
+          <button class="sim-btn sim-btn-purple" onclick="triggerSimAction('psm_deploy')">🎛️ PSM Deploy QoS</button>
           <button class="sim-btn sim-btn-cyan" onclick="triggerSimAction('minio_s3')">☁️ MinIO S3 Vault</button>
-          <button class="sim-btn sim-btn-amber" onclick="triggerSimAction('health_check')">📈 Health Scrape</button>
+          <button class="sim-btn sim-btn-amber" onclick="triggerSimAction('health_check')">📈 Prom &amp; RAPL Power</button>
           <button class="sim-btn sim-btn-rose" onclick="triggerSimAction('backup')">🔴 Backup + S3</button>
           <button class="sim-btn" style="background: #334155; color: #fff; margin-left: auto;" onclick="clearTerminalLogs()">🧹 Clear Log</button>
         </div>
 
         <!-- REALTIME TERMINAL LOG -->
         <div class="terminal-box" id="terminal-stream">
-          <div class="terminal-row"><span class="log-time">[INIT]</span> <span class="log-tag-core">[PAP_CORE]</span> Menghubungkan ke live stream trafik API Homelab...</div>
+          <div class="terminal-row"><span class="log-time">[INIT]</span> <span class="log-tag-core">[PAP_CORE]</span> Menghubungkan ke live stream multiplexed WebSocket Homelab...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB: ATTENDANCE (DEDICATED PAP CORE MODULE + IP LAN & TAILSCALE LINKS) -->
+    <div id="tab-attendance" class="tab-content">
+      <div class="card" style="margin-bottom: 1.2rem; border-left: 4px solid #10b981; background: linear-gradient(135deg, rgba(16, 185, 129, 0.12), rgba(13, 21, 39, 0.98));">
+        <div class="card-title">
+          <div>
+            <div style="font-size:1.1rem; font-weight:800; color:#fff; display:flex; align-items:center; gap:0.55rem; flex-wrap:wrap;">
+              <span>🕒 Eternal Work Attendance &amp; NFC Access Center</span>
+              <span class="badge badge-success" id="att-tab-live-badge">PAP Core Integrated</span>
+            </div>
+            <div class="card-desc" style="margin-top:0.25rem;">
+              Sistem absensi kerja karyawan berbasis kartu NFC ESP32 v3.2.0 + MQTT Mosquitto (:1883) + PostgreSQL <code>eternal_iot</code> (:5432). Akses penuh via IP LAN, IP Tailscale, maupun domain lokal.
+            </div>
+          </div>
+          <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
+            <button class="btn btn-secondary btn-sm" onclick="loadAttendanceTab(true)">🔄 Muat Ulang</button>
+            <button class="btn btn-secondary btn-sm" onclick="sendAttendanceQuickCmd('sync_users')">💳 Sync Whitelist NFC ke ESP32</button>
+            <a id="att-tab-grafana-btn" href="http://192.168.25.105:3000/d/eternal-iot-main" target="_blank" class="btn btn-secondary btn-sm">📊 Dashboard Grafana</a>
+          </div>
+        </div>
+
+        <div class="grid-3" style="margin-bottom:0.4rem;">
+          <div class="att-link-box" style="border-color:rgba(59,130,246,0.45); padding:0.85rem;">
+            <div style="font-size:0.74rem; font-weight:800; color:#60a5fa; text-transform:uppercase;">🏠 1. Akses via IP LAN (Jaringan Lokal)</div>
+            <a id="att-card-lan-url" href="http://192.168.25.105:8000/eternal" target="_blank" class="att-url-code" style="font-size:0.82rem; margin:0.25rem 0;">http://192.168.25.105:8000/eternal</a>
+            <div style="font-size:0.72rem; color:var(--text-muted);">Alias: <code id="att-card-lan-alt">http://192.168.25.105:8000/attendance</code></div>
+            <div style="display:flex; gap:0.4rem; margin-top:0.45rem;">
+              <a id="att-card-lan-open" href="http://192.168.25.105:8000/eternal" target="_blank" class="btn btn-primary btn-sm">🔗 Buka via IP LAN</a>
+              <button class="btn btn-secondary btn-sm" onclick="copyUrlById('att-card-lan-url', this)">📋 Salin URL</button>
+            </div>
+          </div>
+
+          <div class="att-link-box" style="border-color:rgba(139,92,246,0.45); padding:0.85rem;">
+            <div style="font-size:0.74rem; font-weight:800; color:#c084fc; text-transform:uppercase;">🌐 2. Akses via IP Tailscale (Remote VPN)</div>
+            <a id="att-card-ts-url" href="http://100.78.113.53:8000/eternal" target="_blank" class="att-url-code" style="color:#c4b5fd; font-size:0.82rem; margin:0.25rem 0;">http://100.78.113.53:8000/eternal</a>
+            <div style="font-size:0.72rem; color:var(--text-muted);">Alias: <code id="att-card-ts-alt">http://100.78.113.53:8000/attendance</code></div>
+            <div style="display:flex; gap:0.4rem; margin-top:0.45rem;">
+              <a id="att-card-ts-open" href="http://100.78.113.53:8000/eternal" target="_blank" class="btn btn-primary btn-sm" style="background:#7c3aed;">🔗 Buka via Tailscale</a>
+              <button class="btn btn-secondary btn-sm" onclick="copyUrlById('att-card-ts-url', this)">📋 Salin URL</button>
+            </div>
+          </div>
+
+          <div class="att-link-box" style="border-color:rgba(16,185,129,0.45); padding:0.85rem;">
+            <div style="font-size:0.74rem; font-weight:800; color:#34d399; text-transform:uppercase;">🚪 3. Akses via Domain Ingress (:80)</div>
+            <a id="att-card-dom-url" href="http://absensi.homelab" target="_blank" class="att-url-code" style="font-size:0.82rem; margin:0.25rem 0;">http://absensi.homelab</a>
+            <div style="font-size:0.72rem; color:var(--text-muted);">Tailscale DNS: <code>http://absensi.tailscale.homelab</code></div>
+            <div style="display:flex; gap:0.4rem; margin-top:0.45rem;">
+              <a href="http://absensi.homelab" target="_blank" class="btn btn-primary btn-sm" style="background:#059669;">🔗 Buka absensi.homelab</a>
+              <a href="http://absensi.tailscale.homelab" target="_blank" class="btn btn-secondary btn-sm">🔗 .tailscale</a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid-4">
+        <div class="card">
+          <div class="card-desc">Status Kerja Saat Ini</div>
+          <div class="card-stat" id="att-kpi-worker" style="color:#34d399; font-size:1.3rem;">Standby</div>
+          <div class="card-desc" id="att-kpi-device">Device: ETL-ESP32-001</div>
+        </div>
+        <div class="card">
+          <div class="card-desc">Sesi Absensi Hari Ini</div>
+          <div class="card-stat" id="att-kpi-sessions" style="color:#60a5fa;">0</div>
+          <div class="card-desc" id="att-kpi-completed">0 selesai &bull; 0 aktif</div>
+        </div>
+        <div class="card">
+          <div class="card-desc">Total Jam Kerja Hari Ini</div>
+          <div class="card-stat" id="att-kpi-hms" style="color:#fbbf24; font-family:monospace;">00:00:00</div>
+          <div class="card-desc">Zona Waktu: Asia/Jakarta (WIB)</div>
+        </div>
+        <div class="card">
+          <div class="card-desc">Karyawan &amp; Kartu NFC</div>
+          <div class="card-stat" id="att-kpi-employees" style="color:#c084fc;">0</div>
+          <div class="card-desc" id="att-kpi-active-emp">0 kartu aktif di whitelist</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">
+          <span>📋 Sesi Absensi Kerja Terbaru (Live dari PostgreSQL <code>eternal_iot</code>)</span>
+          <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+            <a href="/api/eternal/recap/export.csv" class="btn btn-secondary btn-sm">⬇️ Export CSV</a>
+            <a href="/eternal" target="_blank" class="btn btn-primary btn-sm">🕒 Buka Full Attendance Console</a>
+          </div>
+        </div>
+        <div id="att-cmd-alert" style="display:none; padding:0.7rem; border-radius:8px; margin-bottom:0.85rem; font-size:0.82rem;"></div>
+        <div class="table-container">
+          <table>
+            <thead>
+              <tr>
+                <th>Karyawan</th>
+                <th>UID NFC</th>
+                <th>Role</th>
+                <th>Check-In (WIB)</th>
+                <th>Check-Out (WIB)</th>
+                <th>Durasi</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="att-sessions-tbody">
+              <tr><td colspan="7" style="text-align:center; color:var(--text-muted); padding:1.75rem;">Memuat data sesi absensi dari PAP Core...</td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
@@ -990,9 +1209,11 @@
         <button class="modal-close" onclick="closeManifestModal()">&times;</button>
       </div>
       <div id="manifest-content" class="code-preview">Memuat...</div>
-      <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem;">
-        <a id="manifest-open-link" href="#" target="_blank" class="btn btn-primary" style="display:none;">🔗 Buka Layanan</a>
-        <button class="btn btn-secondary" onclick="closeManifestModal()">Tutup</button>
+      <div style="display: flex; justify-content: flex-end; gap: 0.5rem; margin-top: 1rem; flex-wrap: wrap;">
+        <a id="manifest-open-lan" href="#" target="_blank" class="btn btn-primary btn-sm" style="display:none;">🏠 Buka via IP LAN</a>
+        <a id="manifest-open-ts" href="#" target="_blank" class="btn btn-primary btn-sm" style="display:none; background:#7c3aed;">🌐 Buka via Tailscale</a>
+        <a id="manifest-open-link" href="#" target="_blank" class="btn btn-secondary btn-sm" style="display:none;">🚪 Buka Domain</a>
+        <button class="btn btn-secondary btn-sm" onclick="closeManifestModal()">Tutup</button>
       </div>
     </div>
   </div>
@@ -1079,6 +1300,7 @@
       const services = STATE.pulse?.services || [];
       const byName = Object.fromEntries(services.map(s => [s.name, s]));
       const fallbackPorts = {
+        'eternal-attendance': { port: 8000, path: '/eternal', domain: 'http://absensi.homelab', tsDomain: 'http://absensi.tailscale.homelab' },
         'psm-web': { port: 3005, domain: 'http://psm.homelab', tsDomain: 'http://psm.tailscale.homelab' },
         'grafana': { port: 3000, domain: 'http://grafana.homelab', tsDomain: 'http://grafana.tailscale.homelab' },
         'prometheus': { port: 9090, domain: 'http://prometheus.homelab', tsDomain: 'http://prometheus.tailscale.homelab' },
@@ -1093,27 +1315,98 @@
           el.href = resolveServiceHref(svc);
         } else if (fallbackPorts[name]) {
           const fb = fallbackPorts[name];
+          const pathSuffix = fb.path || '';
+          const host = (window.location.hostname || '').toLowerCase();
           el.href = STATE.networkMode === 'domain'
-            ? fb.domain
-            : `http://${STATE.networkMode === 'tailscale' ? STATE.tsIp : STATE.lanIp}:${fb.port}`;
+            ? ((host.startsWith('100.') || host.includes('.tailscale.')) ? (fb.tsDomain || fb.domain) : fb.domain)
+            : `http://${STATE.networkMode === 'tailscale' ? STATE.tsIp : STATE.lanIp}:${fb.port}${pathSuffix}`;
         }
       });
 
+      const gBase = byName['grafana']
+        ? resolveServiceHref(byName['grafana'])
+        : (STATE.networkMode === 'domain'
+            ? fallbackPorts['grafana'].domain
+            : `http://${STATE.networkMode === 'tailscale' ? STATE.tsIp : STATE.lanIp}:3000`);
+      const grafTarget = gBase.replace(/\/+$/, '') + '/d/eternal-iot-main';
       const etGrafBtn = document.getElementById('iot-eternal-grafana-btn');
-      if (etGrafBtn) {
-        const gBase = byName['grafana']
-          ? resolveServiceHref(byName['grafana'])
-          : (STATE.networkMode === 'domain'
-              ? fallbackPorts['grafana'].domain
-              : `http://${STATE.networkMode === 'tailscale' ? STATE.tsIp : STATE.lanIp}:3000`);
-        etGrafBtn.href = gBase.replace(/\/+$/, '') + '/d/eternal-iot-main';
+      if (etGrafBtn) etGrafBtn.href = grafTarget;
+      const attGrafBtn = document.getElementById('att-tab-grafana-btn');
+      if (attGrafBtn) attGrafBtn.href = grafTarget;
+
+      updateAttendanceLinksUI();
+    }
+
+    function updateAttendanceLinksUI() {
+      const att = STATE.pulse?.attendance_hub;
+      const lanUrl = att?.links?.lan_url || `http://${STATE.lanIp}:8000/eternal`;
+      const lanAlt = att?.links?.lan_attendance_url || `http://${STATE.lanIp}:8000/attendance`;
+      const tsUrl = att?.links?.tailscale_url || `http://${STATE.tsIp}:8000/eternal`;
+      const tsAlt = att?.links?.tailscale_attendance_url || `http://${STATE.tsIp}:8000/attendance`;
+
+      const setLink = (id, href, text) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        if (el.tagName === 'A') el.href = href;
+        if (text !== null) el.innerText = text;
+      };
+
+      setLink('att-lan-link', lanUrl, lanUrl);
+      setLink('att-lan-btn', lanUrl, null);
+      setLink('att-lan-alt', lanAlt, lanAlt);
+      setLink('att-ts-link', tsUrl, tsUrl);
+      setLink('att-ts-btn', tsUrl, null);
+
+      setLink('att-card-lan-url', lanUrl, lanUrl);
+      setLink('att-card-lan-open', lanUrl, null);
+      setLink('att-card-lan-alt', lanAlt, lanAlt);
+      setLink('att-card-ts-url', tsUrl, tsUrl);
+      setLink('att-card-ts-open', tsUrl, null);
+      setLink('att-card-ts-alt', tsAlt, tsAlt);
+
+      const s = att?.summary;
+      if (s) {
+        const working = Number(s.working_now || 0);
+        const stripBadge = document.getElementById('att-strip-status-badge');
+        if (stripBadge) {
+          stripBadge.className = working > 0 ? 'badge badge-success' : 'badge badge-cyan';
+          stripBadge.innerText = working > 0
+            ? `WORKING (${s.active_worker_name || working + ' aktif'})`
+            : `Standby • ${s.today_sessions || 0} Sesi Hari Ini`;
+        }
+        const stripSum = document.getElementById('att-strip-summary');
+        if (stripSum) {
+          stripSum.innerHTML =
+            `Hari ini: <b>${s.today_sessions || 0} sesi</b> (<code>${escapeHtml(s.today_work_hms || '00:00:00')}</code>) &bull; ` +
+            `Whitelist NFC: <b>${s.active_employees || 0} aktif</b> &bull; Device <code>${escapeHtml(s.device_serial || 'ETL-ESP32-001')}</code>`;
+        }
+        const svgSub = document.getElementById('svg-att-sub');
+        if (svgSub) {
+          svgSub.textContent = working > 0
+            ? `Aktif: ${s.active_worker_name || working + ' pekerja'}`
+            : `${s.today_sessions || 0} sesi • ${s.active_employees || 0} NFC`;
+        }
+      }
+    }
+
+    function copyUrlById(elId, btnEl) {
+      const el = document.getElementById(elId);
+      const url = el?.href || el?.innerText || '';
+      if (!url) return;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(url).catch(() => {});
+      }
+      if (btnEl) {
+        const prev = btnEl.innerText;
+        btnEl.innerText = '✓ Tersalin';
+        setTimeout(() => { btnEl.innerText = prev; }, 1400);
       }
     }
 
     // ═════════════════════════════════════════════════════════════════════════
     // TAB NAVIGATION
     // ═════════════════════════════════════════════════════════════════════════
-    const TAB_IDS = ['tab-topology', 'tab-overview', 'tab-backups', 'tab-iot', 'tab-dns', 'tab-containers', 'tab-api'];
+    const TAB_IDS = ['tab-topology', 'tab-attendance', 'tab-overview', 'tab-backups', 'tab-iot', 'tab-dns', 'tab-containers', 'tab-api'];
 
     function switchTab(tabId) {
       document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
@@ -1124,6 +1417,11 @@
       const idx = TAB_IDS.indexOf(tabId);
       if (idx >= 0 && tabs[idx]) tabs[idx].classList.add('active');
 
+      if (tabId === 'tab-topology') {
+        resizeCanvas();
+        scheduleAnimation();
+      }
+      if (tabId === 'tab-attendance') loadAttendanceTab(false);
       if (tabId === 'tab-backups') loadBackups();
       if (tabId === 'tab-dns') loadDnsRecords();
       if (tabId === 'tab-iot') loadIotFleet();
@@ -1131,8 +1429,97 @@
     }
 
     // ═════════════════════════════════════════════════════════════════════════
-    // CENTRAL PULSE HYDRATION
+    // CENTRAL PULSE HYDRATION (SHARED BY HTTP & MULTIPLEXED WS/SSE)
     // ═════════════════════════════════════════════════════════════════════════
+    function applyPulsePayload(p) {
+      if (!p) return;
+      STATE.pulse = p;
+
+      if (p.gateway?.lan_ip) STATE.lanIp = p.gateway.lan_ip;
+      if (p.gateway?.tailscale_ip) STATE.tsIp = p.gateway.tailscale_ip;
+
+      const lanBadge = document.getElementById('hdr-lan-badge');
+      if (lanBadge) lanBadge.innerText = `LAN: ${STATE.lanIp}`;
+      const tsBadge = document.getElementById('hdr-ts-badge');
+      if (tsBadge) tsBadge.innerText = `Tailscale: ${STATE.tsIp}`;
+      const svgCoreIp = document.getElementById('svg-core-ip');
+      if (svgCoreIp) svgCoreIp.textContent = `${STATE.lanIp}:8000`;
+
+      const srv = p.server || {};
+      const hostNameEl = document.getElementById('pulse-hostname');
+      if (hostNameEl) hostNameEl.innerText = srv.hostname || 'fa';
+      const footerHost = document.getElementById('footer-hostname');
+      if (footerHost) footerHost.innerText = srv.hostname || 'fa';
+
+      setMeter('cpu', srv.cpu_usage ?? 0);
+      setMeter('ram', srv.ram_usage ?? 0);
+      setMeter('disk', srv.disk_usage ?? 0);
+      const upEl = document.getElementById('pulse-uptime');
+      if (upEl) upEl.innerText = `OS: ${srv.os || 'Linux'} • Uptime ${formatUptime(srv.uptime_seconds)}`;
+
+      const sum = p.services_summary || {};
+      const totalSvc = sum.total || 0;
+      const healthySvc = sum.healthy || 0;
+      const svcCountEl = document.getElementById('pulse-svc-count');
+      if (svcCountEl) svcCountEl.innerText = `${healthySvc} / ${totalSvc}`;
+      const svcBadge = document.getElementById('pulse-svc-badge');
+      if (svcBadge) {
+        const allOk = totalSvc > 0 && healthySvc === totalSvc;
+        svcBadge.className = allOk ? 'badge badge-success' : 'badge badge-info';
+        svcBadge.innerText = allOk ? 'All Healthy' : `${healthySvc}/${totalSvc} Active`;
+      }
+      const dock = p.docker || {};
+      const projCount = (p.projects_registry || []).length;
+      const dockSub = document.getElementById('pulse-docker-sub');
+      if (dockSub) dockSub.innerText = `Docker: ${dock.running || 0}/${dock.total || 0} running • ${projCount} projects`;
+
+      const gw = p.gateway || {};
+      const pktEl = document.getElementById('sim-packet-count');
+      if (pktEl && (gw.total_requests || 0) > packetCount) {
+        packetCount = gw.total_requests;
+        pktEl.innerText = packetCount.toLocaleString();
+      }
+      const latEl = document.getElementById('sim-latency');
+      if (latEl && gw.avg_latency_ms !== undefined) latEl.innerText = `${gw.avg_latency_ms} ms`;
+      const wsEl = document.getElementById('pulse-ws-badge');
+      if (wsEl) wsEl.innerText = `WS: ${gw.ws_subscribers || 0}`;
+
+      // Update worker badge directly from iot_pipeline (zero extra HTTP call needed)
+      const iot = p.iot_pipeline || {};
+      const wBadge = document.getElementById('worker-status-badge');
+      if (wBadge) {
+        if (iot.running || iot.connected) {
+          wBadge.className = 'badge badge-success';
+          wBadge.innerText = `In-Process MQTT Active (${iot.messages_count || 0} msgs)`;
+        } else {
+          wBadge.className = 'badge badge-info';
+          wBadge.innerText = iot.mode || 'Standby';
+        }
+      }
+
+      const dbs = p.databases || {};
+      const dbSummary = document.getElementById('pulse-db-summary');
+      if (dbSummary) {
+        dbSummary.innerHTML =
+          `PG: <span style="color:${dbs.postgresql === 'healthy' ? '#34d399' : '#f87171'}">${escapeHtml(dbs.postgresql || 'ok')}</span> &bull; ` +
+          `MySQL: <span style="color:${dbs.mysql === 'healthy' ? '#34d399' : '#fbbf24'}">${escapeHtml(dbs.mysql || 'standby')}</span> &bull; ` +
+          `Redis: <span style="color:${dbs.redis === 'healthy' ? '#34d399' : '#fbbf24'}">${escapeHtml(dbs.redis || 'standby')}</span>`;
+      }
+      const bp = p.backup_pipeline || {};
+      const s3Badge = document.getElementById('pulse-s3-status');
+      if (s3Badge) {
+        s3Badge.className = bp.minio_s3_status === 'connected' || p.storage_vault?.reachable ? 'badge badge-success' : 'badge badge-purple';
+        s3Badge.innerText = p.storage_vault?.reachable ? 'S3 Online' : 'S3 Vault';
+      }
+      const bpSub = document.getElementById('pulse-backup-sub');
+      if (bpSub) bpSub.innerText = `${bp.archives_count || 0} arsip (${bp.local_used_human || '0 MB'}) • ${bp.minio_s3_replicated || 0} di S3`;
+
+      updateQuickLinks();
+      updateTopologyNodeDots(p);
+      renderOverviewPanels(p);
+      renderServicesTable();
+    }
+
     async function refreshCentralPulse(forceRefresh = false) {
       const btn = document.getElementById('btn-refresh-pulse');
       if (forceRefresh && btn) {
@@ -1143,85 +1530,7 @@
         const res = await fetch(`/api/v1/system/central-pulse${forceRefresh ? '?refresh=true' : ''}`);
         if (!res.ok) return;
         const json = await res.json();
-        const p = json.data;
-        if (!p) return;
-        STATE.pulse = p;
-
-        if (p.gateway?.lan_ip) STATE.lanIp = p.gateway.lan_ip;
-        if (p.gateway?.tailscale_ip) STATE.tsIp = p.gateway.tailscale_ip;
-
-        // Header badges
-        const lanBadge = document.getElementById('hdr-lan-badge');
-        if (lanBadge) lanBadge.innerText = `LAN: ${STATE.lanIp}`;
-        const tsBadge = document.getElementById('hdr-ts-badge');
-        if (tsBadge) tsBadge.innerText = `Tailscale: ${STATE.tsIp}`;
-        const svgCoreIp = document.getElementById('svg-core-ip');
-        if (svgCoreIp) svgCoreIp.textContent = `${STATE.lanIp}:8000`;
-
-        // Host metrics
-        const srv = p.server || {};
-        const hostNameEl = document.getElementById('pulse-hostname');
-        if (hostNameEl) hostNameEl.innerText = srv.hostname || 'fa';
-        const footerHost = document.getElementById('footer-hostname');
-        if (footerHost) footerHost.innerText = srv.hostname || 'fa';
-
-        setMeter('cpu', srv.cpu_usage ?? 0);
-        setMeter('ram', srv.ram_usage ?? 0);
-        setMeter('disk', srv.disk_usage ?? 0);
-        const upEl = document.getElementById('pulse-uptime');
-        if (upEl) upEl.innerText = `OS: ${srv.os || 'Linux'} • Uptime ${formatUptime(srv.uptime_seconds)}`;
-
-        // Services & Docker summary
-        const sum = p.services_summary || {};
-        const totalSvc = sum.total || 0;
-        const healthySvc = sum.healthy || 0;
-        const svcCountEl = document.getElementById('pulse-svc-count');
-        if (svcCountEl) svcCountEl.innerText = `${healthySvc} / ${totalSvc}`;
-        const svcBadge = document.getElementById('pulse-svc-badge');
-        if (svcBadge) {
-          const allOk = totalSvc > 0 && healthySvc === totalSvc;
-          svcBadge.className = allOk ? 'badge badge-success' : 'badge badge-info';
-          svcBadge.innerText = allOk ? 'All Healthy' : `${healthySvc}/${totalSvc} Active`;
-        }
-        const dock = p.docker || {};
-        const projCount = (p.projects_registry || []).length;
-        const dockSub = document.getElementById('pulse-docker-sub');
-        if (dockSub) dockSub.innerText = `Docker: ${dock.running || 0}/${dock.total || 0} running • ${projCount} projects`;
-
-        // Gateway traffic
-        const gw = p.gateway || {};
-        const pktEl = document.getElementById('sim-packet-count');
-        if (pktEl && (gw.total_requests || 0) > packetCount) {
-          packetCount = gw.total_requests;
-          pktEl.innerText = packetCount.toLocaleString();
-        }
-        const latEl = document.getElementById('sim-latency');
-        if (latEl && gw.avg_latency_ms !== undefined) latEl.innerText = `${gw.avg_latency_ms} ms`;
-        const wsEl = document.getElementById('pulse-ws-badge');
-        if (wsEl) wsEl.innerText = `WS: ${gw.ws_subscribers || 0}`;
-
-        // Databases & Backup Vault
-        const dbs = p.databases || {};
-        const dbSummary = document.getElementById('pulse-db-summary');
-        if (dbSummary) {
-          dbSummary.innerHTML =
-            `PG: <span style="color:${dbs.postgresql === 'healthy' ? '#34d399' : '#f87171'}">${escapeHtml(dbs.postgresql || 'ok')}</span> &bull; ` +
-            `MySQL: <span style="color:${dbs.mysql === 'healthy' ? '#34d399' : '#fbbf24'}">${escapeHtml(dbs.mysql || 'standby')}</span> &bull; ` +
-            `Redis: <span style="color:${dbs.redis === 'healthy' ? '#34d399' : '#fbbf24'}">${escapeHtml(dbs.redis || 'standby')}</span>`;
-        }
-        const bp = p.backup_pipeline || {};
-        const s3Badge = document.getElementById('pulse-s3-status');
-        if (s3Badge) {
-          s3Badge.className = bp.minio_s3_status === 'connected' || p.storage_vault?.reachable ? 'badge badge-success' : 'badge badge-purple';
-          s3Badge.innerText = p.storage_vault?.reachable ? 'S3 Online' : 'S3 Vault';
-        }
-        const bpSub = document.getElementById('pulse-backup-sub');
-        if (bpSub) bpSub.innerText = `${bp.archives_count || 0} arsip (${bp.local_used_human || '0 MB'}) • ${bp.minio_s3_replicated || 0} di S3`;
-
-        updateQuickLinks();
-        updateTopologyNodeDots(p);
-        renderOverviewPanels(p);
-        renderServicesTable();
+        if (json.data) applyPulsePayload(json.data);
       } catch (e) {
         console.warn('Central pulse error:', e);
       } finally {
@@ -1229,6 +1538,81 @@
           btn.disabled = false;
           btn.innerText = '🔄 Probe';
         }
+      }
+    }
+
+    async function loadAttendanceTab(force = false) {
+      updateAttendanceLinksUI();
+      try {
+        const [ovRes, sessRes] = await Promise.all([
+          fetch('/api/eternal/overview'),
+          fetch('/api/nfc/attendance?limit=20'),
+        ]);
+        if (ovRes.ok) {
+          const ovJson = await ovRes.json();
+          const d = ovJson.data || {};
+          const kpi = d.kpi || {};
+          const dev = d.active_device || {};
+          const workerEl = document.getElementById('att-kpi-worker');
+          if (workerEl) {
+            workerEl.innerText = dev.is_working ? (dev.unlocked_by_name || 'WORKING') : 'Standby';
+            workerEl.style.color = dev.is_working ? '#34d399' : '#93c5fd';
+          }
+          const devEl = document.getElementById('att-kpi-device');
+          if (devEl) devEl.innerText = `Device: ${dev.device_serial || 'ETL-ESP32-001'} (${dev.online ? 'Online' : 'Standby'})`;
+          const sessEl = document.getElementById('att-kpi-sessions');
+          if (sessEl) sessEl.innerText = String(kpi.today_sessions ?? 0);
+          const compEl = document.getElementById('att-kpi-completed');
+          if (compEl) compEl.innerText = `${kpi.today_completed ?? 0} selesai • ${kpi.working_now ?? 0} aktif`;
+          const hmsEl = document.getElementById('att-kpi-hms');
+          if (hmsEl) hmsEl.innerText = kpi.today_work_hms || '00:00:00';
+          const empEl = document.getElementById('att-kpi-employees');
+          if (empEl) empEl.innerText = String(kpi.total_employees ?? 0);
+          const actEmpEl = document.getElementById('att-kpi-active-emp');
+          if (actEmpEl) actEmpEl.innerText = `${kpi.active_employees ?? 0} kartu aktif di whitelist`;
+        }
+        if (sessRes.ok) {
+          const sJson = await sessRes.json();
+          const rows = sJson.data || [];
+          const tbody = document.getElementById('att-sessions-tbody');
+          if (tbody) {
+            if (rows.length === 0) {
+              tbody.innerHTML = '<tr><td colspan="7" style="text-align:center; color:var(--text-muted); padding:1.5rem;">Belum ada sesi absensi tercatat. Tap kartu NFC pada ESP32 atau buka Eternal Attendance Console.</td></tr>';
+            } else {
+              tbody.innerHTML = rows.map(r => {
+                const working = String(r.status || '').toUpperCase() === 'WORKING';
+                return `
+                  <tr>
+                    <td><b>${escapeHtml(r.nama || '-')}</b></td>
+                    <td><code>${escapeHtml(r.uid || '-')}</code></td>
+                    <td>${escapeHtml(r.role || 'Operator')}</td>
+                    <td>${escapeHtml(r.check_in_wib || r.check_in_at || '-')}</td>
+                    <td>${escapeHtml(r.check_out_wib || r.check_out_at || (working ? 'Sedang bekerja...' : '-'))}</td>
+                    <td><code>${escapeHtml(r.duration_hms || '00:00:00')}</code></td>
+                    <td><span class="badge ${working ? 'badge-success' : 'badge-info'}">${escapeHtml(r.status || 'COMPLETED')}</span></td>
+                  </tr>
+                `;
+              }).join('');
+            }
+          }
+        }
+      } catch (err) {
+        const tbody = document.getElementById('att-sessions-tbody');
+        if (tbody) tbody.innerHTML = `<tr><td colspan="7" style="text-align:center; color:#f87171; padding:1.5rem;">Gagal memuat sesi absensi: ${escapeHtml(err.message)}</td></tr>`;
+      }
+    }
+
+    async function sendAttendanceQuickCmd(cmd) {
+      try {
+        const res = await fetch('/api/eternal/device/command', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cmd, device_serial: 'ETL-ESP32-001' }),
+        });
+        const json = await res.json();
+        showNotification('att-cmd-alert', res.ok ? 'success' : 'danger', json.message || json.detail || 'Perintah dikirim');
+      } catch (err) {
+        showNotification('att-cmd-alert', 'danger', err.message);
       }
     }
 
@@ -1250,13 +1634,14 @@
       const iot = p.iot_pipeline || {};
       const nodeHealth = {
         core: true,
+        attendance: items.eternal_attendance === 'healthy' || dbs.postgresql === 'healthy',
         router: items.homelab_router === 'healthy' || items.homelab_dns === 'healthy',
         esp32: iot.connected || iot.tracked_devices_count > 0,
         apps: items.nextcloud === 'healthy' || (p.dns_ingress?.project_routes_count || 0) > 0,
         minio: items.minio === 'healthy' || dbs.redis === 'healthy',
         psm: items.psm === 'healthy' || items.psm_web === 'healthy',
         mqtt: items.mqtt === 'healthy' || items.telegraf === 'healthy',
-        prometheus: items.prometheus === 'healthy' || items.uptime_kuma === 'healthy',
+        prometheus: items.prometheus === 'healthy' || items.uptime_kuma === 'healthy' || items.rapl_exporter === 'healthy',
         grafana: items.grafana === 'healthy',
         mysql: dbs.mysql === 'healthy',
         postgres: dbs.postgresql === 'healthy',
@@ -1419,60 +1804,74 @@
     }
 
     // ═════════════════════════════════════════════════════════════════════════
-    // TOPOLOGY PARTICLE ENGINE & NODE INSPECTOR
+    // TOPOLOGY PARTICLE ENGINE (ZERO-IDLE ON-DEMAND RENDERER) & NODE INSPECTOR
     // ═════════════════════════════════════════════════════════════════════════
     const canvas = document.getElementById('topology-canvas');
     const ctx = canvas ? canvas.getContext('2d') : null;
     let particles = [];
     let ripples = [];
+    let animLoopRunning = false;
     let autoSimInterval = null;
     let packetCount = 0;
     let trafficSocket = null;
     let sseSource = null;
+    let reconnectAttempt = 0;
+    let reconnectTimer = null;
+    let hydratedInitial = false;
     let lastFrameTime = performance.now();
 
     const NODES = {
-      router:     { x: 510, y: 52,  elId: 'node-router',     svc: 'homelab-router', title: 'Nginx Ingress :80 & CoreDNS :53', desc: 'Mengatur routing *.homelab & *.tailscale.homelab serta halaman Maintenance 503.' },
-      core:       { x: 510, y: 240, elId: 'node-core',       svc: 'pap-api',        title: 'PAP Core Central Engine (:8000)', desc: 'Central API Gateway, Unified Backup, DNS Manager, Auth/RBAC, dan In-Process IoT MQTT->PG Consumer.' },
-      esp32:      { x: 145, y: 110, elId: 'node-esp32',      svc: null,             title: 'ESP32 Hardware & IoT Fleet', desc: 'Perangkat Eternal Attendance NFC (v3.2.0) & Heatpress Fleet mengirim data via Mosquitto MQTT & REST API.' },
-      apps:       { x: 145, y: 240, elId: 'node-apps',       svc: 'nextcloud',      title: 'Deployed Projects & Nextcloud', desc: 'Aplikasi terdeploy via PSM (Stock UMKM, ArchFlow, dll) serta Nextcloud (:8080).' },
-      minio:      { x: 150, y: 390, elId: 'node-minio',      svc: 'minio',          title: 'MinIO Silo S3 (:9000/:9002) & Redis (:6379)', desc: 'Object storage bucket (images, stock-umkm, homelab-storage, backups) & cache Redis 7.' },
-      psm:        { x: 870, y: 110, elId: 'node-psm',        svc: 'psm-web',        title: 'Personal Server Manager (:3005 / :8001)', desc: 'Control plane UI + API + psm-agent untuk Git/ZIP build, Docker management, dan rollback.' },
-      mqtt:       { x: 870, y: 220, elId: 'node-mqtt',       svc: 'mosquitto',      title: 'Mosquitto MQTT (:1883) & Telegraf (:9273)', desc: 'Broker pesan IoT & jembatan metrik MQTT menuju Prometheus.' },
-      prometheus: { x: 870, y: 325, elId: 'node-prometheus', svc: 'prometheus',     title: 'Prometheus (:9090), Kuma (:3001) & cAdvisor (:8081)', desc: 'Time-series metrics DB, monitor SLA/uptime, dan inspektor resource container.' },
-      grafana:    { x: 850, y: 435, elId: 'node-grafana',    svc: 'grafana',        title: 'Grafana Observability (:3000)', desc: 'Dashboard visualisasi server, container, dan telemetri IoT dari Prometheus & PostgreSQL.' },
-      mysql:      { x: 370, y: 435, elId: 'node-mysql',      svc: 'mysql',          title: 'MySQL 8.4 (:3306)', desc: 'Database aplikasi (fadb, stock_umkm) dengan buffer tuning & backup otomatis.' },
-      postgres:   { x: 650, y: 435, elId: 'node-postgres',   svc: 'postgresql',     title: 'PostgreSQL 16 (:5432)', desc: 'Database inti platform (pap_core, psm, eternal_iot, nextcloud).' },
+      router:     { x: 520, y: 50,  elId: 'node-router',     svc: 'homelab-router',     title: 'Nginx Ingress :80 & CoreDNS :53', desc: 'Mengatur routing *.homelab, *.tailscale.homelab, absensi.homelab, serta halaman Maintenance 503.' },
+      core:       { x: 520, y: 245, elId: 'node-core',       svc: 'pap-api',            title: 'PAP Core Central Engine (:8000)', desc: 'Central API Gateway, Attendance Host, Unified Backup, DNS Manager, Auth/RBAC, dan In-Process IoT MQTT->PG Consumer.' },
+      esp32:      { x: 148, y: 86,  elId: 'node-esp32',      svc: null,                 title: 'ESP32 Hardware & NFC IoT Fleet', desc: 'Perangkat Eternal Attendance NFC (ETL-ESP32-001 v3.2.0) & Heatpress Fleet (HPM 55, AF-450, APM-LOGO) via MQTT & REST.' },
+      attendance: { x: 148, y: 196, elId: 'node-attendance', svc: 'eternal-attendance', title: 'Eternal Work Attendance & NFC Manager (:8000/eternal)', desc: 'Sistem absensi jam kerja karyawan, CRUD whitelist kartu NFC, & kontrol ESP32. Tersedia via IP LAN, IP Tailscale, & absensi.homelab.' },
+      apps:       { x: 148, y: 306, elId: 'node-apps',       svc: 'nextcloud',          title: 'Deployed Homelab Apps & Nextcloud', desc: 'Aplikasi terdeploy via PSM (archflow.homelab, financial-app.homelab, stock-umkm.homelab) serta Nextcloud (:8080).' },
+      minio:      { x: 148, y: 416, elId: 'node-minio',      svc: 'minio',              title: 'MinIO Silo S3 (:9000/:9002) & Redis 7 (:6379)', desc: 'Object storage bucket (images, stock-umkm, homelab-storage, backups) & cache in-memory Redis 7.' },
+      psm:        { x: 892, y: 86,  elId: 'node-psm',        svc: 'psm-web',            title: 'Personal Server Manager (:3005 / :8001)', desc: 'Control plane UI + API + psm-agent dengan isolasi build cgroups v2 (homelab-build.slice) agar build berat tidak mengganggu server.' },
+      mqtt:       { x: 892, y: 196, elId: 'node-mqtt',       svc: 'mosquitto',          title: 'Mosquitto MQTT (:1883) & Telegraf (:9273)', desc: 'Broker pesan realtime ESP32 IoT & jembatan metrik MQTT menuju Prometheus.' },
+      prometheus: { x: 892, y: 306, elId: 'node-prometheus', svc: 'prometheus',         title: 'Prometheus (:9090), Kuma (:3001), cAdvisor (:8081) & RAPL (:9112)', desc: 'TSDB metrik server, monitor SLA Kuma, resource container cAdvisor hemat I/O, serta RAPL daya listrik bulanan.' },
+      grafana:    { x: 892, y: 416, elId: 'node-grafana',    svc: 'grafana',            title: 'Grafana Observability (:3000)', desc: 'Dashboard terpusat Server Ubuntu, Estimasi Tagihan Listrik Bulanan (RAPL), dan Eternal Attendance IoT.' },
+      mysql:      { x: 385, y: 452, elId: 'node-mysql',      svc: 'mysql',              title: 'MySQL 8.4 (:3306)', desc: 'Database aplikasi (fadb, stock_umkm) dengan buffer tuning & backup otomatis ke S3.' },
+      postgres:   { x: 655, y: 452, elId: 'node-postgres',   svc: 'postgresql',         title: 'PostgreSQL 16 (:5432)', desc: 'Database inti zero-duplication (pap_core, psm, eternal_iot, nextcloud).' },
     };
 
     const CABLE_ROUTES = {
-      'router-core':       { p0: NODES.router, cp: { x: 510, y: 146 }, p1: NODES.core },
-      'core-router':       { p0: NODES.core, cp: { x: 510, y: 146 }, p1: NODES.router },
-      'router-apps':       { p0: NODES.router, cp: { x: 260, y: 52 }, p1: NODES.apps },
-      'router-psm':        { p0: NODES.router, cp: { x: 760, y: 52 }, p1: NODES.psm },
-      'router-grafana':    { p0: NODES.router, cp: { x: 795, y: 180 }, p1: NODES.grafana },
-      'core-esp32':        { p0: NODES.core, cp: { x: 310, y: 130 }, p1: NODES.esp32 },
-      'esp32-core':        { p0: NODES.esp32, cp: { x: 310, y: 130 }, p1: NODES.core },
-      'core-apps':         { p0: NODES.core, cp: { x: 327, y: 240 }, p1: NODES.apps },
-      'apps-core':         { p0: NODES.apps, cp: { x: 327, y: 240 }, p1: NODES.core },
-      'core-minio':        { p0: NODES.core, cp: { x: 310, y: 340 }, p1: NODES.minio },
-      'minio-core':        { p0: NODES.minio, cp: { x: 310, y: 340 }, p1: NODES.core },
-      'core-psm':          { p0: NODES.core, cp: { x: 710, y: 130 }, p1: NODES.psm },
-      'psm-core':          { p0: NODES.psm, cp: { x: 710, y: 130 }, p1: NODES.core },
-      'core-mqtt':         { p0: NODES.core, cp: { x: 700, y: 230 }, p1: NODES.mqtt },
-      'mqtt-core':         { p0: NODES.mqtt, cp: { x: 700, y: 230 }, p1: NODES.core },
-      'core-prometheus':   { p0: NODES.core, cp: { x: 700, y: 290 }, p1: NODES.prometheus },
-      'prometheus-core':   { p0: NODES.prometheus, cp: { x: 700, y: 290 }, p1: NODES.core },
-      'core-grafana':      { p0: NODES.core, cp: { x: 690, y: 360 }, p1: NODES.grafana },
-      'grafana-core':      { p0: NODES.grafana, cp: { x: 690, y: 360 }, p1: NODES.core },
-      'core-mysql':        { p0: NODES.core, cp: { x: 430, y: 370 }, p1: NODES.mysql },
-      'mysql-core':        { p0: NODES.mysql, cp: { x: 430, y: 370 }, p1: NODES.core },
-      'core-postgres':     { p0: NODES.core, cp: { x: 590, y: 370 }, p1: NODES.postgres },
-      'postgres-core':     { p0: NODES.postgres, cp: { x: 590, y: 370 }, p1: NODES.core },
-      'esp32-mqtt':        { p0: NODES.esp32, cp: { x: 510, y: 90 }, p1: NODES.mqtt },
-      'mqtt-prometheus':   { p0: NODES.mqtt, cp: { x: 870, y: 272 }, p1: NODES.prometheus },
-      'prometheus-grafana':{ p0: NODES.prometheus, cp: { x: 860, y: 380 }, p1: NODES.grafana },
-      'mysql-grafana':     { p0: NODES.mysql, cp: { x: 640, y: 485 }, p1: NODES.grafana },
+      'router-core':          { p0: NODES.router,     cp: { x: 520, y: 145 }, p1: NODES.core },
+      'core-router':          { p0: NODES.core,       cp: { x: 520, y: 145 }, p1: NODES.router },
+      'router-attendance':    { p0: NODES.router,     cp: { x: 275, y: 60 },  p1: NODES.attendance },
+      'attendance-router':    { p0: NODES.attendance, cp: { x: 275, y: 60 },  p1: NODES.router },
+      'router-apps':          { p0: NODES.router,     cp: { x: 260, y: 120 }, p1: NODES.apps },
+      'router-psm':           { p0: NODES.router,     cp: { x: 765, y: 50 },  p1: NODES.psm },
+      'router-grafana':       { p0: NODES.router,     cp: { x: 810, y: 180 }, p1: NODES.grafana },
+      'core-esp32':           { p0: NODES.core,       cp: { x: 340, y: 130 }, p1: NODES.esp32 },
+      'esp32-core':           { p0: NODES.esp32,      cp: { x: 340, y: 130 }, p1: NODES.core },
+      'core-attendance':      { p0: NODES.core,       cp: { x: 340, y: 210 }, p1: NODES.attendance },
+      'attendance-core':      { p0: NODES.attendance, cp: { x: 340, y: 210 }, p1: NODES.core },
+      'esp32-attendance':     { p0: NODES.esp32,      cp: { x: 148, y: 141 }, p1: NODES.attendance },
+      'attendance-esp32':     { p0: NODES.attendance, cp: { x: 148, y: 141 }, p1: NODES.esp32 },
+      'attendance-postgres':  { p0: NODES.attendance, cp: { x: 430, y: 395 }, p1: NODES.postgres },
+      'postgres-attendance':  { p0: NODES.postgres,   cp: { x: 430, y: 395 }, p1: NODES.attendance },
+      'core-apps':            { p0: NODES.core,       cp: { x: 340, y: 290 }, p1: NODES.apps },
+      'apps-core':            { p0: NODES.apps,       cp: { x: 340, y: 290 }, p1: NODES.core },
+      'core-minio':           { p0: NODES.core,       cp: { x: 340, y: 365 }, p1: NODES.minio },
+      'minio-core':           { p0: NODES.minio,      cp: { x: 340, y: 365 }, p1: NODES.core },
+      'core-psm':             { p0: NODES.core,       cp: { x: 700, y: 130 }, p1: NODES.psm },
+      'psm-core':             { p0: NODES.psm,        cp: { x: 700, y: 130 }, p1: NODES.core },
+      'core-mqtt':            { p0: NODES.core,       cp: { x: 700, y: 210 }, p1: NODES.mqtt },
+      'mqtt-core':            { p0: NODES.mqtt,       cp: { x: 700, y: 210 }, p1: NODES.core },
+      'core-prometheus':      { p0: NODES.core,       cp: { x: 700, y: 290 }, p1: NODES.prometheus },
+      'prometheus-core':      { p0: NODES.prometheus, cp: { x: 700, y: 290 }, p1: NODES.core },
+      'core-grafana':         { p0: NODES.core,       cp: { x: 700, y: 365 }, p1: NODES.grafana },
+      'grafana-core':         { p0: NODES.grafana,    cp: { x: 700, y: 365 }, p1: NODES.core },
+      'core-mysql':           { p0: NODES.core,       cp: { x: 440, y: 375 }, p1: NODES.mysql },
+      'mysql-core':           { p0: NODES.mysql,      cp: { x: 440, y: 375 }, p1: NODES.core },
+      'core-postgres':        { p0: NODES.core,       cp: { x: 600, y: 375 }, p1: NODES.postgres },
+      'postgres-core':        { p0: NODES.postgres,   cp: { x: 600, y: 375 }, p1: NODES.core },
+      'esp32-mqtt':           { p0: NODES.esp32,      cp: { x: 520, y: 95 },  p1: NODES.mqtt },
+      'mqtt-prometheus':      { p0: NODES.mqtt,       cp: { x: 892, y: 251 }, p1: NODES.prometheus },
+      'prometheus-grafana':   { p0: NODES.prometheus, cp: { x: 892, y: 361 }, p1: NODES.grafana },
+      'postgres-grafana':     { p0: NODES.postgres,   cp: { x: 815, y: 465 }, p1: NODES.grafana },
+      'mysql-grafana':        { p0: NODES.mysql,      cp: { x: 640, y: 495 }, p1: NODES.grafana },
     };
 
     function inspectNode(key) {
@@ -1481,27 +1880,60 @@
       const modal = document.getElementById('modal-manifest');
       const title = document.getElementById('manifest-modal-title');
       const body = document.getElementById('manifest-content');
+      const openLan = document.getElementById('manifest-open-lan');
+      const openTs = document.getElementById('manifest-open-ts');
       const openLink = document.getElementById('manifest-open-link');
 
       const svc = (STATE.pulse?.services || []).find(s => s.name === node.svc);
       title.innerText = `🔎 ${node.title}`;
+
+      let lanUrl = svc ? svc.url : undefined;
+      let tsUrl = svc ? svc.tailscale_url : undefined;
+      let domUrl = svc ? svc.domain : undefined;
+
+      if (key === 'attendance') {
+        const links = STATE.pulse?.attendance_hub?.links || {};
+        lanUrl = links.lan_url || `http://${STATE.lanIp}:8000/eternal`;
+        tsUrl = links.tailscale_url || `http://${STATE.tsIp}:8000/eternal`;
+        domUrl = links.domain_url || 'http://absensi.homelab';
+      }
+
       const infoObj = {
         node: key,
         description: node.desc,
         service_status: svc ? svc.status : 'active',
         reachable: svc ? svc.reachable : true,
-        lan_url: svc ? svc.url : undefined,
-        tailscale_url: svc ? svc.tailscale_url : undefined,
-        domain: svc ? svc.domain : undefined,
+        lan_url: lanUrl,
+        tailscale_url: tsUrl,
+        domain: domUrl,
+        tailscale_domain: svc?.tailscale_domain || (key === 'attendance' ? 'http://absensi.tailscale.homelab' : undefined),
+        extra: key === 'attendance' ? (STATE.pulse?.attendance_hub?.summary || {}) : undefined,
       };
       body.innerText = JSON.stringify(infoObj, null, 2);
 
-      const href = svc ? resolveServiceHref(svc) : '';
-      if (href && href.startsWith('http')) {
-        openLink.href = href;
-        openLink.style.display = 'inline-flex';
-      } else {
-        openLink.style.display = 'none';
+      if (openLan) {
+        if (lanUrl && String(lanUrl).startsWith('http')) {
+          openLan.href = lanUrl;
+          openLan.style.display = 'inline-flex';
+        } else {
+          openLan.style.display = 'none';
+        }
+      }
+      if (openTs) {
+        if (tsUrl && String(tsUrl).startsWith('http')) {
+          openTs.href = tsUrl;
+          openTs.style.display = 'inline-flex';
+        } else {
+          openTs.style.display = 'none';
+        }
+      }
+      if (openLink) {
+        if (domUrl && String(domUrl).startsWith('http')) {
+          openLink.href = domUrl;
+          openLink.style.display = 'inline-flex';
+        } else {
+          openLink.style.display = 'none';
+        }
       }
       modal.classList.add('active');
     }
@@ -1618,27 +2050,50 @@
       setTimeout(() => { el.style.filter = ''; }, 240);
     }
 
+    function scheduleAnimation() {
+      if (animLoopRunning || document.hidden) return;
+      if (particles.length === 0 && ripples.length === 0) return;
+      const topoTab = document.getElementById('tab-topology');
+      if (topoTab && !topoTab.classList.contains('active')) return;
+      animLoopRunning = true;
+      lastFrameTime = performance.now();
+      requestAnimationFrame(animateParticles);
+    }
+
     function animateParticles(now) {
+      if (document.hidden) {
+        animLoopRunning = false;
+        return;
+      }
       if (ctx && canvas) {
         const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
         lastFrameTime = now;
         const rect = canvas.getBoundingClientRect();
-        const sx = rect.width / 1020;
-        const sy = rect.height / 500;
+        const sx = rect.width / 1040;
+        const sy = rect.height / 520;
         ctx.clearRect(0, 0, rect.width, rect.height);
         ripples = ripples.filter(r => { const ok = r.update(dt); if (ok) r.draw(ctx, sx, sy); return ok; });
         particles = particles.filter(p => { const ok = p.update(dt); p.draw(ctx, sx, sy); return ok; });
       }
-      requestAnimationFrame(animateParticles);
+      if (particles.length > 0 || ripples.length > 0) {
+        requestAnimationFrame(animateParticles);
+      } else {
+        animLoopRunning = false;
+      }
     }
 
     function normalizeNodeKey(k) {
       if (k === 'hub' || k === 'stock') return 'apps';
+      if (k === 'eternal' || k === 'absensi') return 'attendance';
       if (k === 'influxdb') return 'postgres';
       return NODES[k] ? k : 'core';
     }
 
     function spawnPacket(fromRaw, toRaw, color, label, speed = 1.2, onArrive = null) {
+      if (document.hidden || particles.length > 28) {
+        if (onArrive) onArrive();
+        return;
+      }
       const fromKey = normalizeNodeKey(fromRaw);
       const toKey = normalizeNodeKey(toRaw);
       const routeKey = `${fromKey}-${toKey}`;
@@ -1655,8 +2110,10 @@
       particles.push(new DataParticle(route, color, label, speed, () => {
         ripples.push(new Ripple(route.p1, color));
         triggerNodePulse(toKey, color);
+        scheduleAnimation();
         if (onArrive) onArrive();
       }));
+      scheduleAnimation();
     }
 
     function logTerminal(tagClass, tagText, message) {
@@ -1707,22 +2164,68 @@
       }
     }
 
+    function isStreamConnected() {
+      const wsOpen = trafficSocket && trafficSocket.readyState === WebSocket.OPEN;
+      const sseOpen = sseSource && sseSource.readyState === EventSource.OPEN;
+      return Boolean(wsOpen || sseOpen);
+    }
+
+    function handleStreamFrame(frame) {
+      if (!frame || typeof frame !== 'object') return;
+      if (frame.type === 'init_snapshot') {
+        if (frame.pulse) applyPulsePayload(frame.pulse);
+        if (frame.stats) {
+          packetCount = frame.stats.total_requests || packetCount;
+          const c = document.getElementById('sim-packet-count');
+          if (c) c.innerText = packetCount.toLocaleString();
+          const l = document.getElementById('sim-latency');
+          if (l && frame.stats.avg_latency_ms) l.innerText = `${frame.stats.avg_latency_ms} ms`;
+        }
+        if (!hydratedInitial && Array.isArray(frame.recent)) {
+          hydratedInitial = true;
+          frame.recent.slice(-6).forEach(d => {
+            logTerminal(`log-tag-${normalizeNodeKey(d.source || 'core')}`, d.tag || 'HISTORY', d.detail || d.path);
+          });
+        }
+        return;
+      }
+      if (frame.type === 'system_pulse' && frame.data) {
+        applyPulsePayload(frame.data);
+        return;
+      }
+      if (frame.type === 'api_traffic') {
+        handleIncomingRealtimeTraffic(frame);
+      }
+    }
+
+    function scheduleStreamReconnect() {
+      if (reconnectTimer) return;
+      const delay = Math.min(2000 * Math.pow(1.7, reconnectAttempt), 20000);
+      reconnectAttempt = Math.min(reconnectAttempt + 1, 6);
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        if (reconnectAttempt <= 2) connectRealtimeTraffic();
+        else connectSseFallback();
+      }, delay);
+    }
+
     function connectRealtimeTraffic() {
       const proto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const wsUrl = `${proto}//${window.location.host}/api/v1/traffic/ws`;
       try {
+        if (sseSource) { sseSource.close(); sseSource = null; }
         if (trafficSocket) { trafficSocket.close(); trafficSocket = null; }
         trafficSocket = new WebSocket(wsUrl);
-        trafficSocket.onopen = () => updateStreamBadge(true, '🔴 LIVE API STREAM (WS)');
+        trafficSocket.onopen = () => {
+          reconnectAttempt = 0;
+          updateStreamBadge(true, '🔴 LIVE MULTIPLEX (WS)');
+        };
         trafficSocket.onmessage = (ev) => {
-          try {
-            const data = JSON.parse(ev.data);
-            if (data.type === 'api_traffic') handleIncomingRealtimeTraffic(data);
-          } catch (e) {}
+          try { handleStreamFrame(JSON.parse(ev.data)); } catch (e) {}
         };
         trafficSocket.onclose = () => {
           updateStreamBadge(false, '🟡 RECONNECTING...');
-          setTimeout(connectSseFallback, 2500);
+          scheduleStreamReconnect();
         };
         trafficSocket.onerror = () => { if (trafficSocket) trafficSocket.close(); };
       } catch (e) { connectSseFallback(); }
@@ -1733,9 +2236,12 @@
       try {
         if (sseSource) sseSource.close();
         sseSource = new EventSource('/api/v1/traffic/stream');
-        sseSource.onopen = () => updateStreamBadge(true, '🔴 LIVE API STREAM (SSE)');
+        sseSource.onopen = () => {
+          reconnectAttempt = 0;
+          updateStreamBadge(true, '🔴 LIVE MULTIPLEX (SSE)');
+        };
         sseSource.onmessage = (ev) => {
-          try { handleIncomingRealtimeTraffic(JSON.parse(ev.data)); } catch (e) {}
+          try { handleStreamFrame(JSON.parse(ev.data)); } catch (e) {}
         };
         sseSource.onerror = () => updateStreamBadge(false, '⚠️ STREAM RETRY');
       } catch (e) {}
@@ -1763,6 +2269,7 @@
     }
 
     async function hydrateInitialTraffic() {
+      if (hydratedInitial) return;
       try {
         const res = await fetch('/api/v1/traffic/recent');
         const json = await res.json();
@@ -1773,9 +2280,12 @@
           const l = document.getElementById('sim-latency');
           if (l) l.innerText = `${json.stats.avg_latency_ms || 1.2} ms`;
         }
-        (json.data || []).slice(-6).forEach(d => {
-          logTerminal(`log-tag-${normalizeNodeKey(d.source || 'core')}`, d.tag || 'HISTORY', d.detail || d.path);
-        });
+        if (!hydratedInitial) {
+          hydratedInitial = true;
+          (json.data || []).slice(-6).forEach(d => {
+            logTerminal(`log-tag-${normalizeNodeKey(d.source || 'core')}`, d.tag || 'HISTORY', d.detail || d.path);
+          });
+        }
       } catch (e) {}
     }
 
@@ -1797,10 +2307,10 @@
         btn?.classList.remove('active');
         if (txt) txt.innerText = '▶️ Auto Flow';
       } else {
-        const actions = ['nfc_tap', 'telemetry', 'dns_ingress', 'stock', 'psm_deploy', 'minio_s3', 'health_check'];
+        const actions = ['attendance_flow', 'nfc_tap', 'telemetry', 'dns_ingress', 'stock', 'psm_deploy', 'minio_s3', 'health_check'];
         autoSimInterval = setInterval(() => {
           triggerSimAction(actions[Math.floor(Math.random() * actions.length)]);
-        }, 3500);
+        }, 3800);
         btn?.classList.add('active');
         if (txt) txt.innerText = '⏸️ Jeda Flow';
       }
@@ -1944,7 +2454,12 @@
     async function viewManifest(filename) {
       const modal = document.getElementById('modal-manifest');
       const content = document.getElementById('manifest-content');
-      document.getElementById('manifest-open-link').style.display = 'none';
+      const openLan = document.getElementById('manifest-open-lan');
+      const openTs = document.getElementById('manifest-open-ts');
+      const openDom = document.getElementById('manifest-open-link');
+      if (openLan) openLan.style.display = 'none';
+      if (openTs) openTs.style.display = 'none';
+      if (openDom) openDom.style.display = 'none';
       document.getElementById('manifest-modal-title').innerText = `📋 Manifest: ${filename}`;
       content.innerText = 'Memuat manifest...';
       modal.classList.add('active');
@@ -2250,19 +2765,29 @@
     }
 
     window.addEventListener('resize', resizeCanvas);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        scheduleAnimation();
+        if (!isStreamConnected()) connectRealtimeTraffic();
+      }
+    });
 
     document.addEventListener('DOMContentLoaded', () => {
       setNetworkMode(detectInitialNetworkMode());
       resizeCanvas();
-      lastFrameTime = performance.now();
-      requestAnimationFrame(animateParticles);
       renderApiExplorer();
-      hydrateInitialTraffic();
       connectRealtimeTraffic();
-      refreshCentralPulse(false);
-      checkWorkerStatus();
-      setInterval(() => refreshCentralPulse(false), 15000);
-      setInterval(checkWorkerStatus, 15000);
+      // Initial HTTP seed only if WS init_snapshot doesn't arrive within 600ms
+      setTimeout(() => {
+        if (!STATE.pulse) refreshCentralPulse(false);
+        if (!hydratedInitial) hydrateInitialTraffic();
+      }, 600);
+      // Lightweight 45s fallback ONLY when WS/SSE stream is offline and tab is visible
+      setInterval(() => {
+        if (!document.hidden && !isStreamConnected()) {
+          refreshCentralPulse(false);
+        }
+      }, 45000);
     });
   </script>
 </body>

@@ -177,6 +177,7 @@ class InfraService:
                 "minio": lambda: bool(MinioS3Adapter(timeout=t_out).check_health().get("reachable")),
                 "cadvisor": lambda: _check_tcp_any([("cadvisor", 8080), (lan_ip, 8081)], t_out),
                 "node_exporter": lambda: _check_tcp_any([("node-exporter", 9100), (lan_ip, 9100)], t_out),
+                "rapl_exporter": lambda: _check_tcp_any([("rapl-exporter", 9112), (lan_ip, 9112)], t_out),
                 "telegraf": lambda: _check_tcp_any([("telegraf", 9273), (lan_ip, 9273)], t_out),
                 "homelab_router": lambda: _check_tcp_any([("homelab_router", 80), ("homelab-router", 80), (lan_ip, 80)], t_out),
                 "homelab_dns": lambda: _check_tcp_any([("homelab_dns", 53), ("homelab-dns", 53), (lan_ip, 53)], t_out),
@@ -184,7 +185,10 @@ class InfraService:
                 "psm_web": lambda: _check_tcp_any([("psm-web", 3005), (lan_ip, 3005), ("127.0.0.1", 3005)], t_out),
             }
             raw = hub_cache.run_parallel(tasks, timeout=1.2)
-            out: Dict[str, str] = {"pap_core": "healthy"}
+            out: Dict[str, str] = {
+                "pap_core": "healthy",
+                "eternal_attendance": "healthy",
+            }
             for key in tasks:
                 val = raw.get(key)
                 out[key] = "healthy" if val is True else "standby"
@@ -318,6 +322,67 @@ class InfraService:
                 })
         return items
 
+    def _get_attendance_hub_summary(self, lan_ip: str, ts_ip: str) -> Dict[str, Any]:
+        """Lightweight cached summary & direct LAN/Tailscale/Domain links for Eternal Attendance."""
+        def _collect() -> Dict[str, Any]:
+            base: Dict[str, Any] = {
+                "service": "eternal-attendance",
+                "name": "Eternal Work Attendance & NFC Manager",
+                "status": "online",
+                "database": getattr(self.settings, "IOT_POSTGRES_DB", "eternal_iot"),
+                "links": {
+                    "lan_url": f"http://{lan_ip}:8000/eternal",
+                    "lan_attendance_url": f"http://{lan_ip}:8000/attendance",
+                    "tailscale_url": f"http://{ts_ip}:8000/eternal",
+                    "tailscale_attendance_url": f"http://{ts_ip}:8000/attendance",
+                    "domain_url": "http://absensi.homelab",
+                    "eternal_domain_url": "http://eternal.homelab",
+                    "tailscale_domain_url": "http://absensi.tailscale.homelab",
+                    "eternal_tailscale_domain_url": "http://eternal.tailscale.homelab",
+                    "grafana_lan_url": f"http://{lan_ip}:3000/d/eternal-iot-main",
+                    "grafana_tailscale_url": f"http://{ts_ip}:3000/d/eternal-iot-main",
+                },
+                "summary": {
+                    "working_now": 0,
+                    "today_sessions": 0,
+                    "today_completed": 0,
+                    "today_work_hms": "00:00:00",
+                    "registered_employees": 0,
+                    "active_employees": 0,
+                    "device_online": False,
+                    "device_serial": "ETL-ESP32-001",
+                    "active_worker_name": None,
+                },
+            }
+            if _is_test_mode():
+                return base
+            try:
+                from app.modules.iot.nfc_service import NfcService
+                ov = NfcService.get_eternal_overview(device_serial="ETL-ESP32-001")
+                kpi = ov.get("kpi") or {}
+                dev = ov.get("active_device") or {}
+                base["summary"] = {
+                    "working_now": int(kpi.get("working_now") or 0),
+                    "today_sessions": int(kpi.get("today_sessions") or 0),
+                    "today_completed": int(kpi.get("today_completed") or 0),
+                    "today_work_hms": str(kpi.get("today_work_hms") or "00:00:00"),
+                    "registered_employees": int(kpi.get("total_employees") or 0),
+                    "active_employees": int(kpi.get("active_employees") or 0),
+                    "device_online": bool(dev.get("online")),
+                    "device_serial": str(dev.get("device_serial") or "ETL-ESP32-001"),
+                    "active_worker_name": dev.get("unlocked_by_name") if dev.get("is_working") else None,
+                }
+            except Exception:
+                pass
+            return base
+
+        return hub_cache.get_or_compute(
+            "infra:attendance_hub",
+            _collect,
+            ttl_sec=10.0,
+            stale_ttl_sec=60.0,
+        )
+
     def get_central_pulse(self, force_refresh: bool = False) -> Dict[str, Any]:
         """Real-time Central Gateway responsiveness, topology traffic, S3 backup vault & ecosystem pulse."""
         if force_refresh:
@@ -340,6 +405,7 @@ class InfraService:
         projects_registry = self._get_projects_registry(dns_ingress.get("project_routes", []))
         lan_ip = getattr(self.settings, "SERVER_LAN_IP", "192.168.25.105")
         ts_ip = getattr(self.settings, "SERVER_TS_IP", "100.78.113.53")
+        attendance_hub = self._get_attendance_hub_summary(lan_ip=lan_ip, ts_ip=ts_ip)
 
         return {
             "gateway": {
@@ -366,6 +432,7 @@ class InfraService:
             "services": services_list,
             "dns_ingress": dns_ingress,
             "iot_pipeline": iot_pipeline,
+            "attendance_hub": attendance_hub,
             "projects_registry": projects_registry,
             "storage_vault": {
                 "s3_url": f"http://{lan_ip}:9000",
@@ -455,6 +522,7 @@ class InfraService:
 
         return [
             _svc("pap-api", "Control Plane / Central API Gateway", 8000, "healthy", domain="http://api.homelab", version=self.settings.APP_VERSION),
+            _svc("eternal-attendance", "Attendance & NFC Work Manager", 8000, "healthy", domain="http://absensi.homelab", path="/eternal"),
             _svc("psm-api", "Server Operations Layer", 8001, services_status.get("psm", "standby"), domain="http://psm-api.homelab"),
             _svc("psm-web", "PSM Web Console", 3005, services_status.get("psm_web", services_status.get("psm", "standby")), domain="http://psm.homelab"),
             _svc("postgresql", "Core Platform Database (PG 16)", 5432, db_status.get("postgresql", "healthy"), scheme=""),
@@ -466,6 +534,7 @@ class InfraService:
             _svc("grafana", "Observability Dashboards", 3000, services_status.get("grafana", "standby"), domain="http://grafana.homelab"),
             _svc("cadvisor", "Container Resource Metrics", 8081, services_status.get("cadvisor", "standby"), domain="http://cadvisor.homelab"),
             _svc("node-exporter", "Host System Metrics Exporter", 9100, services_status.get("node_exporter", "standby"), path="/metrics"),
+            _svc("rapl-exporter", "CPU Power & Monthly Budget Exporter", 9112, services_status.get("rapl_exporter", "standby"), path="/metrics"),
             _svc("uptime-kuma", "SLA & Uptime Monitor", 3001, services_status.get("uptime_kuma", "standby"), domain="http://kuma.homelab"),
             _svc("mosquitto", "IoT MQTT Message Broker", 1883, services_status.get("mqtt", "standby"), scheme="mqtt"),
             _svc("telegraf", "IoT MQTT-to-Prometheus Collector", 9273, services_status.get("telegraf", "standby"), path="/metrics"),

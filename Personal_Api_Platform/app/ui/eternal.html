@@ -369,8 +369,10 @@
       <span class="badge badge-info" id="hdr-work-pill">STANDBY</span>
       <button class="btn btn-sm" id="btn-auto-refresh" onclick="toggleAutoRefresh()">⏱️ Auto 10s: ON</button>
       <button class="btn btn-primary btn-sm" onclick="refreshAll(true)">🔄 Refresh</button>
+      <a class="btn btn-sm" id="link-lan-eternal" href="http://192.168.25.105:8000/eternal" title="Akses via IP LAN">🏠 LAN</a>
+      <a class="btn btn-sm" id="link-ts-eternal" href="http://100.78.113.53:8000/eternal" title="Akses via IP Tailscale" style="border-color:rgba(139,92,246,0.45); color:#c4b5fd;">🌐 Tailscale</a>
       <a class="btn btn-sm" id="link-grafana-eternal" href="http://192.168.25.105:3000/d/eternal-iot-main" target="_blank">📊 Grafana</a>
-      <a class="btn btn-sm" href="/">🛡️ PAP Core</a>
+      <a class="btn btn-sm" id="link-pap-core" href="/">🛡️ PAP Core</a>
     </div>
   </header>
 
@@ -1426,12 +1428,18 @@
       }
     }
 
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && state.autoRefresh) refreshAll(false);
+    });
+
     document.addEventListener('DOMContentLoaded', () => {
       updateGrafanaLink();
       applyDatePreset('30d', false);
       startStopwatchLoop();
       refreshAll(false);
-      state.refreshTimer = setInterval(() => refreshAll(false), 10000);
+      state.refreshTimer = setInterval(() => {
+        if (!document.hidden && state.autoRefresh) refreshAll(false);
+      }, 12000);
     });
   </script>
 </body>
