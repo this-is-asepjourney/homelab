@@ -12,21 +12,22 @@
   ],
   "timezone": "Asia/Jakarta",
   "schemaVersion": 39,
-  "version": 3,
+  "version": 4,
   "editable": true,
   "graphTooltip": 1,
-  "refresh": "10s",
+  "refresh": "10m",
   "time": {
     "from": "now-24h",
     "to": "now"
   },
   "timepicker": {
     "refresh_intervals": [
-      "5s",
-      "10s",
-      "30s",
       "1m",
-      "5m"
+      "5m",
+      "10m",
+      "15m",
+      "30m",
+      "1h"
     ]
   },
   "templating": {
@@ -1079,7 +1080,8 @@
           },
           "expr": "(((sum(rapl_power_watts{domain=\"package-0\"}) > 0) or (vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m]))))) + vector($base_system_watt)) * (1 / clamp_min(vector($psu_efficiency), 0.1))",
           "legendFormat": "Total Wall Power (Stopkontak)",
-          "refId": "A"
+          "refId": "A",
+          "interval": "10m"
         },
         {
           "datasource": {
@@ -1088,7 +1090,8 @@
           },
           "expr": "((sum(rapl_power_watts{domain=\"package-0\"}) > 0) or (vector(6) + ($cpu_tdp_watt - 6) * (1 - avg(rate(node_cpu_seconds_total{mode=\"idle\"}[5m])))))",
           "legendFormat": "CPU Package",
-          "refId": "B"
+          "refId": "B",
+          "interval": "10m"
         },
         {
           "datasource": {
@@ -1097,7 +1100,8 @@
           },
           "expr": "vector($base_system_watt)",
           "legendFormat": "Sistem Dasar (Non-CPU)",
-          "refId": "C"
+          "refId": "C",
+          "interval": "10m"
         }
       ],
       "fieldConfig": {
@@ -1658,7 +1662,8 @@
           },
           "expr": "container_memory_working_set_bytes{name!=\"\", image!=\"\"} / 1024 / 1024",
           "legendFormat": "{{name}}",
-          "refId": "A"
+          "refId": "A",
+          "interval": "10m"
         }
       ],
       "fieldConfig": {
@@ -1727,7 +1732,8 @@
           },
           "expr": "100 - (avg by(instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100)",
           "legendFormat": "{{instance}}",
-          "refId": "A"
+          "refId": "A",
+          "interval": "10m"
         }
       ],
       "fieldConfig": {
@@ -1785,7 +1791,8 @@
           },
           "expr": "(1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100",
           "legendFormat": "RAM Usage",
-          "refId": "A"
+          "refId": "A",
+          "interval": "10m"
         }
       ],
       "fieldConfig": {
@@ -1843,7 +1850,8 @@
           },
           "expr": "100 * (1 - node_filesystem_avail_bytes{fstype!~\"tmpfs|overlay|squashfs\"} / node_filesystem_size_bytes{fstype!~\"tmpfs|overlay|squashfs\"})",
           "legendFormat": "{{mountpoint}}",
-          "refId": "A"
+          "refId": "A",
+          "interval": "10m"
         }
       ],
       "fieldConfig": {
@@ -1901,7 +1909,8 @@
           },
           "expr": "node_hwmon_temp_celsius",
           "legendFormat": "{{chip}} {{sensor}}",
-          "refId": "A"
+          "refId": "A",
+          "interval": "10m"
         }
       ],
       "fieldConfig": {
@@ -1957,7 +1966,8 @@
           },
           "expr": "sum(rate(node_network_receive_bytes_total{device!~\"lo|docker.*|veth.*|br-.*\"}[5m])) * 8 / 1000000",
           "legendFormat": "Download",
-          "refId": "A"
+          "refId": "A",
+          "interval": "10m"
         }
       ],
       "fieldConfig": {
@@ -2014,7 +2024,8 @@
           },
           "expr": "sum(rate(node_network_transmit_bytes_total{device!~\"lo|docker.*|veth.*|br-.*\"}[5m])) * 8 / 1000000",
           "legendFormat": "Upload",
-          "refId": "A"
+          "refId": "A",
+          "interval": "10m"
         }
       ],
       "fieldConfig": {

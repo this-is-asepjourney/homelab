@@ -27,7 +27,7 @@ def tgt(expr, legend="__auto", instant=False, ref="A"):
     return [item]
 
 
-def targets_multi(specs):
+def targets_multi(specs, interval=None):
     out = []
     for idx, spec in enumerate(specs):
         ref = chr(ord("A") + idx)
@@ -39,6 +39,9 @@ def targets_multi(specs):
         }
         if spec.get("instant"):
             item["instant"] = True
+        step = spec.get("interval") or interval
+        if step:
+            item["interval"] = step
         out.append(item)
     return out
 
@@ -182,7 +185,7 @@ def ts(title, specs, x, y, w, h, unit="none", mn=None, mx=None, colors=None, des
         "description": desc,
         "datasource": DS,
         "gridPos": {"h": h, "w": w, "x": x, "y": y},
-        "targets": targets_multi(specs),
+        "targets": targets_multi(specs, interval="10m"),
         "fieldConfig": {"defaults": d, "overrides": ov},
         "options": {
             "legend": {"displayMode": "list", "placement": "bottom", "showLegend": True},
@@ -437,12 +440,12 @@ dash = {
     "tags": ["ubuntu", "server", "homelab", "budget", "cost"],
     "timezone": "Asia/Jakarta",
     "schemaVersion": 39,
-    "version": 3,
+    "version": 4,
     "editable": True,
     "graphTooltip": 1,
-    "refresh": "10s",
+    "refresh": "10m",
     "time": {"from": "now-24h", "to": "now"},
-    "timepicker": {"refresh_intervals": ["5s", "10s", "30s", "1m", "5m"]},
+    "timepicker": {"refresh_intervals": ["1m", "5m", "10m", "15m", "30m", "1h"]},
     "templating": {
         "list": [
             custom_var("tarif_kwh", "Tarif PLN (Rp/kWh)", "1699.53", "1699.53,1444.70,1352,996.74"),
