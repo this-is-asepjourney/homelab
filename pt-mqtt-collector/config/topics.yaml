@@ -3,6 +3,7 @@ prefix: "company/pt"
 preserve_payload: true
 
 # Daftar mesin produksi utama yang selalu dipantau status ONLINE/OFFLINE-nya
+# (Mesin lain yang mengirim data ke broker PT akan terdeteksi otomatis secara dinamis)
 tracked_machines:
   - "SSE-03A"
   - "LHZ-033"
@@ -10,25 +11,11 @@ tracked_machines:
   - "LHZ-034S"
   - "WB013"
 
-# Daftar topic di broker PT (10.109.25.97) yang di-subscribe collector
+# Subscribe seluruh topic mesin/sensor di broker PT (10.109.25.97)
 subscriptions:
-  - "/SysCtrl"
-  - "SysCtrl"
-  - "+/SysCtrl"
-  - "/Event/Cnt"
-  - "Event/Cnt"
-  - "+/Event/Cnt"
-  - "/Event/Handling"
-  - "Event/Handling"
-  - "+/Event/Handling"
-  - "/Event/Mchn_time"
-  - "Event/Mchn_time"
-  - "+/Event/Mchn_time"
-  - "/Heatpress"
-  - "Heatpress"
-  - "+/Heatpress"
+  - "#"
 
-# Topic yang diabaikan untuk mencegah loop atau kebocoran internal broker
+# Topic internal/prefix tujuan yang diabaikan untuk mencegah loop
 exclude_prefixes:
   - "$SYS/"
   - "company/pt/"

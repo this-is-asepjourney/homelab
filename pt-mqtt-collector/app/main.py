@@ -32,7 +32,16 @@ class MachineRuntimeState:
     machine_id: str
     messages_total: int = 0
     last_seen_ts: float = 0.0
-    last_topic: str = ""
+    last_topic: str = "-"
+    metadata: Dict[str, str] = field(
+        default_factory=lambda: {
+            "model": "-",
+            "ip": "-",
+            "mac": "-",
+            "firmware": "-",
+            "status_text": "-",
+        }
+    )
     metrics: Dict[str, float] = field(default_factory=dict)
 
 
@@ -87,7 +96,9 @@ class CollectorService:
                 )
                 st.messages_total += 1
                 st.last_seen_ts = now
-                st.last_topic = topic
+                st.last_topic = topic.strip() or "-"
+                if hint.metadata:
+                    st.metadata.update(hint.metadata)
                 if hint.metrics:
                     st.metrics.update(hint.metrics)
 
@@ -165,13 +176,20 @@ class CollectorService:
                 if st.last_seen_ts > 0 and (ts - st.last_seen_ts) <= self.config.machine_offline_timeout_sec
                 else 0
             )
+            age_sec = round(max(0.0, ts - st.last_seen_ts), 1) if st.last_seen_ts > 0 else -1.0
             payload = {
                 "collector": self.config.collector_id,
                 "machine_id": st.machine_id,
+                "model": st.metadata.get("model", "-"),
+                "ip": st.metadata.get("ip", "-"),
+                "mac": st.metadata.get("mac", "-"),
+                "firmware": st.metadata.get("firmware", "-"),
+                "status_text": st.metadata.get("status_text", "-"),
+                "last_topic": st.last_topic or "-",
                 "online": is_online,
                 "messages_total": st.messages_total,
                 "last_seen_ts": round(st.last_seen_ts, 3),
-                "last_topic": st.last_topic,
+                "last_seen_age_sec": age_sec,
             }
             payload.update(st.metrics)
             out[st.machine_id] = payload

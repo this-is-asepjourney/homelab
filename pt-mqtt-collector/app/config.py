@@ -16,23 +16,7 @@ DEFAULT_TRACKED_MACHINES = [
     "WB013",
 ]
 
-DEFAULT_SUBSCRIPTIONS = [
-    "/SysCtrl",
-    "SysCtrl",
-    "+/SysCtrl",
-    "/Event/Cnt",
-    "Event/Cnt",
-    "+/Event/Cnt",
-    "/Event/Handling",
-    "Event/Handling",
-    "+/Event/Handling",
-    "/Event/Mchn_time",
-    "Event/Mchn_time",
-    "+/Event/Mchn_time",
-    "/Heatpress",
-    "Heatpress",
-    "+/Heatpress",
-]
+DEFAULT_SUBSCRIPTIONS = ["#"]
 
 DEFAULT_EXCLUDE_PREFIXES = ["$SYS/", "company/pt/"]
 
