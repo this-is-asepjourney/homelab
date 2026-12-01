@@ -12,10 +12,10 @@
   ],
   "timezone": "Asia/Jakarta",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": true,
   "graphTooltip": 1,
-  "refresh": "30s",
+  "refresh": "15s",
   "time": {
     "from": "now-6h",
     "to": "now"
@@ -23,6 +23,7 @@
   "timepicker": {
     "refresh_intervals": [
       "10s",
+      "15s",
       "30s",
       "1m",
       "5m",
@@ -283,7 +284,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(pt_collector_source_messages_total[1m]) * 60) or vector(0)",
+          "expr": "sum(rate(pt_collector_source_messages_total[5m]) * 60) or vector(0)",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true
@@ -555,20 +556,20 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(pt_collector_source_messages_total[1m])) * 60",
+          "expr": "sum(rate(pt_collector_source_messages_total[5m])) * 60",
           "legendFormat": "Source Messages / menit",
           "refId": "A",
-          "interval": "30s"
+          "interval": "15s"
         },
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(pt_collector_forwarded_messages_total[1m])) * 60",
+          "expr": "sum(rate(pt_collector_forwarded_messages_total[5m])) * 60",
           "legendFormat": "Forwarded / menit",
           "refId": "B",
-          "interval": "30s"
+          "interval": "15s"
         }
       ],
       "fieldConfig": {
@@ -657,27 +658,27 @@
           "expr": "max(pt_collector_pending_buffer_count)",
           "legendFormat": "Pending Queue (SQLite)",
           "refId": "A",
-          "interval": "30s"
+          "interval": "15s"
         },
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(pt_collector_buffer_enqueued_total[1m])) * 60",
+          "expr": "sum(rate(pt_collector_buffer_enqueued_total[5m])) * 60",
           "legendFormat": "Enqueued / menit",
           "refId": "B",
-          "interval": "30s"
+          "interval": "15s"
         },
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(pt_collector_buffer_flushed_total[1m])) * 60",
+          "expr": "sum(rate(pt_collector_buffer_flushed_total[5m])) * 60",
           "legendFormat": "Flushed / menit",
           "refId": "C",
-          "interval": "30s"
+          "interval": "15s"
         }
       ],
       "fieldConfig": {
@@ -1349,10 +1350,10 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (machine_id) (rate(pt_machine_messages_total{machine_id=~\"$machine\"}[1m])) * 60",
+          "expr": "sum by (machine_id) (rate(pt_machine_messages_total{machine_id=~\"$machine\"}[5m])) * 60",
           "legendFormat": "{{machine_id}}",
           "refId": "A",
-          "interval": "30s"
+          "interval": "15s"
         }
       ],
       "fieldConfig": {
@@ -1410,7 +1411,7 @@
           "expr": "max by (machine_id) (pt_machine_count{machine_id=~\"$machine\"})",
           "legendFormat": "{{machine_id}} Count",
           "refId": "A",
-          "interval": "30s"
+          "interval": "15s"
         },
         {
           "datasource": {
@@ -1420,7 +1421,7 @@
           "expr": "max by (machine_id) (pt_machine_temperature{machine_id=~\"$machine\"})",
           "legendFormat": "{{machine_id}} Temp",
           "refId": "B",
-          "interval": "30s"
+          "interval": "15s"
         },
         {
           "datasource": {
@@ -1430,7 +1431,7 @@
           "expr": "max by (machine_id) (pt_machine_cycle_time{machine_id=~\"$machine\"})",
           "legendFormat": "{{machine_id}} Cycle Time",
           "refId": "C",
-          "interval": "30s"
+          "interval": "15s"
         },
         {
           "datasource": {
@@ -1440,7 +1441,76 @@
           "expr": "max by (machine_id) (pt_machine_handling_time{machine_id=~\"$machine\"})",
           "legendFormat": "{{machine_id}} Handling",
           "refId": "D",
-          "interval": "30s"
+          "interval": "15s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 15,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 22,
+      "type": "row",
+      "title": "Raw PT Telemetry (Otomatis dari Payload Broker PT)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 27
+      }
+    },
+    {
+      "id": 23,
+      "type": "timeseries",
+      "title": "Raw PT Telemetry (Otomatis dari Payload Broker PT)",
+      "description": "Menampilkan otomatis seluruh field numerik dari payload asli PT yang diteruskan ke company/pt/#.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 24,
+        "x": 0,
+        "y": 28
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "{__name__=~\"pt_telemetry_.*\"}",
+          "legendFormat": "{{__name__}} {{MCID}}{{machine_id}}{{device}}",
+          "refId": "A",
+          "interval": "15s"
         }
       ],
       "fieldConfig": {

@@ -158,7 +158,7 @@ def ts(title: str, specs, x: int, y: int, w: int, h: int, unit: str = "none", mn
         "description": desc,
         "datasource": DS,
         "gridPos": {"h": h, "w": w, "x": x, "y": y},
-        "targets": targets_multi(specs, interval="30s"),
+        "targets": targets_multi(specs, interval="15s"),
         "fieldConfig": {"defaults": defaults, "overrides": overrides},
         "options": {
             "legend": {"displayMode": "list", "placement": "bottom", "showLegend": True},
@@ -209,7 +209,7 @@ stat(
 )
 stat(
     "Source Messages (Realtime)",
-    "sum(rate(pt_collector_source_messages_total[1m]) * 60) or vector(0)",
+    "sum(rate(pt_collector_source_messages_total[5m]) * 60) or vector(0)",
     8, 1, 4, 4,
     unit="none", dec=1,
     th=steps(("blue", None), ("green", 1)),
@@ -248,8 +248,8 @@ row("Throughput & SQLite Persistent Buffer", 5)
 ts(
     "Source vs Forwarded Throughput (msg/menit)",
     [
-        {"expr": "sum(rate(pt_collector_source_messages_total[1m])) * 60", "legend": "Source Messages / menit"},
-        {"expr": "sum(rate(pt_collector_forwarded_messages_total[1m])) * 60", "legend": "Forwarded / menit"},
+        {"expr": "sum(rate(pt_collector_source_messages_total[5m])) * 60", "legend": "Source Messages / menit"},
+        {"expr": "sum(rate(pt_collector_forwarded_messages_total[5m])) * 60", "legend": "Forwarded / menit"},
     ],
     0, 6, 12, 7,
     mn=0,
@@ -259,8 +259,8 @@ ts(
     "Pending Buffer Queue & Flush Activity",
     [
         {"expr": "max(pt_collector_pending_buffer_count)", "legend": "Pending Queue (SQLite)"},
-        {"expr": "sum(rate(pt_collector_buffer_enqueued_total[1m])) * 60", "legend": "Enqueued / menit"},
-        {"expr": "sum(rate(pt_collector_buffer_flushed_total[1m])) * 60", "legend": "Flushed / menit"},
+        {"expr": "sum(rate(pt_collector_buffer_enqueued_total[5m])) * 60", "legend": "Enqueued / menit"},
+        {"expr": "sum(rate(pt_collector_buffer_flushed_total[5m])) * 60", "legend": "Flushed / menit"},
     ],
     12, 6, 12, 7,
     mn=0,
@@ -299,7 +299,7 @@ bargauge(
 )
 ts(
     "Message Rate per Machine (msg/menit)",
-    [{"expr": 'sum by (machine_id) (rate(pt_machine_messages_total{machine_id=~"$machine"}[1m])) * 60', "legend": "{{machine_id}}"}],
+    [{"expr": 'sum by (machine_id) (rate(pt_machine_messages_total{machine_id=~"$machine"}[5m])) * 60', "legend": "{{machine_id}}"}],
     8, 19, 8, 8,
     mn=0,
 )
@@ -315,6 +315,15 @@ ts(
     desc="Field numerik (count/temperature/cycle_time/handling_time) yang terekstrak dari payload JSON mesin.",
 )
 
+# ------------------------------------------------------------------ Row 5: Raw PT Telemetry
+row("Raw PT Telemetry (Otomatis dari Payload Broker PT)", 27)
+ts(
+    "Raw PT Telemetry (Otomatis dari Payload Broker PT)",
+    [{"expr": '{__name__=~"pt_telemetry_.*"}', "legend": "{{__name__}} {{MCID}}{{machine_id}}{{device}}"}],
+    0, 28, 24, 8,
+    desc="Menampilkan otomatis seluruh field numerik dari payload asli PT yang diteruskan ke company/pt/#.",
+)
+
 machine_options = [{"selected": True, "text": "All", "value": "$__all"}] + [
     {"selected": False, "text": m, "value": m} for m in MACHINES
 ]
@@ -327,12 +336,12 @@ dash = {
     "tags": ["pt", "mqtt", "collector", "machines", "industrial-iot"],
     "timezone": "Asia/Jakarta",
     "schemaVersion": 39,
-    "version": 1,
+    "version": 2,
     "editable": True,
     "graphTooltip": 1,
-    "refresh": "30s",
+    "refresh": "15s",
     "time": {"from": "now-6h", "to": "now"},
-    "timepicker": {"refresh_intervals": ["10s", "30s", "1m", "5m", "10m"]},
+    "timepicker": {"refresh_intervals": ["10s", "15s", "30s", "1m", "5m", "10m"]},
     "templating": {
         "list": [
             {

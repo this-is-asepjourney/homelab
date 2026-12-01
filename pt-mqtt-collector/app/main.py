@@ -177,10 +177,10 @@ class CollectorService:
             out[st.machine_id] = payload
         return out
 
-    def publish_telemetry(self) -> None:
+    def publish_telemetry(self) -> bool:
         """Publish collector status & machine heartbeats under `company/pt/_collector/...`."""
         if not self.destination.connected:
-            return
+            return False
         prefix = self.config.topic_prefix
         status_payload = json.dumps(self.build_status_snapshot()).encode("utf-8")
         self.destination.publish(f"{prefix}/_collector/status", status_payload, qos=0, retain=False)
@@ -193,6 +193,7 @@ class CollectorService:
                 qos=0,
                 retain=False,
             )
+        return True
 
     def render_prometheus_metrics(self) -> str:
         """Render Prometheus exposition text format for /metrics."""
@@ -310,8 +311,8 @@ def main() -> int:
 
             now = time.time()
             if (now - last_status_ts) >= cfg.status_publish_interval_sec:
-                service.publish_telemetry()
-                last_status_ts = now
+                if service.publish_telemetry():
+                    last_status_ts = now
 
             stop_event.wait(timeout=cfg.buffer_flush_interval_sec)
     finally:
