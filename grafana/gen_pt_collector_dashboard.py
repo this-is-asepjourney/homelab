@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Generate PT MQTT Collector & All-Machine Auto-Discovery Grafana dashboard.
+"""Generate PT Industrial IoT Realtime Monitoring Grafana dashboard.
+
+Aligned with real ESP32 MQTT payloads (/SysCtrl, /Event/Cnt, /Event/Handling,
+/Event/Mchn_time, /Event/Teaching, /HeatPress/NonSewing/Data) + collector KPIs.
 
 Usage: python grafana/gen_pt_collector_dashboard.py
 """
@@ -7,7 +10,6 @@ import json
 from pathlib import Path
 
 DS = {"type": "prometheus", "uid": "prometheus"}
-MACHINES = ["SSE-03A", "LHZ-033", "AN-3015DP", "LHZ-034S", "WB013"]
 
 panels = []
 _id = [0]
@@ -102,7 +104,7 @@ def stat(
     })
 
 
-def bargauge(title: str, specs, x: int, y: int, w: int, h: int, unit: str = "none", desc: str = "") -> None:
+def bargauge(title: str, specs, x: int, y: int, w: int, h: int, unit: str = "none", dec: int = 0, desc: str = "") -> None:
     panels.append({
         "id": nid(),
         "type": "bargauge",
@@ -114,7 +116,7 @@ def bargauge(title: str, specs, x: int, y: int, w: int, h: int, unit: str = "non
         "fieldConfig": {
             "defaults": {
                 "unit": unit,
-                "decimals": 0,
+                "decimals": dec,
                 "min": 0,
                 "color": {"mode": "palette-classic"},
                 "thresholds": steps(("green", None)),
@@ -162,7 +164,7 @@ def ts(title: str, specs, x: int, y: int, w: int, h: int, unit: str = "none", mn
         "description": desc,
         "datasource": DS,
         "gridPos": {"h": h, "w": w, "x": x, "y": y},
-        "targets": targets_multi(specs, interval="15s"),
+        "targets": targets_multi(specs, interval="5s"),
         "fieldConfig": {"defaults": defaults, "overrides": overrides},
         "options": {
             "legend": {"displayMode": "list", "placement": "bottom", "showLegend": True},
@@ -191,17 +193,15 @@ MACHINE_MAP = [
     }
 ]
 
-LATEST_LABEL_FILTER = 'and on(machine_id, model, ip, mac, firmware, status_text, last_topic) topk by (machine_id) (1, pt_machine_messages_total{machine_id=~"$machine"})'
-
-# ------------------------------------------------------------------ Row 1: Ringkasan Semua Mesin & Collector PT
-row("Ringkasan Semua Mesin & Collector PT", 0)
+# ------------------------------------------------------------------ Row 1: Ringkasan Fleet Mesin PT
+row("Ringkasan Fleet Mesin PT (Realtime)", 0)
 stat(
     "Total Mesin Terdeteksi",
     "count(max by (machine_id) (pt_machine_online)) or vector(0)",
     0, 1, 4, 4,
     unit="none", dec=0,
     th=steps(("blue", None), ("green", 1)),
-    desc="Jumlah total mesin produksi yang terdeteksi mengirim data MQTT di PT.",
+    desc="Jumlah total mesin di PT yang mengirim data MQTT.",
 )
 stat(
     "Mesin Online",
@@ -210,7 +210,7 @@ stat(
     unit="none", dec=0,
     th=steps(("red", None), ("green", 1)),
     color_mode="background",
-    desc="Jumlah mesin PT yang aktif mengirim data MQTT dalam timeout terakhir.",
+    desc="Mesin dengan /SysCtrl ON atau aktif mengirim data terbaru.",
 )
 stat(
     "Mesin Offline",
@@ -218,80 +218,73 @@ stat(
     8, 1, 4, 4,
     unit="none", dec=0,
     th=steps(("green", None), ("yellow", 1), ("red", 3)),
-    desc="Jumlah mesin terdaftar/terdeteksi yang belum mengirim data baru.",
+    desc="Mesin yang terputus (LWT OFF atau timeout).",
 )
 stat(
-    "Source Broker PT (10.109.25.97)",
-    "max(pt_collector_source_connected) or vector(0)",
+    "Output Hari Ini (CUR_CYCLE)",
+    'sum(max by (machine_id) (pt_machine_cur_cycle{machine_id=~"$machine"})) or vector(0)',
     12, 1, 4, 4,
-    th=steps(("red", None), ("green", 1)),
-    color_mode="background",
-    mappings=CONN_MAP,
-    desc="Status koneksi collector ke broker MQTT lokal PT (10.109.25.97:1883).",
-)
-stat(
-    "Destination Broker Home",
-    "max(pt_collector_dest_connected) or vector(0)",
-    16, 1, 4, 4,
-    th=steps(("red", None), ("green", 1)),
-    color_mode="background",
-    mappings=CONN_MAP,
-    desc="Status koneksi collector via Tailscale ke Mosquitto homelab rumah.",
-)
-stat(
-    "Pending Buffer (Queue)",
-    "max(pt_collector_pending_buffer_count) or vector(0)",
-    20, 1, 4, 4,
     unit="none", dec=0,
-    th=steps(("green", None), ("yellow", 1), ("red", 100)),
-    color_mode="background",
-    desc="Jumlah pesan antre di SQLite (collector.db) saat koneksi Tailscale/rumah putus.",
+    th=steps(("blue", None), ("green", 1)),
+    graph_mode="area",
+    desc="Total siklus press harian (CUR_CYCLE) dari /Event/Cnt.",
+)
+stat(
+    "Total Akumulasi (SUM_CYCLE)",
+    'sum(max by (machine_id) (pt_machine_sum_cycle{machine_id=~"$machine"})) or vector(0)',
+    16, 1, 4, 4,
+    unit="none", dec=0,
+    th=steps(("purple", None)),
+    desc="Akumulasi total siklus (SUM_CYCLE) dari seluruh mesin terpilih.",
+)
+stat(
+    "Rata-rata Suhu Aktual (PV)",
+    'avg(max by (machine_id) (pt_machine_temp_pv{machine_id=~"$machine"}) > 0) or vector(0)',
+    20, 1, 4, 4,
+    unit="celsius", dec=1,
+    th=steps(("blue", None), ("green", 40), ("red", 180)),
+    desc="Rata-rata suhu aktual (PV) MAX6675 dari /HeatPress/NonSewing/Data.",
 )
 
-# ------------------------------------------------------------------ Row 2: Info Lengkap & Status Semua Mesin PT (Auto-Discovery)
-row("Info Lengkap & Status Semua Mesin PT (Auto-Discovery)", 5)
+# ------------------------------------------------------------------ Row 2: Status Live & Tabel Ringkasan Semua Mesin
+row("Status Live & Tabel Lengkap Semua Mesin PT (Auto-Discovery)", 5)
+stat(
+    "Status Live Semua Mesin PT (Auto)",
+    'max by (machine_id) (pt_machine_online{machine_id=~"$machine"})',
+    0, 6, 24, 4,
+    th=steps(("red", None), ("green", 1)),
+    color_mode="background",
+    mappings=MACHINE_MAP,
+    legend="{{machine_id}}",
+    text_mode="value_and_name",
+    desc="Kartu status realtime untuk setiap mesin yang terdeteksi (korelasi otomatis via MAC).",
+)
+
+TABLE_GROUP = "(machine_id, model, ip, mac, firmware)"
 panels.append({
     "id": nid(),
     "type": "table",
-    "title": "Daftar & Info Semua Mesin PT (Auto-Discovery)",
-    "description": "Menampilkan seluruh mesin yang mengirim data ke broker MQTT PT beserta Model, IP, MAC, Firmware, Topic terakhir, Total Pesan, dan status ONLINE/OFFLINE.",
+    "title": "Info & Telemetri Lengkap Semua Mesin PT",
+    "description": "Gabungan otomatis /SysCtrl (Model, IP, MAC, FW), /Event/Cnt, /HeatPress/NonSewing/Data (PV/SV), /Event/Mchn_time, dan /Event/Handling.",
     "datasource": DS,
-    "gridPos": {"h": 8, "w": 24, "x": 0, "y": 6},
+    "gridPos": {"h": 8, "w": 24, "x": 0, "y": 10},
     "targets": targets_multi([
-        {
-            "expr": f'pt_machine_online{{machine_id=~"$machine"}} {LATEST_LABEL_FILTER}',
-            "legend": "",
-            "instant": True,
-            "format": "table",
-        },
-        {
-            "expr": 'topk by (machine_id) (1, pt_machine_messages_total{machine_id=~"$machine"})',
-            "legend": "",
-            "instant": True,
-            "format": "table",
-        },
-        {
-            "expr": f'pt_machine_last_seen_age_sec{{machine_id=~"$machine"}} {LATEST_LABEL_FILTER}',
-            "legend": "",
-            "instant": True,
-            "format": "table",
-        },
+        {"expr": f'max by {TABLE_GROUP} (pt_machine_online{{machine_id=~"$machine"}})', "legend": "", "instant": True, "format": "table"},
+        {"expr": f'max by {TABLE_GROUP} (pt_machine_cur_cycle{{machine_id=~"$machine"}})', "legend": "", "instant": True, "format": "table"},
+        {"expr": f'max by {TABLE_GROUP} (pt_machine_sum_cycle{{machine_id=~"$machine"}})', "legend": "", "instant": True, "format": "table"},
+        {"expr": f'max by {TABLE_GROUP} (pt_machine_temp_pv{{machine_id=~"$machine"}})', "legend": "", "instant": True, "format": "table"},
+        {"expr": f'max by {TABLE_GROUP} (pt_machine_temp_sv{{machine_id=~"$machine"}})', "legend": "", "instant": True, "format": "table"},
+        {"expr": f'max by {TABLE_GROUP} (pt_machine_pow_time_sec{{machine_id=~"$machine"}})', "legend": "", "instant": True, "format": "table"},
+        {"expr": f'max by {TABLE_GROUP} (pt_machine_act_time_sec{{machine_id=~"$machine"}})', "legend": "", "instant": True, "format": "table"},
+        {"expr": f'max by {TABLE_GROUP} (pt_machine_handling_time_sec{{machine_id=~"$machine"}})', "legend": "", "instant": True, "format": "table"},
+        {"expr": f'min by {TABLE_GROUP} (pt_machine_last_seen_age_sec{{machine_id=~"$machine"}})', "legend": "", "instant": True, "format": "table"},
     ]),
     "transformations": [
         {"id": "merge", "options": {}},
         {
             "id": "organize",
             "options": {
-                "excludeByName": {
-                    "Time": True,
-                    "__name__": True,
-                    "collector": True,
-                    "host": True,
-                    "instance": True,
-                    "job": True,
-                    "mqtt_topic": True,
-                    "topic": True,
-                },
+                "excludeByName": {"Time": True},
                 "indexByName": {
                     "machine_id": 0,
                     "Value #A": 1,
@@ -299,10 +292,14 @@ panels.append({
                     "ip": 3,
                     "mac": 4,
                     "firmware": 5,
-                    "status_text": 6,
-                    "last_topic": 7,
-                    "Value #B": 8,
-                    "Value #C": 9,
+                    "Value #B": 6,
+                    "Value #C": 7,
+                    "Value #D": 8,
+                    "Value #E": 9,
+                    "Value #F": 10,
+                    "Value #G": 11,
+                    "Value #H": 12,
+                    "Value #I": 13,
                 },
                 "renameByName": {
                     "machine_id": "Mesin",
@@ -311,10 +308,14 @@ panels.append({
                     "ip": "IP",
                     "mac": "MAC",
                     "firmware": "Firmware",
-                    "status_text": "State",
-                    "last_topic": "Topic Terakhir",
-                    "Value #B": "Total Pesan",
-                    "Value #C": "Update Terakhir (dtk)",
+                    "Value #B": "Output Hari Ini",
+                    "Value #C": "Total Output",
+                    "Value #D": "Suhu PV (°C)",
+                    "Value #E": "Target SV (°C)",
+                    "Value #F": "Power Time",
+                    "Value #G": "Active Time",
+                    "Value #H": "Handling (s)",
+                    "Value #I": "Update (dtk)",
                 },
             },
         },
@@ -334,11 +335,35 @@ panels.append({
                 ],
             },
             {
-                "matcher": {"id": "byName", "options": "Total Pesan"},
+                "matcher": {"id": "byName", "options": "Output Hari Ini"},
                 "properties": [{"id": "decimals", "value": 0}],
             },
             {
-                "matcher": {"id": "byName", "options": "Update Terakhir (dtk)"},
+                "matcher": {"id": "byName", "options": "Total Output"},
+                "properties": [{"id": "decimals", "value": 0}],
+            },
+            {
+                "matcher": {"id": "byName", "options": "Suhu PV (°C)"},
+                "properties": [{"id": "unit", "value": "celsius"}, {"id": "decimals", "value": 1}],
+            },
+            {
+                "matcher": {"id": "byName", "options": "Target SV (°C)"},
+                "properties": [{"id": "unit", "value": "celsius"}, {"id": "decimals", "value": 0}],
+            },
+            {
+                "matcher": {"id": "byName", "options": "Power Time"},
+                "properties": [{"id": "unit", "value": "s"}, {"id": "decimals", "value": 0}],
+            },
+            {
+                "matcher": {"id": "byName", "options": "Active Time"},
+                "properties": [{"id": "unit", "value": "s"}, {"id": "decimals", "value": 0}],
+            },
+            {
+                "matcher": {"id": "byName", "options": "Handling (s)"},
+                "properties": [{"id": "unit", "value": "s"}, {"id": "decimals", "value": 0}],
+            },
+            {
+                "matcher": {"id": "byName", "options": "Update (dtk)"},
                 "properties": [
                     {"id": "unit", "value": "s"},
                     {"id": "decimals", "value": 0},
@@ -354,114 +379,161 @@ panels.append({
         "showHeader": True,
         "cellHeight": "sm",
         "footer": {"show": False, "reducer": ["sum"], "fields": ""},
-        "sortBy": [{"displayName": "Total Pesan", "desc": True}],
+        "sortBy": [{"displayName": "Status", "desc": True}],
     },
 })
 
-stat(
-    "Status Live Semua Mesin Terdeteksi (Auto)",
-    'max by (machine_id) (pt_machine_online{machine_id=~"$machine"})',
-    0, 14, 24, 5,
-    th=steps(("red", None), ("green", 1)),
-    color_mode="background",
-    mappings=MACHINE_MAP,
-    legend="{{machine_id}}",
-    text_mode="value_and_name",
-    desc="Grid status otomatis untuk semua mesin yang terdeteksi di broker PT.",
+# ------------------------------------------------------------------ Row 3: Monitoring Suhu Heat Press (PV vs SV)
+row("Monitoring Suhu Heat Press (/HeatPress/NonSewing/Data — PV vs SV)", 18)
+ts(
+    "Tren Suhu Aktual (PV) vs Target (SV) (°C)",
+    [
+        {"expr": 'max by (machine_id) (pt_machine_temp_pv{machine_id=~"$machine"})', "legend": "{{machine_id}} PV (Aktual)"},
+        {"expr": 'max by (machine_id) (pt_machine_temp_sv{machine_id=~"$machine"})', "legend": "{{machine_id}} SV (Target)"},
+    ],
+    0, 19, 15, 8,
+    unit="celsius", mn=0,
+    desc="Grafik realtime suhu thermocouple MAX6675 (PV) terhadap target suhu (SV).",
 )
-
-# ------------------------------------------------------------------ Row 3: 5 Mesin Target Utama
-row("5 Mesin Target Utama (SSE-03A, LHZ-033, AN-3015DP, LHZ-034S, WB013)", 19)
-for idx, machine in enumerate(MACHINES):
-    stat(
-        machine,
-        f'max(pt_machine_online{{machine_id="{machine}"}}) or vector(0)',
-        idx * 4, 20, 4, 4,
-        th=steps(("red", None), ("green", 1)),
-        color_mode="background",
-        mappings=MACHINE_MAP,
-        desc=f"Status konektivitas telemetri mesin produksi {machine}.",
-    )
-
-stat(
-    "Mesin Target Online (x / 5)",
-    'sum(max by (machine_id) (pt_machine_online{machine_id=~"SSE-03A|LHZ-033|AN-3015DP|LHZ-034S|WB013"})) or vector(0)',
-    20, 20, 4, 4,
-    unit="none", dec=0,
-    th=steps(("red", None), ("yellow", 1), ("green", 5)),
-    desc="Jumlah mesin utama dari 5 target yang aktif mengirim data.",
-)
-
-# ------------------------------------------------------------------ Row 4: Aktivitas & Telemetri per Mesin
-row("Aktivitas & Telemetri Detail per Mesin", 24)
 bargauge(
-    "Total Messages per Machine",
-    [{"expr": 'max by (machine_id) (pt_machine_messages_total{machine_id=~"$machine"})', "legend": "{{machine_id}}", "instant": True}],
-    0, 25, 8, 8,
-    desc="Total pesan yang diterima collector dari masing-masing mesin.",
+    "Suhu Aktual (PV °C) per Mesin",
+    [{"expr": 'max by (machine_id) (pt_machine_temp_pv{machine_id=~"$machine"})', "legend": "{{machine_id}}", "instant": True}],
+    15, 19, 9, 8,
+    unit="celsius", dec=1,
+)
+
+# ------------------------------------------------------------------ Row 4: Monitoring Produksi & Counting (/Event/Cnt)
+row("Monitoring Produksi & Counting (/Event/Cnt — CUR_CYCLE / SUM_CYCLE)", 27)
+bargauge(
+    "Output Harian (CUR_CYCLE) per Mesin",
+    [{"expr": 'max by (machine_id) (pt_machine_cur_cycle{machine_id=~"$machine"})', "legend": "{{machine_id}}", "instant": True}],
+    0, 28, 9, 8,
 )
 ts(
-    "Message Rate per Machine (msg/menit)",
-    [{"expr": 'sum by (machine_id) (rate(pt_machine_messages_total{machine_id=~"$machine"}[5m])) * 60', "legend": "{{machine_id}}"}],
-    8, 25, 8, 8,
+    "Tren Output Harian (CUR_CYCLE) & Kecepatan Press (press/menit)",
+    [
+        {"expr": 'max by (machine_id) (pt_machine_cur_cycle{machine_id=~"$machine"})', "legend": "{{machine_id}} CUR_CYCLE"},
+        {"expr": 'sum by (machine_id) (rate(pt_machine_sum_cycle{machine_id=~"$machine"}[2m])) * 60', "legend": "{{machine_id}} press/menit"},
+    ],
+    9, 28, 15, 8,
     mn=0,
 )
-ts(
-    "Telemetri Mesin (Count / Temp / Cycle / Handling)",
+
+# ------------------------------------------------------------------ Row 5: Runtime, Utilisasi & Teaching
+row("Runtime Mesin, Utilisasi & Parameter Teaching (/Event/Mchn_time & /Event/Teaching)", 36)
+bargauge(
+    "Runtime Mesin (Power / Motor / Active Time)",
     [
-        {"expr": 'max by (machine_id) (pt_machine_count{machine_id=~"$machine"})', "legend": "{{machine_id}} Count"},
-        {"expr": 'max by (machine_id) (pt_machine_temperature{machine_id=~"$machine"})', "legend": "{{machine_id}} Temp"},
-        {"expr": 'max by (machine_id) (pt_machine_cycle_time{machine_id=~"$machine"})', "legend": "{{machine_id}} Cycle Time"},
-        {"expr": 'max by (machine_id) (pt_machine_handling_time{machine_id=~"$machine"})', "legend": "{{machine_id}} Handling"},
+        {"expr": 'max by (machine_id) (pt_machine_pow_time_sec{machine_id=~"$machine"})', "legend": "{{machine_id}} POW_TIME", "instant": True},
+        {"expr": 'max by (machine_id) (pt_machine_moto_time_sec{machine_id=~"$machine"})', "legend": "{{machine_id}} MOTO_TIME", "instant": True},
+        {"expr": 'max by (machine_id) (pt_machine_act_time_sec{machine_id=~"$machine"})', "legend": "{{machine_id}} ACT_TIME", "instant": True},
     ],
-    16, 25, 8, 8,
-    desc="Field numerik (count/temperature/cycle_time/handling_time) yang terekstrak dari payload JSON mesin.",
+    0, 37, 12, 8,
+    unit="s",
 )
+panels.append({
+    "id": nid(),
+    "type": "table",
+    "title": "Utilisasi, Handling & Parameter Teaching (STI / TRI / DLY)",
+    "description": "Data /Event/Mchn_time, /Event/Handling, dan /Event/Teaching per mesin.",
+    "datasource": DS,
+    "gridPos": {"h": 8, "w": 12, "x": 12, "y": 37},
+    "targets": targets_multi([
+        {"expr": 'max by (machine_id, process_id) (pt_machine_utilization_pct{machine_id=~"$machine"})', "legend": "", "instant": True, "format": "table"},
+        {"expr": 'max by (machine_id, process_id) (pt_machine_handling_time_sec{machine_id=~"$machine"})', "legend": "", "instant": True, "format": "table"},
+        {"expr": 'max by (machine_id, process_id) (pt_machine_teach_sti{machine_id=~"$machine"})', "legend": "", "instant": True, "format": "table"},
+        {"expr": 'max by (machine_id, process_id) (pt_machine_teach_tri{machine_id=~"$machine"})', "legend": "", "instant": True, "format": "table"},
+        {"expr": 'max by (machine_id, process_id) (pt_machine_teach_dly{machine_id=~"$machine"})', "legend": "", "instant": True, "format": "table"},
+        {"expr": 'max by (machine_id, process_id) (pt_machine_sum_sti{machine_id=~"$machine"})', "legend": "", "instant": True, "format": "table"},
+    ]),
+    "transformations": [
+        {"id": "merge", "options": {}},
+        {
+            "id": "organize",
+            "options": {
+                "excludeByName": {"Time": True},
+                "renameByName": {
+                    "machine_id": "Mesin",
+                    "process_id": "Process ID",
+                    "Value #A": "Utilisasi (%)",
+                    "Value #B": "Handling (s)",
+                    "Value #C": "STI (Stitch)",
+                    "Value #D": "TRI (Trigger)",
+                    "Value #E": "DLY (Delay)",
+                    "Value #F": "SUM_STI",
+                },
+            },
+        },
+    ],
+    "fieldConfig": {
+        "defaults": {
+            "custom": {"align": "auto", "cellOptions": {"type": "auto"}, "inspect": False},
+            "thresholds": steps(("blue", None)),
+        },
+        "overrides": [
+            {"matcher": {"id": "byName", "options": "Utilisasi (%)"}, "properties": [{"id": "unit", "value": "percent"}, {"id": "decimals", "value": 1}]},
+            {"matcher": {"id": "byName", "options": "Handling (s)"}, "properties": [{"id": "unit", "value": "s"}, {"id": "decimals", "value": 0}]},
+        ],
+    },
+    "options": {"showHeader": True, "cellHeight": "sm"},
+})
 
-# ------------------------------------------------------------------ Row 5: Raw PT Telemetry
-row("Raw PT Telemetry (Otomatis dari Semua Topic company/pt/#)", 33)
-ts(
-    "Raw PT Telemetry (Otomatis dari Semua Topic Broker PT)",
-    [{"expr": '{__name__=~"pt_telemetry_.*"}', "legend": "{{__name__}} {{MCID}}{{machine_id}}{{device}} [{{mqtt_topic}}]"}],
-    0, 34, 24, 8,
-    desc="Menampilkan otomatis seluruh field numerik dari payload asli PT yang diteruskan ke company/pt/#.",
+# ------------------------------------------------------------------ Row 6: Kesehatan Jembatan pt-mqtt-collector
+row("Kesehatan Jembatan pt-mqtt-collector (PT 10.109.25.97 → Rumah)", 45)
+stat(
+    "Source Broker PT (10.109.25.97)",
+    "max(pt_collector_source_connected) or vector(0)",
+    0, 46, 4, 4,
+    th=steps(("red", None), ("green", 1)),
+    color_mode="background",
+    mappings=CONN_MAP,
 )
-
-# ------------------------------------------------------------------ Row 6: Throughput & Collector Buffer
-row("Throughput, Counter & SQLite Buffer Collector", 42)
+stat(
+    "Destination Broker Home",
+    "max(pt_collector_dest_connected) or vector(0)",
+    4, 46, 4, 4,
+    th=steps(("red", None), ("green", 1)),
+    color_mode="background",
+    mappings=CONN_MAP,
+)
 stat(
     "Source Messages (Realtime)",
-    "sum(rate(pt_collector_source_messages_total[5m]) * 60) or vector(0)",
-    0, 43, 4, 4,
+    "sum(rate(pt_collector_source_messages_total[2m]) * 60) or vector(0)",
+    8, 46, 4, 4,
     unit="none", dec=1,
     th=steps(("blue", None), ("green", 1)),
     graph_mode="area",
-    desc="Kecepatan pesan masuk dari broker PT (pesan/menit).",
 )
 stat(
     "Messages Forwarded (Counter)",
     "max(pt_collector_forwarded_messages_total) or vector(0)",
-    4, 43, 4, 4,
+    12, 46, 4, 4,
     unit="none", dec=0,
     th=steps(("green", None)),
     graph_mode="area",
-    desc="Total kumulatif pesan PT yang berhasil terkirim (QoS 1) ke broker rumah.",
+)
+stat(
+    "Pending Buffer (Queue)",
+    "max(pt_collector_pending_buffer_count) or vector(0)",
+    16, 46, 4, 4,
+    unit="none", dec=0,
+    th=steps(("green", None), ("yellow", 1), ("red", 100)),
+    color_mode="background",
 )
 stat(
     "Collector Uptime",
     "max(pt_collector_uptime_seconds) or vector(0)",
-    8, 43, 4, 4,
+    20, 46, 4, 4,
     unit="s", dec=0,
     th=steps(("purple", None)),
-    desc="Lama container pt-mqtt-collector berjalan sejak start terakhir.",
 )
 ts(
     "Source vs Forwarded Throughput (msg/menit)",
     [
-        {"expr": "sum(rate(pt_collector_source_messages_total[5m])) * 60", "legend": "Source Messages / menit"},
-        {"expr": "sum(rate(pt_collector_forwarded_messages_total[5m])) * 60", "legend": "Forwarded / menit"},
+        {"expr": "sum(rate(pt_collector_source_messages_total[2m])) * 60", "legend": "Source Messages / menit"},
+        {"expr": "sum(rate(pt_collector_forwarded_messages_total[2m])) * 60", "legend": "Forwarded / menit"},
     ],
-    0, 47, 12, 7,
+    0, 50, 12, 7,
     mn=0,
     colors={"Source Messages / menit": "blue", "Forwarded / menit": "green"},
 )
@@ -469,10 +541,10 @@ ts(
     "Pending Buffer Queue & Flush Activity",
     [
         {"expr": "max(pt_collector_pending_buffer_count)", "legend": "Pending Queue (SQLite)"},
-        {"expr": "sum(rate(pt_collector_buffer_enqueued_total[5m])) * 60", "legend": "Enqueued / menit"},
-        {"expr": "sum(rate(pt_collector_buffer_flushed_total[5m])) * 60", "legend": "Flushed / menit"},
+        {"expr": "sum(rate(pt_collector_buffer_enqueued_total[2m])) * 60", "legend": "Enqueued / menit"},
+        {"expr": "sum(rate(pt_collector_buffer_flushed_total[2m])) * 60", "legend": "Flushed / menit"},
     ],
-    12, 47, 12, 7,
+    12, 50, 12, 7,
     mn=0,
     colors={"Pending Queue (SQLite)": "orange", "Enqueued / menit": "red", "Flushed / menit": "green"},
 )
@@ -480,17 +552,17 @@ ts(
 dash = {
     "id": None,
     "uid": "pt-mqtt-collector",
-    "title": "PT MQTT Collector & Machine Monitoring",
-    "description": "Auto-discovery seluruh mesin MQTT PT (10.109.25.97) -> Tailscale -> Homelab Mosquitto, info perangkat, & telemetri live.",
-    "tags": ["pt", "mqtt", "collector", "machines", "industrial-iot"],
+    "title": "PT Industrial IoT — Monitoring Mesin Produksi (Realtime)",
+    "description": "Monitoring realtime mesin produksi PT (/SysCtrl, /Event/Cnt, /HeatPress/NonSewing/Data, /Event/Mchn_time, /Event/Handling, /Event/Teaching).",
+    "tags": ["pt", "mqtt", "collector", "machines", "heatpress", "industrial-iot"],
     "timezone": "Asia/Jakarta",
     "schemaVersion": 39,
-    "version": 3,
+    "version": 4,
     "editable": True,
     "graphTooltip": 1,
-    "refresh": "15s",
+    "refresh": "5s",
     "time": {"from": "now-6h", "to": "now"},
-    "timepicker": {"refresh_intervals": ["10s", "15s", "30s", "1m", "5m", "10m"]},
+    "timepicker": {"refresh_intervals": ["5s", "10s", "15s", "30s", "1m", "5m"]},
     "templating": {
         "list": [
             {

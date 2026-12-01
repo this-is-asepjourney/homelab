@@ -1,33 +1,34 @@
 {
   "id": null,
   "uid": "pt-mqtt-collector",
-  "title": "PT MQTT Collector & Machine Monitoring",
-  "description": "Auto-discovery seluruh mesin MQTT PT (10.109.25.97) -> Tailscale -> Homelab Mosquitto, info perangkat, & telemetri live.",
+  "title": "PT Industrial IoT — Monitoring Mesin Produksi (Realtime)",
+  "description": "Monitoring realtime mesin produksi PT (/SysCtrl, /Event/Cnt, /HeatPress/NonSewing/Data, /Event/Mchn_time, /Event/Handling, /Event/Teaching).",
   "tags": [
     "pt",
     "mqtt",
     "collector",
     "machines",
+    "heatpress",
     "industrial-iot"
   ],
   "timezone": "Asia/Jakarta",
   "schemaVersion": 39,
-  "version": 3,
+  "version": 4,
   "editable": true,
   "graphTooltip": 1,
-  "refresh": "15s",
+  "refresh": "5s",
   "time": {
     "from": "now-6h",
     "to": "now"
   },
   "timepicker": {
     "refresh_intervals": [
+      "5s",
       "10s",
       "15s",
       "30s",
       "1m",
-      "5m",
-      "10m"
+      "5m"
     ]
   },
   "templating": {
@@ -61,7 +62,7 @@
     {
       "id": 1,
       "type": "row",
-      "title": "Ringkasan Semua Mesin & Collector PT",
+      "title": "Ringkasan Fleet Mesin PT (Realtime)",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -74,7 +75,7 @@
       "id": 2,
       "type": "stat",
       "title": "Total Mesin Terdeteksi",
-      "description": "Jumlah total mesin produksi yang terdeteksi mengirim data MQTT di PT.",
+      "description": "Jumlah total mesin di PT yang mengirim data MQTT.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -140,7 +141,7 @@
       "id": 3,
       "type": "stat",
       "title": "Mesin Online",
-      "description": "Jumlah mesin PT yang aktif mengirim data MQTT dalam timeout terakhir.",
+      "description": "Mesin dengan /SysCtrl ON atau aktif mengirim data terbaru.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -206,7 +207,7 @@
       "id": 4,
       "type": "stat",
       "title": "Mesin Offline",
-      "description": "Jumlah mesin terdaftar/terdeteksi yang belum mengirim data baru.",
+      "description": "Mesin yang terputus (LWT OFF atau timeout).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -275,8 +276,8 @@
     {
       "id": 5,
       "type": "stat",
-      "title": "Source Broker PT (10.109.25.97)",
-      "description": "Status koneksi collector ke broker MQTT lokal PT (10.109.25.97:1883).",
+      "title": "Output Hari Ini (CUR_CYCLE)",
+      "description": "Total siklus press harian (CUR_CYCLE) dari /Event/Cnt.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -293,7 +294,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max(pt_collector_source_connected) or vector(0)",
+          "expr": "sum(max by (machine_id) (pt_machine_cur_cycle{machine_id=~\"$machine\"})) or vector(0)",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true
@@ -310,182 +311,12 @@
             "mode": "absolute",
             "steps": [
               {
-                "color": "red",
+                "color": "blue",
                 "value": null
               },
               {
                 "color": "green",
                 "value": 1
-              }
-            ]
-          },
-          "noValue": "–",
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "DISCONNECTED",
-                  "color": "red",
-                  "index": 0
-                },
-                "1": {
-                  "text": "CONNECTED",
-                  "color": "green",
-                  "index": 1
-                }
-              }
-            }
-          ]
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "orientation": "auto",
-        "textMode": "auto",
-        "colorMode": "background",
-        "graphMode": "none",
-        "justifyMode": "center"
-      }
-    },
-    {
-      "id": 6,
-      "type": "stat",
-      "title": "Destination Broker Home",
-      "description": "Status koneksi collector via Tailscale ke Mosquitto homelab rumah.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 16,
-        "y": 1
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max(pt_collector_dest_connected) or vector(0)",
-          "legendFormat": "__auto",
-          "refId": "A",
-          "instant": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
-              }
-            ]
-          },
-          "noValue": "–",
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "DISCONNECTED",
-                  "color": "red",
-                  "index": 0
-                },
-                "1": {
-                  "text": "CONNECTED",
-                  "color": "green",
-                  "index": 1
-                }
-              }
-            }
-          ]
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "orientation": "auto",
-        "textMode": "auto",
-        "colorMode": "background",
-        "graphMode": "none",
-        "justifyMode": "center"
-      }
-    },
-    {
-      "id": 7,
-      "type": "stat",
-      "title": "Pending Buffer (Queue)",
-      "description": "Jumlah pesan antre di SQLite (collector.db) saat koneksi Tailscale/rumah putus.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 20,
-        "y": 1
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max(pt_collector_pending_buffer_count) or vector(0)",
-          "legendFormat": "__auto",
-          "refId": "A",
-          "instant": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 1
-              },
-              {
-                "color": "red",
-                "value": 100
               }
             ]
           },
@@ -503,7 +334,139 @@
         },
         "orientation": "auto",
         "textMode": "auto",
-        "colorMode": "background",
+        "colorMode": "value",
+        "graphMode": "area",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Total Akumulasi (SUM_CYCLE)",
+      "description": "Akumulasi total siklus (SUM_CYCLE) dari seluruh mesin terpilih.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 16,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(max by (machine_id) (pt_machine_sum_cycle{machine_id=~\"$machine\"})) or vector(0)",
+          "legendFormat": "__auto",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "purple",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "–"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Rata-rata Suhu Aktual (PV)",
+      "description": "Rata-rata suhu aktual (PV) MAX6675 dari /HeatPress/NonSewing/Data.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 1
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "avg(max by (machine_id) (pt_machine_temp_pv{machine_id=~\"$machine\"}) > 0) or vector(0)",
+          "legendFormat": "__auto",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 40
+              },
+              {
+                "color": "red",
+                "value": 180
+              }
+            ]
+          },
+          "noValue": "–"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "value",
         "graphMode": "none",
         "justifyMode": "center"
       }
@@ -511,7 +474,7 @@
     {
       "id": 8,
       "type": "row",
-      "title": "Info Lengkap & Status Semua Mesin PT (Auto-Discovery)",
+      "title": "Status Live & Tabel Lengkap Semua Mesin PT (Auto-Discovery)",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -522,231 +485,18 @@
     },
     {
       "id": 9,
-      "type": "table",
-      "title": "Daftar & Info Semua Mesin PT (Auto-Discovery)",
-      "description": "Menampilkan seluruh mesin yang mengirim data ke broker MQTT PT beserta Model, IP, MAC, Firmware, Topic terakhir, Total Pesan, dan status ONLINE/OFFLINE.",
+      "type": "stat",
+      "title": "Status Live Semua Mesin PT (Auto)",
+      "description": "Kartu status realtime untuk setiap mesin yang terdeteksi (korelasi otomatis via MAC).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 8,
+        "h": 4,
         "w": 24,
         "x": 0,
         "y": 6
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "pt_machine_online{machine_id=~\"$machine\"} and on(machine_id, model, ip, mac, firmware, status_text, last_topic) topk by (machine_id) (1, pt_machine_messages_total{machine_id=~\"$machine\"})",
-          "legendFormat": "",
-          "refId": "A",
-          "instant": true,
-          "format": "table"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "topk by (machine_id) (1, pt_machine_messages_total{machine_id=~\"$machine\"})",
-          "legendFormat": "",
-          "refId": "B",
-          "instant": true,
-          "format": "table"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "pt_machine_last_seen_age_sec{machine_id=~\"$machine\"} and on(machine_id, model, ip, mac, firmware, status_text, last_topic) topk by (machine_id) (1, pt_machine_messages_total{machine_id=~\"$machine\"})",
-          "legendFormat": "",
-          "refId": "C",
-          "instant": true,
-          "format": "table"
-        }
-      ],
-      "transformations": [
-        {
-          "id": "merge",
-          "options": {}
-        },
-        {
-          "id": "organize",
-          "options": {
-            "excludeByName": {
-              "Time": true,
-              "__name__": true,
-              "collector": true,
-              "host": true,
-              "instance": true,
-              "job": true,
-              "mqtt_topic": true,
-              "topic": true
-            },
-            "indexByName": {
-              "machine_id": 0,
-              "Value #A": 1,
-              "model": 2,
-              "ip": 3,
-              "mac": 4,
-              "firmware": 5,
-              "status_text": 6,
-              "last_topic": 7,
-              "Value #B": 8,
-              "Value #C": 9
-            },
-            "renameByName": {
-              "machine_id": "Mesin",
-              "Value #A": "Status",
-              "model": "Model",
-              "ip": "IP",
-              "mac": "MAC",
-              "firmware": "Firmware",
-              "status_text": "State",
-              "last_topic": "Topic Terakhir",
-              "Value #B": "Total Pesan",
-              "Value #C": "Update Terakhir (dtk)"
-            }
-          }
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "custom": {
-            "align": "auto",
-            "cellOptions": {
-              "type": "auto"
-            },
-            "inspect": false
-          },
-          "mappings": [],
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              }
-            ]
-          }
-        },
-        "overrides": [
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Status"
-            },
-            "properties": [
-              {
-                "id": "custom.cellOptions",
-                "value": {
-                  "type": "color-background",
-                  "mode": "basic"
-                }
-              },
-              {
-                "id": "mappings",
-                "value": [
-                  {
-                    "type": "value",
-                    "options": {
-                      "0": {
-                        "text": "OFFLINE",
-                        "color": "red",
-                        "index": 0
-                      },
-                      "1": {
-                        "text": "ONLINE",
-                        "color": "green",
-                        "index": 1
-                      }
-                    }
-                  }
-                ]
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Total Pesan"
-            },
-            "properties": [
-              {
-                "id": "decimals",
-                "value": 0
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Update Terakhir (dtk)"
-            },
-            "properties": [
-              {
-                "id": "unit",
-                "value": "s"
-              },
-              {
-                "id": "decimals",
-                "value": 0
-              },
-              {
-                "id": "mappings",
-                "value": [
-                  {
-                    "type": "value",
-                    "options": {
-                      "-1": {
-                        "text": "Belum ada data",
-                        "index": 0
-                      }
-                    }
-                  }
-                ]
-              }
-            ]
-          }
-        ]
-      },
-      "options": {
-        "showHeader": true,
-        "cellHeight": "sm",
-        "footer": {
-          "show": false,
-          "reducer": [
-            "sum"
-          ],
-          "fields": ""
-        },
-        "sortBy": [
-          {
-            "displayName": "Total Pesan",
-            "desc": true
-          }
-        ]
-      }
-    },
-    {
-      "id": 10,
-      "type": "stat",
-      "title": "Status Live Semua Mesin Terdeteksi (Auto)",
-      "description": "Grid status otomatis untuk semua mesin yang terdeteksi di broker PT.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 5,
-        "w": 24,
-        "x": 0,
-        "y": 14
       },
       "targets": [
         {
@@ -817,528 +567,19 @@
       }
     },
     {
-      "id": 11,
-      "type": "row",
-      "title": "5 Mesin Target Utama (SSE-03A, LHZ-033, AN-3015DP, LHZ-034S, WB013)",
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 19
-      }
-    },
-    {
-      "id": 12,
-      "type": "stat",
-      "title": "SSE-03A",
-      "description": "Status konektivitas telemetri mesin produksi SSE-03A.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 0,
-        "y": 20
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max(pt_machine_online{machine_id=\"SSE-03A\"}) or vector(0)",
-          "legendFormat": "__auto",
-          "refId": "A",
-          "instant": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
-              }
-            ]
-          },
-          "noValue": "–",
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "OFFLINE",
-                  "color": "red",
-                  "index": 0
-                },
-                "1": {
-                  "text": "ONLINE",
-                  "color": "green",
-                  "index": 1
-                }
-              }
-            }
-          ]
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "orientation": "auto",
-        "textMode": "auto",
-        "colorMode": "background",
-        "graphMode": "none",
-        "justifyMode": "center"
-      }
-    },
-    {
-      "id": 13,
-      "type": "stat",
-      "title": "LHZ-033",
-      "description": "Status konektivitas telemetri mesin produksi LHZ-033.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 4,
-        "y": 20
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max(pt_machine_online{machine_id=\"LHZ-033\"}) or vector(0)",
-          "legendFormat": "__auto",
-          "refId": "A",
-          "instant": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
-              }
-            ]
-          },
-          "noValue": "–",
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "OFFLINE",
-                  "color": "red",
-                  "index": 0
-                },
-                "1": {
-                  "text": "ONLINE",
-                  "color": "green",
-                  "index": 1
-                }
-              }
-            }
-          ]
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "orientation": "auto",
-        "textMode": "auto",
-        "colorMode": "background",
-        "graphMode": "none",
-        "justifyMode": "center"
-      }
-    },
-    {
-      "id": 14,
-      "type": "stat",
-      "title": "AN-3015DP",
-      "description": "Status konektivitas telemetri mesin produksi AN-3015DP.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 8,
-        "y": 20
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max(pt_machine_online{machine_id=\"AN-3015DP\"}) or vector(0)",
-          "legendFormat": "__auto",
-          "refId": "A",
-          "instant": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
-              }
-            ]
-          },
-          "noValue": "–",
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "OFFLINE",
-                  "color": "red",
-                  "index": 0
-                },
-                "1": {
-                  "text": "ONLINE",
-                  "color": "green",
-                  "index": 1
-                }
-              }
-            }
-          ]
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "orientation": "auto",
-        "textMode": "auto",
-        "colorMode": "background",
-        "graphMode": "none",
-        "justifyMode": "center"
-      }
-    },
-    {
-      "id": 15,
-      "type": "stat",
-      "title": "LHZ-034S",
-      "description": "Status konektivitas telemetri mesin produksi LHZ-034S.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 12,
-        "y": 20
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max(pt_machine_online{machine_id=\"LHZ-034S\"}) or vector(0)",
-          "legendFormat": "__auto",
-          "refId": "A",
-          "instant": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
-              }
-            ]
-          },
-          "noValue": "–",
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "OFFLINE",
-                  "color": "red",
-                  "index": 0
-                },
-                "1": {
-                  "text": "ONLINE",
-                  "color": "green",
-                  "index": 1
-                }
-              }
-            }
-          ]
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "orientation": "auto",
-        "textMode": "auto",
-        "colorMode": "background",
-        "graphMode": "none",
-        "justifyMode": "center"
-      }
-    },
-    {
-      "id": 16,
-      "type": "stat",
-      "title": "WB013",
-      "description": "Status konektivitas telemetri mesin produksi WB013.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 16,
-        "y": 20
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max(pt_machine_online{machine_id=\"WB013\"}) or vector(0)",
-          "legendFormat": "__auto",
-          "refId": "A",
-          "instant": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
-              }
-            ]
-          },
-          "noValue": "–",
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "OFFLINE",
-                  "color": "red",
-                  "index": 0
-                },
-                "1": {
-                  "text": "ONLINE",
-                  "color": "green",
-                  "index": 1
-                }
-              }
-            }
-          ]
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "orientation": "auto",
-        "textMode": "auto",
-        "colorMode": "background",
-        "graphMode": "none",
-        "justifyMode": "center"
-      }
-    },
-    {
-      "id": 17,
-      "type": "stat",
-      "title": "Mesin Target Online (x / 5)",
-      "description": "Jumlah mesin utama dari 5 target yang aktif mengirim data.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 4,
-        "w": 4,
-        "x": 20,
-        "y": 20
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(max by (machine_id) (pt_machine_online{machine_id=~\"SSE-03A|LHZ-033|AN-3015DP|LHZ-034S|WB013\"})) or vector(0)",
-          "legendFormat": "__auto",
-          "refId": "A",
-          "instant": true
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "decimals": 0,
-          "color": {
-            "mode": "thresholds"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 1
-              },
-              {
-                "color": "green",
-                "value": 5
-              }
-            ]
-          },
-          "noValue": "–"
-        },
-        "overrides": []
-      },
-      "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "orientation": "auto",
-        "textMode": "auto",
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "center"
-      }
-    },
-    {
-      "id": 18,
-      "type": "row",
-      "title": "Aktivitas & Telemetri Detail per Mesin",
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 24
-      }
-    },
-    {
-      "id": 19,
-      "type": "bargauge",
-      "title": "Total Messages per Machine",
-      "description": "Total pesan yang diterima collector dari masing-masing mesin.",
+      "id": 10,
+      "type": "table",
+      "title": "Info & Telemetri Lengkap Semua Mesin PT",
+      "description": "Gabungan otomatis /SysCtrl (Model, IP, MAC, FW), /Event/Cnt, /HeatPress/NonSewing/Data (PV/SV), /Event/Mchn_time, dan /Event/Handling.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "h": 8,
-        "w": 8,
+        "w": 24,
         "x": 0,
-        "y": 25
+        "y": 10
       },
       "targets": [
         {
@@ -1346,7 +587,533 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (machine_id) (pt_machine_messages_total{machine_id=~\"$machine\"})",
+          "expr": "max by (machine_id, model, ip, mac, firmware) (pt_machine_online{machine_id=~\"$machine\"})",
+          "legendFormat": "",
+          "refId": "A",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id, model, ip, mac, firmware) (pt_machine_cur_cycle{machine_id=~\"$machine\"})",
+          "legendFormat": "",
+          "refId": "B",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id, model, ip, mac, firmware) (pt_machine_sum_cycle{machine_id=~\"$machine\"})",
+          "legendFormat": "",
+          "refId": "C",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id, model, ip, mac, firmware) (pt_machine_temp_pv{machine_id=~\"$machine\"})",
+          "legendFormat": "",
+          "refId": "D",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id, model, ip, mac, firmware) (pt_machine_temp_sv{machine_id=~\"$machine\"})",
+          "legendFormat": "",
+          "refId": "E",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id, model, ip, mac, firmware) (pt_machine_pow_time_sec{machine_id=~\"$machine\"})",
+          "legendFormat": "",
+          "refId": "F",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id, model, ip, mac, firmware) (pt_machine_act_time_sec{machine_id=~\"$machine\"})",
+          "legendFormat": "",
+          "refId": "G",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id, model, ip, mac, firmware) (pt_machine_handling_time_sec{machine_id=~\"$machine\"})",
+          "legendFormat": "",
+          "refId": "H",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "min by (machine_id, model, ip, mac, firmware) (pt_machine_last_seen_age_sec{machine_id=~\"$machine\"})",
+          "legendFormat": "",
+          "refId": "I",
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "machine_id": 0,
+              "Value #A": 1,
+              "model": 2,
+              "ip": 3,
+              "mac": 4,
+              "firmware": 5,
+              "Value #B": 6,
+              "Value #C": 7,
+              "Value #D": 8,
+              "Value #E": 9,
+              "Value #F": 10,
+              "Value #G": 11,
+              "Value #H": 12,
+              "Value #I": 13
+            },
+            "renameByName": {
+              "machine_id": "Mesin",
+              "Value #A": "Status",
+              "model": "Model",
+              "ip": "IP",
+              "mac": "MAC",
+              "firmware": "Firmware",
+              "Value #B": "Output Hari Ini",
+              "Value #C": "Total Output",
+              "Value #D": "Suhu PV (°C)",
+              "Value #E": "Target SV (°C)",
+              "Value #F": "Power Time",
+              "Value #G": "Active Time",
+              "Value #H": "Handling (s)",
+              "Value #I": "Update (dtk)"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "mappings": [],
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Status"
+            },
+            "properties": [
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background",
+                  "mode": "basic"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "text": "OFFLINE",
+                        "color": "red",
+                        "index": 0
+                      },
+                      "1": {
+                        "text": "ONLINE",
+                        "color": "green",
+                        "index": 1
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Output Hari Ini"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Total Output"
+            },
+            "properties": [
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Suhu PV (°C)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "celsius"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Target SV (°C)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "celsius"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Power Time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Active Time"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Handling (s)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Update (dtk)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "-1": {
+                        "text": "Belum ada data",
+                        "index": 0
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        },
+        "sortBy": [
+          {
+            "displayName": "Status",
+            "desc": true
+          }
+        ]
+      }
+    },
+    {
+      "id": 11,
+      "type": "row",
+      "title": "Monitoring Suhu Heat Press (/HeatPress/NonSewing/Data — PV vs SV)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 18
+      }
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "Tren Suhu Aktual (PV) vs Target (SV) (°C)",
+      "description": "Grafik realtime suhu thermocouple MAX6675 (PV) terhadap target suhu (SV).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 15,
+        "x": 0,
+        "y": 19
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id) (pt_machine_temp_pv{machine_id=~\"$machine\"})",
+          "legendFormat": "{{machine_id}} PV (Aktual)",
+          "refId": "A",
+          "interval": "5s"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id) (pt_machine_temp_sv{machine_id=~\"$machine\"})",
+          "legendFormat": "{{machine_id}} SV (Target)",
+          "refId": "B",
+          "interval": "5s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 15,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "bargauge",
+      "title": "Suhu Aktual (PV °C) per Mesin",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 9,
+        "x": 15,
+        "y": 19
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id) (pt_machine_temp_pv{machine_id=~\"$machine\"})",
+          "legendFormat": "{{machine_id}}",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "decimals": 1,
+          "min": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 14,
+      "type": "row",
+      "title": "Monitoring Produksi & Counting (/Event/Cnt — CUR_CYCLE / SUM_CYCLE)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 27
+      }
+    },
+    {
+      "id": 15,
+      "type": "bargauge",
+      "title": "Output Harian (CUR_CYCLE) per Mesin",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 9,
+        "x": 0,
+        "y": 28
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id) (pt_machine_cur_cycle{machine_id=~\"$machine\"})",
           "legendFormat": "{{machine_id}}",
           "refId": "A",
           "instant": true
@@ -1388,9 +1155,9 @@
       }
     },
     {
-      "id": 20,
+      "id": 16,
       "type": "timeseries",
-      "title": "Message Rate per Machine (msg/menit)",
+      "title": "Tren Output Harian (CUR_CYCLE) & Kecepatan Press (press/menit)",
       "description": "",
       "datasource": {
         "type": "prometheus",
@@ -1398,9 +1165,9 @@
       },
       "gridPos": {
         "h": 8,
-        "w": 8,
-        "x": 8,
-        "y": 25
+        "w": 15,
+        "x": 9,
+        "y": 28
       },
       "targets": [
         {
@@ -1408,10 +1175,20 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (machine_id) (rate(pt_machine_messages_total{machine_id=~\"$machine\"}[5m])) * 60",
-          "legendFormat": "{{machine_id}}",
+          "expr": "max by (machine_id) (pt_machine_cur_cycle{machine_id=~\"$machine\"})",
+          "legendFormat": "{{machine_id}} CUR_CYCLE",
           "refId": "A",
-          "interval": "15s"
+          "interval": "5s"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (machine_id) (rate(pt_machine_sum_cycle{machine_id=~\"$machine\"}[2m])) * 60",
+          "legendFormat": "{{machine_id}} press/menit",
+          "refId": "B",
+          "interval": "5s"
         }
       ],
       "fieldConfig": {
@@ -1446,19 +1223,31 @@
       }
     },
     {
-      "id": 21,
-      "type": "timeseries",
-      "title": "Telemetri Mesin (Count / Temp / Cycle / Handling)",
-      "description": "Field numerik (count/temperature/cycle_time/handling_time) yang terekstrak dari payload JSON mesin.",
+      "id": 17,
+      "type": "row",
+      "title": "Runtime Mesin, Utilisasi & Parameter Teaching (/Event/Mchn_time & /Event/Teaching)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 36
+      }
+    },
+    {
+      "id": 18,
+      "type": "bargauge",
+      "title": "Runtime Mesin (Power / Motor / Active Time)",
+      "description": "",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "h": 8,
-        "w": 8,
-        "x": 16,
-        "y": 25
+        "w": 12,
+        "x": 0,
+        "y": 37
       },
       "targets": [
         {
@@ -1466,98 +1255,81 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (machine_id) (pt_machine_count{machine_id=~\"$machine\"})",
-          "legendFormat": "{{machine_id}} Count",
+          "expr": "max by (machine_id) (pt_machine_pow_time_sec{machine_id=~\"$machine\"})",
+          "legendFormat": "{{machine_id}} POW_TIME",
           "refId": "A",
-          "interval": "15s"
+          "instant": true
         },
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (machine_id) (pt_machine_temperature{machine_id=~\"$machine\"})",
-          "legendFormat": "{{machine_id}} Temp",
+          "expr": "max by (machine_id) (pt_machine_moto_time_sec{machine_id=~\"$machine\"})",
+          "legendFormat": "{{machine_id}} MOTO_TIME",
           "refId": "B",
-          "interval": "15s"
+          "instant": true
         },
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "max by (machine_id) (pt_machine_cycle_time{machine_id=~\"$machine\"})",
-          "legendFormat": "{{machine_id}} Cycle Time",
+          "expr": "max by (machine_id) (pt_machine_act_time_sec{machine_id=~\"$machine\"})",
+          "legendFormat": "{{machine_id}} ACT_TIME",
           "refId": "C",
-          "interval": "15s"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max by (machine_id) (pt_machine_handling_time{machine_id=~\"$machine\"})",
-          "legendFormat": "{{machine_id}} Handling",
-          "refId": "D",
-          "interval": "15s"
+          "instant": true
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
+          "unit": "s",
+          "decimals": 0,
+          "min": 0,
           "color": {
             "mode": "palette-classic"
           },
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "lineWidth": 2,
-            "fillOpacity": 15,
-            "gradientMode": "opacity",
-            "showPoints": "never",
-            "spanNulls": true
-          }
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "noValue": "0"
         },
         "overrides": []
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
+        "displayMode": "gradient",
+        "orientation": "horizontal",
+        "showUnfilled": true,
+        "valueMode": "color",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
         }
       }
     },
     {
-      "id": 22,
-      "type": "row",
-      "title": "Raw PT Telemetry (Otomatis dari Semua Topic company/pt/#)",
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 33
-      }
-    },
-    {
-      "id": 23,
-      "type": "timeseries",
-      "title": "Raw PT Telemetry (Otomatis dari Semua Topic Broker PT)",
-      "description": "Menampilkan otomatis seluruh field numerik dari payload asli PT yang diteruskan ke company/pt/#.",
+      "id": 19,
+      "type": "table",
+      "title": "Utilisasi, Handling & Parameter Teaching (STI / TRI / DLY)",
+      "description": "Data /Event/Mchn_time, /Event/Handling, dan /Event/Teaching per mesin.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "gridPos": {
         "h": 8,
-        "w": 24,
-        "x": 0,
-        "y": 34
+        "w": 12,
+        "x": 12,
+        "y": 37
       },
       "targets": [
         {
@@ -1565,59 +1337,168 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "{__name__=~\"pt_telemetry_.*\"}",
-          "legendFormat": "{{__name__}} {{MCID}}{{machine_id}}{{device}} [{{mqtt_topic}}]",
+          "expr": "max by (machine_id, process_id) (pt_machine_utilization_pct{machine_id=~\"$machine\"})",
+          "legendFormat": "",
           "refId": "A",
-          "interval": "15s"
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id, process_id) (pt_machine_handling_time_sec{machine_id=~\"$machine\"})",
+          "legendFormat": "",
+          "refId": "B",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id, process_id) (pt_machine_teach_sti{machine_id=~\"$machine\"})",
+          "legendFormat": "",
+          "refId": "C",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id, process_id) (pt_machine_teach_tri{machine_id=~\"$machine\"})",
+          "legendFormat": "",
+          "refId": "D",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id, process_id) (pt_machine_teach_dly{machine_id=~\"$machine\"})",
+          "legendFormat": "",
+          "refId": "E",
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id, process_id) (pt_machine_sum_sti{machine_id=~\"$machine\"})",
+          "legendFormat": "",
+          "refId": "F",
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "machine_id": "Mesin",
+              "process_id": "Process ID",
+              "Value #A": "Utilisasi (%)",
+              "Value #B": "Handling (s)",
+              "Value #C": "STI (Stitch)",
+              "Value #D": "TRI (Trigger)",
+              "Value #E": "DLY (Delay)",
+              "Value #F": "SUM_STI"
+            }
+          }
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "none",
-          "color": {
-            "mode": "palette-classic"
-          },
           "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "lineWidth": 2,
-            "fillOpacity": 15,
-            "gradientMode": "opacity",
-            "showPoints": "never",
-            "spanNulls": true
+            "align": "auto",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "inspect": false
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
           }
         },
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Utilisasi (%)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Handling (s)"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "s"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
       },
       "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
+        "showHeader": true,
+        "cellHeight": "sm"
       }
     },
     {
-      "id": 24,
+      "id": 20,
       "type": "row",
-      "title": "Throughput, Counter & SQLite Buffer Collector",
+      "title": "Kesehatan Jembatan pt-mqtt-collector (PT 10.109.25.97 → Rumah)",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 42
+        "y": 45
       }
     },
     {
-      "id": 25,
+      "id": 21,
       "type": "stat",
-      "title": "Source Messages (Realtime)",
-      "description": "Kecepatan pesan masuk dari broker PT (pesan/menit).",
+      "title": "Source Broker PT (10.109.25.97)",
+      "description": "",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1626,7 +1507,7 @@
         "h": 4,
         "w": 4,
         "x": 0,
-        "y": 43
+        "y": 46
       },
       "targets": [
         {
@@ -1634,7 +1515,173 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(pt_collector_source_messages_total[5m]) * 60) or vector(0)",
+          "expr": "max(pt_collector_source_connected) or vector(0)",
+          "legendFormat": "__auto",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "noValue": "–",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DISCONNECTED",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "CONNECTED",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 22,
+      "type": "stat",
+      "title": "Destination Broker Home",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 4,
+        "y": 46
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(pt_collector_dest_connected) or vector(0)",
+          "legendFormat": "__auto",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "noValue": "–",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "DISCONNECTED",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "CONNECTED",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 23,
+      "type": "stat",
+      "title": "Source Messages (Realtime)",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 8,
+        "y": 46
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(rate(pt_collector_source_messages_total[2m]) * 60) or vector(0)",
           "legendFormat": "__auto",
           "refId": "A",
           "instant": true
@@ -1680,10 +1727,10 @@
       }
     },
     {
-      "id": 26,
+      "id": 24,
       "type": "stat",
       "title": "Messages Forwarded (Counter)",
-      "description": "Total kumulatif pesan PT yang berhasil terkirim (QoS 1) ke broker rumah.",
+      "description": "",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1691,8 +1738,8 @@
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 4,
-        "y": 43
+        "x": 12,
+        "y": 46
       },
       "targets": [
         {
@@ -1742,10 +1789,10 @@
       }
     },
     {
-      "id": 27,
+      "id": 25,
       "type": "stat",
-      "title": "Collector Uptime",
-      "description": "Lama container pt-mqtt-collector berjalan sejak start terakhir.",
+      "title": "Pending Buffer (Queue)",
+      "description": "",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1753,8 +1800,78 @@
       "gridPos": {
         "h": 4,
         "w": 4,
-        "x": 8,
-        "y": 43
+        "x": 16,
+        "y": 46
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max(pt_collector_pending_buffer_count) or vector(0)",
+          "legendFormat": "__auto",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 100
+              }
+            ]
+          },
+          "noValue": "–"
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "auto",
+        "textMode": "auto",
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center"
+      }
+    },
+    {
+      "id": 26,
+      "type": "stat",
+      "title": "Collector Uptime",
+      "description": "",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 4,
+        "x": 20,
+        "y": 46
       },
       "targets": [
         {
@@ -1804,7 +1921,7 @@
       }
     },
     {
-      "id": 28,
+      "id": 27,
       "type": "timeseries",
       "title": "Source vs Forwarded Throughput (msg/menit)",
       "description": "",
@@ -1816,7 +1933,7 @@
         "h": 7,
         "w": 12,
         "x": 0,
-        "y": 47
+        "y": 50
       },
       "targets": [
         {
@@ -1824,20 +1941,20 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(pt_collector_source_messages_total[5m])) * 60",
+          "expr": "sum(rate(pt_collector_source_messages_total[2m])) * 60",
           "legendFormat": "Source Messages / menit",
           "refId": "A",
-          "interval": "15s"
+          "interval": "5s"
         },
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(pt_collector_forwarded_messages_total[5m])) * 60",
+          "expr": "sum(rate(pt_collector_forwarded_messages_total[2m])) * 60",
           "legendFormat": "Forwarded / menit",
           "refId": "B",
-          "interval": "15s"
+          "interval": "5s"
         }
       ],
       "fieldConfig": {
@@ -1903,7 +2020,7 @@
       }
     },
     {
-      "id": 29,
+      "id": 28,
       "type": "timeseries",
       "title": "Pending Buffer Queue & Flush Activity",
       "description": "",
@@ -1915,7 +2032,7 @@
         "h": 7,
         "w": 12,
         "x": 12,
-        "y": 47
+        "y": 50
       },
       "targets": [
         {
@@ -1926,27 +2043,27 @@
           "expr": "max(pt_collector_pending_buffer_count)",
           "legendFormat": "Pending Queue (SQLite)",
           "refId": "A",
-          "interval": "15s"
+          "interval": "5s"
         },
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(pt_collector_buffer_enqueued_total[5m])) * 60",
+          "expr": "sum(rate(pt_collector_buffer_enqueued_total[2m])) * 60",
           "legendFormat": "Enqueued / menit",
           "refId": "B",
-          "interval": "15s"
+          "interval": "5s"
         },
         {
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(pt_collector_buffer_flushed_total[5m])) * 60",
+          "expr": "sum(rate(pt_collector_buffer_flushed_total[2m])) * 60",
           "legendFormat": "Flushed / menit",
           "refId": "C",
-          "interval": "15s"
+          "interval": "5s"
         }
       ],
       "fieldConfig": {

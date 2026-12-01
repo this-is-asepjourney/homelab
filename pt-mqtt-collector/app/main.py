@@ -14,10 +14,27 @@ from typing import Dict, Optional, Protocol
 from .buffer import SQLiteBuffer
 from .config import CollectorConfig, load_config
 from .destination_client import DestinationMqttClient
-from .message_router import MessageRouter
+from .message_router import MachineHint, MessageRouter
 from .source_client import SourceMqttClient
 
 logger = logging.getLogger("pt_collector.main")
+
+_DEFAULT_METRIC_KEYS = (
+    "cur_cycle",
+    "sum_cycle",
+    "temp_pv",
+    "temp_sv",
+    "temp_diff",
+    "pow_time_sec",
+    "moto_time_sec",
+    "act_time_sec",
+    "sum_sti",
+    "utilization_pct",
+    "handling_time_sec",
+    "teach_sti",
+    "teach_tri",
+    "teach_dly",
+)
 
 
 class PublisherProtocol(Protocol):
@@ -33,13 +50,15 @@ class MachineRuntimeState:
     messages_total: int = 0
     last_seen_ts: float = 0.0
     last_topic: str = "-"
+    explicit_offline: bool = False
     metadata: Dict[str, str] = field(
         default_factory=lambda: {
             "model": "-",
             "ip": "-",
             "mac": "-",
             "firmware": "-",
-            "status_text": "-",
+            "supplier": "-",
+            "process_id": "-",
         }
     )
     metrics: Dict[str, float] = field(default_factory=dict)
@@ -62,7 +81,6 @@ class CollectorService:
         self._source_connected = False
         self._started_at = time.time()
         self._lock = threading.Lock()
-        self._stop_event = threading.Event()
 
         self.source_messages_total = 0
         self.forwarded_messages_total = 0
@@ -73,12 +91,86 @@ class CollectorService:
         self._machines: Dict[str, MachineRuntimeState] = {
             m: MachineRuntimeState(machine_id=m) for m in config.tracked_machines
         }
+        self._mac_to_machine: Dict[str, str] = {}
 
     def set_source_connected(self, state: bool) -> None:
         self._source_connected = state
 
+    def _choose_canonical_name_locked(self, hint: MachineHint) -> Optional[str]:
+        if hint.machine_id:
+            return hint.machine_id
+
+        model = hint.metadata.get("model")
+        mac = hint.mac
+        if model:
+            existing = self._machines.get(model)
+            existing_mac = existing.metadata.get("mac") if existing else None
+            if existing is None or existing_mac in (None, "-", mac):
+                return model
+            if mac:
+                suffix = mac.replace(":", "")[-4:]
+                return f"{model}-{suffix}"
+            return model
+
+        if mac:
+            return mac
+        return None
+
+    def _resolve_and_update_machine_locked(self, topic: str, hint: MachineHint, now: float) -> Optional[str]:
+        mac = hint.mac
+        canonical = self._choose_canonical_name_locked(hint)
+
+        if mac and mac in self._mac_to_machine:
+            current_id = self._mac_to_machine[mac]
+            # Promote temporary MAC ID (e.g. AA:BB:CC:DD:EE:FF) or update once /SysCtrl gives model/MCID
+            is_upgradable = current_id == mac or bool(hint.machine_id and hint.machine_id != current_id)
+            if canonical and is_upgradable and canonical != current_id:
+                old_state = self._machines.pop(current_id, None)
+                target_state = self._machines.get(canonical)
+                if target_state is None:
+                    target_state = MachineRuntimeState(machine_id=canonical)
+                    self._machines[canonical] = target_state
+                if old_state:
+                    target_state.messages_total += old_state.messages_total
+                    target_state.last_seen_ts = max(target_state.last_seen_ts, old_state.last_seen_ts)
+                    if target_state.last_topic == "-" and old_state.last_topic != "-":
+                        target_state.last_topic = old_state.last_topic
+                    for k, v in old_state.metadata.items():
+                        if v != "-" and target_state.metadata.get(k, "-") == "-":
+                            target_state.metadata[k] = v
+                    merged_metrics = dict(old_state.metrics)
+                    merged_metrics.update(target_state.metrics)
+                    target_state.metrics = merged_metrics
+                self._mac_to_machine[mac] = canonical
+                resolved_id = canonical
+            else:
+                resolved_id = current_id
+        else:
+            if not canonical:
+                return None
+            resolved_id = canonical
+            if mac:
+                self._mac_to_machine[mac] = resolved_id
+
+        st = self._machines.setdefault(resolved_id, MachineRuntimeState(machine_id=resolved_id))
+        st.messages_total += 1
+        st.last_seen_ts = now
+        st.last_topic = topic.strip() or "-"
+        if hint.explicit_sts == 0.0:
+            st.explicit_offline = True
+        else:
+            st.explicit_offline = False
+
+        for k, v in hint.metadata.items():
+            if v and v != "-":
+                st.metadata[k] = v
+        if hint.metrics:
+            st.metrics.update(hint.metrics)
+
+        return resolved_id
+
     def handle_source_message(self, topic: str, payload: bytes, qos: int = 1, retain: bool = False) -> None:
-        """Process incoming message from PT broker: filter, track machine, forward or buffer."""
+        """Process incoming message from PT broker: filter, correlate by MAC, forward or buffer."""
         dest_topic = self.router.map_topic(topic)
         if not dest_topic:
             with self._lock:
@@ -90,28 +182,25 @@ class CollectorService:
 
         with self._lock:
             self.source_messages_total += 1
-            if hint.machine_id:
-                st = self._machines.setdefault(
-                    hint.machine_id, MachineRuntimeState(machine_id=hint.machine_id)
-                )
-                st.messages_total += 1
-                st.last_seen_ts = now
-                st.last_topic = topic.strip() or "-"
-                if hint.metadata:
-                    st.metadata.update(hint.metadata)
-                if hint.metrics:
-                    st.metrics.update(hint.metrics)
+            resolved_id = self._resolve_and_update_machine_locked(topic, hint, now)
 
         eff_qos = self.config.qos
+        forwarded = False
         if self.destination.connected and self.buffer.count() == 0:
             if self.destination.publish(dest_topic, payload, qos=eff_qos, retain=retain):
                 with self._lock:
                     self.forwarded_messages_total += 1
-                return
+                forwarded = True
 
-        self.buffer.enqueue(dest_topic, payload, qos=eff_qos, retain=retain)
-        with self._lock:
-            self.buffer_enqueued_total += 1
+        if not forwarded:
+            self.buffer.enqueue(dest_topic, payload, qos=eff_qos, retain=retain)
+            with self._lock:
+                self.buffer_enqueued_total += 1
+            return
+
+        # Push instant machine snapshot on press cycles or SysCtrl ON/OFF LWT transitions
+        if resolved_id and (hint.is_cycle_event or hint.explicit_sts is not None):
+            self.publish_machine_snapshot(resolved_id, now=now)
 
     def flush_once(self) -> int:
         """Drain up to one batch from SQLite buffer in FIFO order while destination is connected."""
@@ -137,16 +226,42 @@ class CollectorService:
                 self.forwarded_messages_total += len(delivered_ids)
         return len(delivered_ids)
 
+    def _is_machine_online(self, st: MachineRuntimeState, ts: float) -> bool:
+        if st.explicit_offline or st.last_seen_ts <= 0:
+            return False
+        return (ts - st.last_seen_ts) <= self.config.machine_offline_timeout_sec
+
+    def _serialize_machine(self, st: MachineRuntimeState, ts: float) -> dict:
+        is_online = 1 if self._is_machine_online(st, ts) else 0
+        age_sec = round(max(0.0, ts - st.last_seen_ts), 1) if st.last_seen_ts > 0 else -1.0
+        payload: Dict[str, object] = {
+            "collector": self.config.collector_id,
+            "machine_id": st.machine_id,
+            "model": st.metadata.get("model", "-"),
+            "ip": st.metadata.get("ip", "-"),
+            "mac": st.metadata.get("mac", "-"),
+            "firmware": st.metadata.get("firmware", "-"),
+            "supplier": st.metadata.get("supplier", "-"),
+            "process_id": st.metadata.get("process_id", "-"),
+            "last_topic": st.last_topic or "-",
+            "online": is_online,
+            "messages_total": st.messages_total,
+            "last_seen_ts": round(st.last_seen_ts, 3),
+            "last_seen_age_sec": age_sec,
+        }
+        for key in _DEFAULT_METRIC_KEYS:
+            payload[key] = st.metrics.get(key, 0.0)
+        for k, v in st.metrics.items():
+            if k not in payload:
+                payload[k] = v
+        return payload
+
     def build_status_snapshot(self, now: Optional[float] = None) -> dict:
         """Return collector KPIs matching Grafana & /healthz."""
         ts = now if now is not None else time.time()
         pending = self.buffer.count()
         with self._lock:
-            active_machines = sum(
-                1
-                for m in self._machines.values()
-                if m.last_seen_ts > 0 and (ts - m.last_seen_ts) <= self.config.machine_offline_timeout_sec
-            )
+            active_machines = sum(1 for m in self._machines.values() if self._is_machine_online(m, ts))
             return {
                 "collector": self.config.collector_id,
                 "source_host": self.config.source_host,
@@ -167,36 +282,30 @@ class CollectorService:
     def build_machine_snapshots(self, now: Optional[float] = None) -> Dict[str, dict]:
         """Return per-machine health & metric payloads for tracked + discovered machines."""
         ts = now if now is not None else time.time()
-        out: Dict[str, dict] = {}
         with self._lock:
             items = list(self._machines.values())
-        for st in items:
-            is_online = (
-                1
-                if st.last_seen_ts > 0 and (ts - st.last_seen_ts) <= self.config.machine_offline_timeout_sec
-                else 0
-            )
-            age_sec = round(max(0.0, ts - st.last_seen_ts), 1) if st.last_seen_ts > 0 else -1.0
-            payload = {
-                "collector": self.config.collector_id,
-                "machine_id": st.machine_id,
-                "model": st.metadata.get("model", "-"),
-                "ip": st.metadata.get("ip", "-"),
-                "mac": st.metadata.get("mac", "-"),
-                "firmware": st.metadata.get("firmware", "-"),
-                "status_text": st.metadata.get("status_text", "-"),
-                "last_topic": st.last_topic or "-",
-                "online": is_online,
-                "messages_total": st.messages_total,
-                "last_seen_ts": round(st.last_seen_ts, 3),
-                "last_seen_age_sec": age_sec,
-            }
-            payload.update(st.metrics)
-            out[st.machine_id] = payload
-        return out
+            return {st.machine_id: self._serialize_machine(st, ts) for st in items}
+
+    def publish_machine_snapshot(self, machine_id: str, now: Optional[float] = None) -> bool:
+        """Publish an immediate heartbeat/telemetry snapshot for a single machine."""
+        if not self.destination.connected:
+            return False
+        ts = now if now is not None else time.time()
+        with self._lock:
+            st = self._machines.get(machine_id)
+            if not st:
+                return False
+            snap = self._serialize_machine(st, ts)
+        safe_id = machine_id.replace("/", "_")
+        return self.destination.publish(
+            f"{self.config.topic_prefix}/_collector/machine/{safe_id}",
+            json.dumps(snap).encode("utf-8"),
+            qos=0,
+            retain=False,
+        )
 
     def publish_telemetry(self) -> bool:
-        """Publish collector status & machine heartbeats under `company/pt/_collector/...`."""
+        """Publish collector status & all machine heartbeats under `company/pt/_collector/...`."""
         if not self.destination.connected:
             return False
         prefix = self.config.topic_prefix

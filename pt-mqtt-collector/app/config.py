@@ -8,13 +8,7 @@ from typing import List
 from dotenv import load_dotenv
 import yaml
 
-DEFAULT_TRACKED_MACHINES = [
-    "SSE-03A",
-    "LHZ-033",
-    "AN-3015DP",
-    "LHZ-034S",
-    "WB013",
-]
+DEFAULT_TRACKED_MACHINES: List[str] = []
 
 DEFAULT_SUBSCRIPTIONS = ["#"]
 
@@ -53,10 +47,10 @@ class CollectorConfig:
     buffer_db_path: str = "/app/data/collector.db"
     buffer_max_messages: int = 100000
     buffer_flush_batch_size: int = 100
-    buffer_flush_interval_sec: float = 2.0
+    buffer_flush_interval_sec: float = 1.0
 
     # Health, heartbeat & metrics
-    status_publish_interval_sec: float = 15.0
+    status_publish_interval_sec: float = 5.0
     machine_offline_timeout_sec: float = 120.0
     metrics_http_port: int = 9108
     log_level: str = "INFO"
@@ -100,8 +94,8 @@ def load_config(topics_path: str | None = None, env_file: str | None = None) -> 
         buffer_db_path=os.getenv("BUFFER_DB_PATH", "/app/data/collector.db").strip() or "/app/data/collector.db",
         buffer_max_messages=max(1, _int_env("BUFFER_MAX_MESSAGES", 100000)),
         buffer_flush_batch_size=max(1, _int_env("BUFFER_FLUSH_BATCH_SIZE", 100)),
-        buffer_flush_interval_sec=max(0.2, _float_env("BUFFER_FLUSH_INTERVAL_SEC", 2.0)),
-        status_publish_interval_sec=max(1.0, _float_env("STATUS_PUBLISH_INTERVAL_SEC", 15.0)),
+        buffer_flush_interval_sec=max(0.2, _float_env("BUFFER_FLUSH_INTERVAL_SEC", 1.0)),
+        status_publish_interval_sec=max(1.0, _float_env("STATUS_PUBLISH_INTERVAL_SEC", 5.0)),
         machine_offline_timeout_sec=max(5.0, _float_env("MACHINE_OFFLINE_TIMEOUT_SEC", 120.0)),
         metrics_http_port=_int_env("METRICS_HTTP_PORT", 9108),
         log_level=os.getenv("LOG_LEVEL", "INFO").strip().upper() or "INFO",
@@ -122,7 +116,7 @@ def load_config(topics_path: str | None = None, env_file: str | None = None) -> 
                 cfg.subscriptions = [str(s).strip() for s in raw_yaml["subscriptions"] if str(s).strip()]
             if isinstance(raw_yaml.get("exclude_prefixes"), list):
                 cfg.exclude_prefixes = [str(p).strip() for p in raw_yaml["exclude_prefixes"] if str(p).strip()]
-            if isinstance(raw_yaml.get("tracked_machines"), list) and raw_yaml["tracked_machines"]:
+            if isinstance(raw_yaml.get("tracked_machines"), list):
                 cfg.tracked_machines = [str(m).strip() for m in raw_yaml["tracked_machines"] if str(m).strip()]
 
     return cfg

@@ -2,14 +2,9 @@
 prefix: "company/pt"
 preserve_payload: true
 
-# Daftar mesin produksi utama yang selalu dipantau status ONLINE/OFFLINE-nya
-# (Mesin lain yang mengirim data ke broker PT akan terdeteksi otomatis secara dinamis)
-tracked_machines:
-  - "SSE-03A"
-  - "LHZ-033"
-  - "AN-3015DP"
-  - "LHZ-034S"
-  - "WB013"
+# Kosongkan agar murni 100% auto-discovery mesin yang benar-benar aktif di broker PT.
+# Jika ingin selalu menampilkan mesin tertentu meski belum mengirim data, tambahkan ID-nya di sini.
+tracked_machines: []
 
 # Subscribe seluruh topic mesin/sensor di broker PT (10.109.25.97)
 subscriptions:
