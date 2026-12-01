@@ -1,0 +1,23 @@
+name: pt-mqtt-collector
+
+services:
+  pt-mqtt-collector:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: pt-mqtt-collector
+    restart: unless-stopped
+    mem_limit: 128m
+    env_file:
+      - .env
+    ports:
+      - "9108:9108"
+    volumes:
+      - ./config:/app/config:ro
+      - ./data:/app/data
+      - ./logs:/app/logs
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"

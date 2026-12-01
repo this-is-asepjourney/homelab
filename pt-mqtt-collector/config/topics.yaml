@@ -1,0 +1,34 @@
+# Konfigurasi routing & filter topic PT MQTT Collector
+prefix: "company/pt"
+preserve_payload: true
+
+# Daftar mesin produksi utama yang selalu dipantau status ONLINE/OFFLINE-nya
+tracked_machines:
+  - "SSE-03A"
+  - "LHZ-033"
+  - "AN-3015DP"
+  - "LHZ-034S"
+  - "WB013"
+
+# Daftar topic di broker PT (10.109.25.97) yang di-subscribe collector
+subscriptions:
+  - "/SysCtrl"
+  - "SysCtrl"
+  - "+/SysCtrl"
+  - "/Event/Cnt"
+  - "Event/Cnt"
+  - "+/Event/Cnt"
+  - "/Event/Handling"
+  - "Event/Handling"
+  - "+/Event/Handling"
+  - "/Event/Mchn_time"
+  - "Event/Mchn_time"
+  - "+/Event/Mchn_time"
+  - "/Heatpress"
+  - "Heatpress"
+  - "+/Heatpress"
+
+# Topic yang diabaikan untuk mencegah loop atau kebocoran internal broker
+exclude_prefixes:
+  - "$SYS/"
+  - "company/pt/"

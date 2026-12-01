@@ -1,0 +1,10 @@
+search-path = ["."]
+
+project-excludes = [
+  "**/__pycache__",
+  "**/.pytest_cache",
+  "data",
+  "logs",
+]
+
+python-interpreter-path = "C:/Users/PKIG/miniconda3/python.exe"
