@@ -15,6 +15,7 @@ from .buffer import SQLiteBuffer
 from .config import CollectorConfig, load_config
 from .destination_client import DestinationMqttClient
 from .message_router import MachineHint, MessageRouter
+from .registry import MachineAlert, MachineRegistry, RegisteredMachine
 from .source_client import SourceMqttClient
 
 logger = logging.getLogger("pt_collector.main")
@@ -46,6 +47,7 @@ class PublisherProtocol(Protocol):
 
 @dataclass
 class MachineRuntimeState:
+    mac: str
     machine_id: str
     messages_total: int = 0
     last_seen_ts: float = 0.0
@@ -65,7 +67,7 @@ class MachineRuntimeState:
 
 
 class CollectorService:
-    """Bridges PT MQTT messages to Home Mosquitto with persistent FIFO offline buffering."""
+    """Bridges PT MQTT messages to Home Mosquitto with MAC-anchored persistence & offline buffer."""
 
     def __init__(
         self,
@@ -73,11 +75,14 @@ class CollectorService:
         buffer: SQLiteBuffer,
         router: MessageRouter,
         destination: PublisherProtocol,
+        registry: Optional[MachineRegistry] = None,
     ) -> None:
         self.config = config
         self.buffer = buffer
         self.router = router
         self.destination = destination
+        self.registry = registry or MachineRegistry(config.buffer_db_path)
+        self._owns_registry = registry is None
         self._source_connected = False
         self._started_at = time.time()
         self._lock = threading.Lock()
@@ -88,89 +93,76 @@ class CollectorService:
         self.buffer_enqueued_total = 0
         self.buffer_flushed_total = 0
 
-        self._machines: Dict[str, MachineRuntimeState] = {
-            m: MachineRuntimeState(machine_id=m) for m in config.tracked_machines
-        }
-        self._mac_to_machine: Dict[str, str] = {}
+        self._machines_by_mac: Dict[str, MachineRuntimeState] = {}
+        for reg in self.registry.list_machines():
+            self._machines_by_mac[reg.mac] = self._state_from_registered(reg)
+
+    @staticmethod
+    def _state_from_registered(reg: RegisteredMachine) -> MachineRuntimeState:
+        return MachineRuntimeState(
+            mac=reg.mac,
+            machine_id=reg.machine_id,
+            messages_total=reg.total_messages,
+            last_seen_ts=reg.last_seen_at,
+            metadata={
+                "model": reg.iot_model,
+                "ip": reg.ip,
+                "mac": reg.mac,
+                "firmware": reg.firmware,
+                "supplier": reg.supplier,
+                "process_id": reg.process_id,
+            },
+        )
 
     def set_source_connected(self, state: bool) -> None:
         self._source_connected = state
 
-    def _choose_canonical_name_locked(self, hint: MachineHint) -> Optional[str]:
-        if hint.machine_id:
-            return hint.machine_id
+    def _register_and_update_machine(self, topic: str, hint: MachineHint, now: float) -> Optional[str]:
+        """Anchor every machine by its unique MAC address in SQLite registry (never creates junk rows)."""
+        if not hint.mac:
+            return None
 
-        model = hint.metadata.get("model")
-        mac = hint.mac
-        if model:
-            existing = self._machines.get(model)
-            existing_mac = existing.metadata.get("mac") if existing else None
-            if existing is None or existing_mac in (None, "-", mac):
-                return model
-            if mac:
-                suffix = mac.replace(":", "")[-4:]
-                return f"{model}-{suffix}"
-            return model
+        reg_result = self.registry.upsert_machine(
+            mac=hint.mac,
+            explicit_mcid=hint.machine_id,
+            iot_model=hint.metadata.get("model"),
+            ip=hint.metadata.get("ip"),
+            firmware=hint.metadata.get("firmware"),
+            supplier=hint.metadata.get("supplier"),
+            process_id=hint.metadata.get("process_id"),
+            now=now,
+        )
+        reg = reg_result.machine
 
-        if mac:
-            return mac
-        return None
-
-    def _resolve_and_update_machine_locked(self, topic: str, hint: MachineHint, now: float) -> Optional[str]:
-        mac = hint.mac
-        canonical = self._choose_canonical_name_locked(hint)
-
-        if mac and mac in self._mac_to_machine:
-            current_id = self._mac_to_machine[mac]
-            # Promote temporary MAC ID (e.g. AA:BB:CC:DD:EE:FF) or update once /SysCtrl gives model/MCID
-            is_upgradable = current_id == mac or bool(hint.machine_id and hint.machine_id != current_id)
-            if canonical and is_upgradable and canonical != current_id:
-                old_state = self._machines.pop(current_id, None)
-                target_state = self._machines.get(canonical)
-                if target_state is None:
-                    target_state = MachineRuntimeState(machine_id=canonical)
-                    self._machines[canonical] = target_state
-                if old_state:
-                    target_state.messages_total += old_state.messages_total
-                    target_state.last_seen_ts = max(target_state.last_seen_ts, old_state.last_seen_ts)
-                    if target_state.last_topic == "-" and old_state.last_topic != "-":
-                        target_state.last_topic = old_state.last_topic
-                    for k, v in old_state.metadata.items():
-                        if v != "-" and target_state.metadata.get(k, "-") == "-":
-                            target_state.metadata[k] = v
-                    merged_metrics = dict(old_state.metrics)
-                    merged_metrics.update(target_state.metrics)
-                    target_state.metrics = merged_metrics
-                self._mac_to_machine[mac] = canonical
-                resolved_id = canonical
+        with self._lock:
+            st = self._machines_by_mac.get(reg.mac)
+            if st is None:
+                st = self._state_from_registered(reg)
+                self._machines_by_mac[reg.mac] = st
             else:
-                resolved_id = current_id
-        else:
-            if not canonical:
-                return None
-            resolved_id = canonical
-            if mac:
-                self._mac_to_machine[mac] = resolved_id
+                st.machine_id = reg.machine_id
+                st.messages_total = reg.total_messages
+                st.last_seen_ts = now
+                st.metadata["model"] = reg.iot_model
+                st.metadata["ip"] = reg.ip
+                st.metadata["mac"] = reg.mac
+                st.metadata["firmware"] = reg.firmware
+                st.metadata["supplier"] = reg.supplier
+                st.metadata["process_id"] = reg.process_id
 
-        st = self._machines.setdefault(resolved_id, MachineRuntimeState(machine_id=resolved_id))
-        st.messages_total += 1
-        st.last_seen_ts = now
-        st.last_topic = topic.strip() or "-"
-        if hint.explicit_sts == 0.0:
-            st.explicit_offline = True
-        else:
-            st.explicit_offline = False
+            st.last_topic = topic.strip() or "-"
+            st.explicit_offline = hint.explicit_sts == 0.0
+            if hint.metrics:
+                st.metrics.update(hint.metrics)
 
-        for k, v in hint.metadata.items():
-            if v and v != "-":
-                st.metadata[k] = v
-        if hint.metrics:
-            st.metrics.update(hint.metrics)
+        for alert in reg_result.alerts:
+            logger.warning("[ALERT:%s] %s", alert.alert_type, alert.detail)
+            self._publish_alert(alert)
 
-        return resolved_id
+        return reg.mac
 
     def handle_source_message(self, topic: str, payload: bytes, qos: int = 1, retain: bool = False) -> None:
-        """Process incoming message from PT broker: filter, correlate by MAC, forward or buffer."""
+        """Process incoming message from PT broker: filter, anchor by MAC, forward or buffer."""
         dest_topic = self.router.map_topic(topic)
         if not dest_topic:
             with self._lock:
@@ -182,7 +174,8 @@ class CollectorService:
 
         with self._lock:
             self.source_messages_total += 1
-            resolved_id = self._resolve_and_update_machine_locked(topic, hint, now)
+
+        resolved_mac = self._register_and_update_machine(topic, hint, now)
 
         eff_qos = self.config.qos
         forwarded = False
@@ -198,9 +191,8 @@ class CollectorService:
                 self.buffer_enqueued_total += 1
             return
 
-        # Push instant machine snapshot on press cycles or SysCtrl ON/OFF LWT transitions
-        if resolved_id and (hint.is_cycle_event or hint.explicit_sts is not None):
-            self.publish_machine_snapshot(resolved_id, now=now)
+        if resolved_mac and (hint.is_cycle_event or hint.explicit_sts is not None):
+            self.publish_machine_snapshot_by_mac(resolved_mac, now=now)
 
     def flush_once(self) -> int:
         """Drain up to one batch from SQLite buffer in FIFO order while destination is connected."""
@@ -231,20 +223,24 @@ class CollectorService:
             return False
         return (ts - st.last_seen_ts) <= self.config.machine_offline_timeout_sec
 
-    def _serialize_machine(self, st: MachineRuntimeState, ts: float) -> dict:
+    def _serialize_machine(self, st: MachineRuntimeState, ts: float, alerts_map: Dict[str, list]) -> dict:
         is_online = 1 if self._is_machine_online(st, ts) else 0
         age_sec = round(max(0.0, ts - st.last_seen_ts), 1) if st.last_seen_ts > 0 else -1.0
+        mac_alerts = alerts_map.get(st.mac, [])
+        alert_level = max((a.severity for a in mac_alerts), default=0)
         payload: Dict[str, object] = {
             "collector": self.config.collector_id,
             "machine_id": st.machine_id,
             "model": st.metadata.get("model", "-"),
             "ip": st.metadata.get("ip", "-"),
-            "mac": st.metadata.get("mac", "-"),
+            "mac": st.mac,
             "firmware": st.metadata.get("firmware", "-"),
             "supplier": st.metadata.get("supplier", "-"),
             "process_id": st.metadata.get("process_id", "-"),
             "last_topic": st.last_topic or "-",
             "online": is_online,
+            "alert_level": alert_level,
+            "alert_count": len(mac_alerts),
             "messages_total": st.messages_total,
             "last_seen_ts": round(st.last_seen_ts, 3),
             "last_seen_age_sec": age_sec,
@@ -257,11 +253,13 @@ class CollectorService:
         return payload
 
     def build_status_snapshot(self, now: Optional[float] = None) -> dict:
-        """Return collector KPIs matching Grafana & /healthz."""
+        """Return collector KPIs & alert counts matching Grafana & /healthz."""
         ts = now if now is not None else time.time()
         pending = self.buffer.count()
+        alerts = self.registry.list_alerts()
         with self._lock:
-            active_machines = sum(1 for m in self._machines.values() if self._is_machine_online(m, ts))
+            total_registered = len(self._machines_by_mac)
+            active_machines = sum(1 for m in self._machines_by_mac.values() if self._is_machine_online(m, ts))
             return {
                 "collector": self.config.collector_id,
                 "source_host": self.config.source_host,
@@ -274,49 +272,106 @@ class CollectorService:
                 "pending_buffer_count": pending,
                 "buffer_enqueued_total": self.buffer_enqueued_total,
                 "buffer_flushed_total": self.buffer_flushed_total,
+                "registered_machines_count": total_registered,
                 "active_machines_count": active_machines,
+                "active_alerts_count": len(alerts),
+                "critical_alerts_count": sum(1 for a in alerts if a.severity >= 2),
                 "uptime_seconds": round(max(0.0, ts - self._started_at), 2),
                 "timestamp": round(ts, 3),
             }
 
     def build_machine_snapshots(self, now: Optional[float] = None) -> Dict[str, dict]:
-        """Return per-machine health & metric payloads for tracked + discovered machines."""
+        """Return per-machine health & metric payloads keyed by unique machine_id."""
         ts = now if now is not None else time.time()
+        alerts_map = self.registry.alerts_by_mac()
         with self._lock:
-            items = list(self._machines.values())
-            return {st.machine_id: self._serialize_machine(st, ts) for st in items}
+            items = list(self._machines_by_mac.values())
+            return {st.machine_id: self._serialize_machine(st, ts, alerts_map) for st in items}
 
-    def publish_machine_snapshot(self, machine_id: str, now: Optional[float] = None) -> bool:
-        """Publish an immediate heartbeat/telemetry snapshot for a single machine."""
+    def build_alert_snapshots(self) -> list:
+        """Return persisted MAC/Model/MCID conflict alerts."""
+        return [
+            {
+                "collector": self.config.collector_id,
+                "alert_key": a.alert_key,
+                "alert_type": a.alert_type,
+                "severity": a.severity,
+                "mac": a.mac,
+                "iot_model": a.iot_model,
+                "machine_id": a.machine_id,
+                "detail": a.detail,
+                "occurrences": a.occurrences,
+                "active": 1,
+                "last_seen_ts": round(a.last_seen_at, 3),
+            }
+            for a in self.registry.list_alerts()
+        ]
+
+    def _publish_alert(self, alert: MachineAlert) -> bool:
+        if not self.destination.connected:
+            return False
+        safe_key = alert.alert_key.replace("/", "_").replace(":", "_")
+        payload = {
+            "collector": self.config.collector_id,
+            "alert_key": alert.alert_key,
+            "alert_type": alert.alert_type,
+            "severity": alert.severity,
+            "mac": alert.mac,
+            "iot_model": alert.iot_model,
+            "machine_id": alert.machine_id,
+            "detail": alert.detail,
+            "occurrences": alert.occurrences,
+            "active": 1,
+            "last_seen_ts": round(alert.last_seen_at, 3),
+        }
+        return self.destination.publish(
+            f"{self.config.topic_prefix}/_collector/alert/{safe_key}",
+            json.dumps(payload).encode("utf-8"),
+            qos=0,
+            retain=False,
+        )
+
+    def publish_machine_snapshot_by_mac(self, mac: str, now: Optional[float] = None) -> bool:
+        """Publish an immediate heartbeat/telemetry snapshot for a single MAC-anchored machine."""
         if not self.destination.connected:
             return False
         ts = now if now is not None else time.time()
+        alerts_map = self.registry.alerts_by_mac()
         with self._lock:
-            st = self._machines.get(machine_id)
+            st = self._machines_by_mac.get(mac)
             if not st:
                 return False
-            snap = self._serialize_machine(st, ts)
-        safe_id = machine_id.replace("/", "_")
+            snap = self._serialize_machine(st, ts, alerts_map)
+        safe_mac = mac.replace(":", "").replace("/", "_")
         return self.destination.publish(
-            f"{self.config.topic_prefix}/_collector/machine/{safe_id}",
+            f"{self.config.topic_prefix}/_collector/machine/{safe_mac}",
             json.dumps(snap).encode("utf-8"),
             qos=0,
             retain=False,
         )
 
     def publish_telemetry(self) -> bool:
-        """Publish collector status & all machine heartbeats under `company/pt/_collector/...`."""
+        """Publish collector status, machine heartbeats, and conflict alerts."""
         if not self.destination.connected:
             return False
         prefix = self.config.topic_prefix
         status_payload = json.dumps(self.build_status_snapshot()).encode("utf-8")
         self.destination.publish(f"{prefix}/_collector/status", status_payload, qos=0, retain=False)
 
-        for machine_id, mp in self.build_machine_snapshots().items():
-            safe_id = machine_id.replace("/", "_")
+        for mp in self.build_machine_snapshots().values():
+            safe_mac = str(mp["mac"]).replace(":", "").replace("/", "_")
             self.destination.publish(
-                f"{prefix}/_collector/machine/{safe_id}",
+                f"{prefix}/_collector/machine/{safe_mac}",
                 json.dumps(mp).encode("utf-8"),
+                qos=0,
+                retain=False,
+            )
+
+        for ap in self.build_alert_snapshots():
+            safe_key = str(ap["alert_key"]).replace("/", "_").replace(":", "_")
+            self.destination.publish(
+                f"{prefix}/_collector/alert/{safe_key}",
+                json.dumps(ap).encode("utf-8"),
                 qos=0,
                 retain=False,
             )
@@ -341,18 +396,25 @@ class CollectorService:
             "# HELP pt_collector_pending_buffer_count Messages currently queued in SQLite buffer.",
             "# TYPE pt_collector_pending_buffer_count gauge",
             f'pt_collector_pending_buffer_count{{collector="{snap["collector"]}"}} {snap["pending_buffer_count"]}',
+            "# HELP pt_collector_active_alerts_count Active MAC/Model/MCID conflict alerts.",
+            "# TYPE pt_collector_active_alerts_count gauge",
+            f'pt_collector_active_alerts_count{{collector="{snap["collector"]}"}} {snap["active_alerts_count"]}',
             "# HELP pt_collector_uptime_seconds Collector process uptime in seconds.",
             "# TYPE pt_collector_uptime_seconds gauge",
             f'pt_collector_uptime_seconds{{collector="{snap["collector"]}"}} {snap["uptime_seconds"]}',
         ]
         for machine_id, mp in self.build_machine_snapshots().items():
             lines.append(
-                f'pt_machine_online{{collector="{snap["collector"]}",machine_id="{machine_id}"}} {mp["online"]}'
+                f'pt_machine_online{{collector="{snap["collector"]}",machine_id="{machine_id}",mac="{mp["mac"]}"}} {mp["online"]}'
             )
             lines.append(
-                f'pt_machine_messages_total{{collector="{snap["collector"]}",machine_id="{machine_id}"}} {mp["messages_total"]}'
+                f'pt_machine_messages_total{{collector="{snap["collector"]}",machine_id="{machine_id}",mac="{mp["mac"]}"}} {mp["messages_total"]}'
             )
         return "\n".join(lines) + "\n"
+
+    def close(self) -> None:
+        if self._owns_registry:
+            self.registry.close()
 
 
 def _start_http_server(service: CollectorService, port: int) -> ThreadingHTTPServer:
@@ -360,6 +422,20 @@ def _start_http_server(service: CollectorService, port: int) -> ThreadingHTTPSer
         def do_GET(self) -> None:
             if self.path == "/healthz":
                 body = json.dumps(service.build_status_snapshot()).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            elif self.path == "/machines":
+                body = json.dumps(list(service.build_machine_snapshots().values()), indent=2).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+            elif self.path == "/alerts":
+                body = json.dumps(service.build_alert_snapshots(), indent=2).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
                 self.send_header("Content-Length", str(len(body)))
@@ -393,6 +469,7 @@ def main() -> int:
     )
 
     buffer = SQLiteBuffer(cfg.buffer_db_path, max_messages=cfg.buffer_max_messages)
+    registry = MachineRegistry(cfg.buffer_db_path)
     router = MessageRouter(
         prefix=cfg.topic_prefix,
         exclude_prefixes=cfg.exclude_prefixes,
@@ -405,7 +482,7 @@ def main() -> int:
         username=cfg.dest_username,
         password=cfg.dest_password,
     )
-    service = CollectorService(cfg, buffer=buffer, router=router, destination=dest)
+    service = CollectorService(cfg, buffer=buffer, router=router, destination=dest, registry=registry)
     source = SourceMqttClient(
         host=cfg.source_host,
         port=cfg.source_port,
@@ -446,6 +523,7 @@ def main() -> int:
         source.stop()
         dest.stop()
         http_server.shutdown()
+        registry.close()
         buffer.close()
         logger.info("Collector stopped cleanly (pending buffer=%s).", os.path.exists(cfg.buffer_db_path))
 
