@@ -2,7 +2,7 @@
   "id": null,
   "uid": "pt-mqtt-collector",
   "title": "PT Industrial IoT — Monitoring Mesin Produksi (Realtime)",
-  "description": "Monitoring mesin produksi PT berbasis MAC-unique SQLite registry, deteksi alert konflik/duplikat, dan telemetri ESP32 realtime.",
+  "description": "Dashboard visual modern untuk monitoring mesin produksi PT berbasis MAC-unique SQLite registry, alert konflik/duplikat, gauge suhu/utilisasi, donut output/runtime, state timeline, dan dual-axis produksi.",
   "tags": [
     "pt",
     "mqtt",
@@ -13,7 +13,7 @@
   ],
   "timezone": "Asia/Jakarta",
   "schemaVersion": 39,
-  "version": 5,
+  "version": 6,
   "editable": true,
   "graphTooltip": 1,
   "refresh": "10s",
@@ -62,7 +62,7 @@
     {
       "id": 1,
       "type": "row",
-      "title": "Ringkasan Fleet & Alert Mesin PT",
+      "title": "Ringkasan Produksi & Status Fleet PT",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -75,7 +75,7 @@
       "id": 2,
       "type": "stat",
       "title": "Total Mesin",
-      "description": "Jumlah mesin fisik unik (berdasarkan MAC) yang tersimpan di registry SQLite.",
+      "description": "Jumlah mesin fisik unik (berdasarkan MAC) di SQLite registry.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -474,7 +474,7 @@
     {
       "id": 8,
       "type": "row",
-      "title": "Daftar Mesin Produksi PT (Unik per MAC)",
+      "title": "Visualisasi Live: Suhu, Utilisasi & Distribusi Output",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -485,6 +485,677 @@
     },
     {
       "id": 9,
+      "type": "gauge",
+      "title": "Suhu Aktual (PV °C)",
+      "description": "Gauge radial suhu aktual thermocouple MAX6675 per mesin.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 6,
+        "x": 0,
+        "y": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id) (pt_machine_temp_pv{machine_id=~\"$machine\",machine_id!~\"^-$|^(Data|Teaching|SysCtrl|Event|Cnt|Handling|Mchn_time|HeatPress)$|^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$\",mac!=\"-\"})",
+          "legendFormat": "{{machine_id}}",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "min": 0,
+          "max": 250,
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 40
+              },
+              {
+                "color": "orange",
+                "value": 175
+              },
+              {
+                "color": "red",
+                "value": 210
+              }
+            ]
+          },
+          "noValue": "–"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showThresholdMarkers": true,
+        "showThresholdLabels": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "gauge",
+      "title": "Utilisasi Mesin (%)",
+      "description": "Rasio ACT_TIME / POW_TIME (%) dari /Event/Mchn_time.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 6,
+        "x": 6,
+        "y": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id) (pt_machine_utilization_pct{machine_id=~\"$machine\",machine_id!~\"^-$|^(Data|Teaching|SysCtrl|Event|Cnt|Handling|Mchn_time|HeatPress)$|^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$\",mac!=\"-\"})",
+          "legendFormat": "{{machine_id}}",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 30
+              },
+              {
+                "color": "green",
+                "value": 60
+              }
+            ]
+          },
+          "noValue": "–"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showThresholdMarkers": true,
+        "showThresholdLabels": false,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "piechart",
+      "title": "Share Output per Mesin (CUR_CYCLE)",
+      "description": "Proporsi kontribusi output harian antar mesin produksi.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 6,
+        "x": 12,
+        "y": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id) (pt_machine_cur_cycle{machine_id=~\"$machine\",machine_id!~\"^-$|^(Data|Teaching|SysCtrl|Event|Cnt|Handling|Mchn_time|HeatPress)$|^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$\",mac!=\"-\"})",
+          "legendFormat": "{{machine_id}}",
+          "refId": "A",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "0"
+        },
+        "overrides": []
+      },
+      "options": {
+        "pieType": "donut",
+        "displayLabels": [
+          "percent"
+        ],
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "values": [
+            "value",
+            "percent"
+          ]
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "desc"
+        },
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "piechart",
+      "title": "Komposisi Runtime (Active vs Standby)",
+      "description": "Perbandingan waktu aktif press terhadap waktu standby mesin menyala.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 7,
+        "w": 6,
+        "x": 18,
+        "y": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(max by (mac) (pt_machine_act_time_sec{machine_id=~\"$machine\",machine_id!~\"^-$|^(Data|Teaching|SysCtrl|Event|Cnt|Handling|Mchn_time|HeatPress)$|^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$\",mac!=\"-\"}))",
+          "legendFormat": "Active Press",
+          "refId": "A",
+          "instant": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(clamp_min(max by (mac) (pt_machine_pow_time_sec{machine_id=~\"$machine\",machine_id!~\"^-$|^(Data|Teaching|SysCtrl|Event|Cnt|Handling|Mchn_time|HeatPress)$|^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$\",mac!=\"-\"}) - max by (mac) (pt_machine_act_time_sec{machine_id=~\"$machine\",machine_id!~\"^-$|^(Data|Teaching|SysCtrl|Event|Cnt|Handling|Mchn_time|HeatPress)$|^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$\",mac!=\"-\"}), 0))",
+          "legendFormat": "Standby / Idle",
+          "refId": "B",
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "decimals": 0,
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "0"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Active Press"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "green"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Standby / Idle"
+            },
+            "properties": [
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "blue"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "pieType": "donut",
+        "displayLabels": [
+          "percent"
+        ],
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "showLegend": true,
+          "values": [
+            "value",
+            "percent"
+          ]
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "desc"
+        },
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "row",
+      "title": "Tren Realtime: Suhu Heat Press, Produksi & Timeline Status",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 13
+      }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Suhu Heat Press: Aktual (PV) vs Target (SV)",
+      "description": "Garis solid bergradien = suhu aktual (PV); garis putus-putus = target (SV).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 14
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id) (pt_machine_temp_pv{machine_id=~\"$machine\",machine_id!~\"^-$|^(Data|Teaching|SysCtrl|Event|Cnt|Handling|Mchn_time|HeatPress)$|^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$\",mac!=\"-\"})",
+          "legendFormat": "{{machine_id}} PV",
+          "refId": "A",
+          "interval": "10s"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id) (pt_machine_temp_sv{machine_id=~\"$machine\",machine_id!~\"^-$|^(Data|Teaching|SysCtrl|Event|Cnt|Handling|Mchn_time|HeatPress)$|^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$\",mac!=\"-\"})",
+          "legendFormat": "{{machine_id}} SV",
+          "refId": "B",
+          "interval": "10s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 22,
+            "gradientMode": "scheme",
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*SV.*"
+            },
+            "properties": [
+              {
+                "id": "custom.lineStyle",
+                "value": {
+                  "fill": "dash",
+                  "dash": [
+                    8,
+                    6
+                  ]
+                }
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 0
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "fixed",
+                  "fixedColor": "orange"
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Produksi (CUR_CYCLE) & Kecepatan (press/menit)",
+      "description": "Kurva kiri = akumulasi CUR_CYCLE; batang kanan = laju press per menit.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 14
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id) (pt_machine_cur_cycle{machine_id=~\"$machine\",machine_id!~\"^-$|^(Data|Teaching|SysCtrl|Event|Cnt|Handling|Mchn_time|HeatPress)$|^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$\",mac!=\"-\"})",
+          "legendFormat": "{{machine_id}} CUR_CYCLE",
+          "refId": "A",
+          "interval": "10s"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (machine_id) (rate(pt_machine_sum_cycle{machine_id=~\"$machine\",machine_id!~\"^-$|^(Data|Teaching|SysCtrl|Event|Cnt|Handling|Mchn_time|HeatPress)$|^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$\",mac!=\"-\"}[2m])) * 60",
+          "legendFormat": "{{machine_id}} press/menit",
+          "refId": "B",
+          "interval": "10s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 18,
+            "gradientMode": "opacity",
+            "showPoints": "never",
+            "spanNulls": true
+          },
+          "min": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*press/menit.*"
+            },
+            "properties": [
+              {
+                "id": "custom.drawStyle",
+                "value": "bars"
+              },
+              {
+                "id": "custom.fillOpacity",
+                "value": 45
+              },
+              {
+                "id": "custom.axisPlacement",
+                "value": "right"
+              },
+              {
+                "id": "custom.axisLabel",
+                "value": "press/menit"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 16,
+      "type": "state-timeline",
+      "title": "Timeline Status Mesin (ONLINE / OFFLINE)",
+      "description": "Riwayat nyala/mati (ONLINE vs OFFLINE) setiap mesin dalam rentang waktu terpilih.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 14,
+        "x": 0,
+        "y": 22
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id) (pt_machine_online{machine_id=~\"$machine\",machine_id!~\"^-$|^(Data|Teaching|SysCtrl|Event|Cnt|Handling|Mchn_time|HeatPress)$|^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$\",mac!=\"-\"})",
+          "legendFormat": "{{machine_id}}",
+          "refId": "A",
+          "interval": "15s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "OFFLINE",
+                  "color": "red",
+                  "index": 0
+                },
+                "1": {
+                  "text": "ONLINE",
+                  "color": "green",
+                  "index": 1
+                }
+              }
+            }
+          ],
+          "custom": {
+            "fillOpacity": 80,
+            "lineWidth": 0,
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "showValue": "auto",
+        "mergeValues": true,
+        "alignValue": "center",
+        "rowHeight": 0.85,
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "single",
+          "sort": "none"
+        }
+      }
+    },
+    {
+      "id": 17,
+      "type": "timeseries",
+      "title": "Deviasi Suhu (PV - SV °C)",
+      "description": "Selisih suhu aktual terhadap target (PV - SV). Ideal mendekati 0°C.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 6,
+        "w": 10,
+        "x": 14,
+        "y": 22
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (machine_id) (pt_machine_temp_diff{machine_id=~\"$machine\",machine_id!~\"^-$|^(Data|Teaching|SysCtrl|Event|Cnt|Handling|Mchn_time|HeatPress)$|^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$\",mac!=\"-\"})",
+          "legendFormat": "{{machine_id}} ΔT",
+          "refId": "A",
+          "interval": "10s"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "color": {
+            "mode": "palette-classic"
+          },
+          "custom": {
+            "drawStyle": "bars",
+            "lineInterpolation": "smooth",
+            "lineWidth": 2,
+            "fillOpacity": 55,
+            "gradientMode": "none",
+            "showPoints": "never",
+            "spanNulls": true
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      }
+    },
+    {
+      "id": 18,
+      "type": "row",
+      "title": "Daftar Mesin Produksi PT & Alert Konflik (Unik per MAC)",
+      "collapsed": false,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 28
+      }
+    },
+    {
+      "id": 19,
       "type": "table",
       "title": "Status & Telemetri Mesin Produksi (Tersimpan Permanen per MAC)",
       "description": "Satu baris per MAC unik. Tidak ada duplikat atau baris sampah.",
@@ -493,10 +1164,10 @@
         "uid": "prometheus"
       },
       "gridPos": {
-        "h": 8,
+        "h": 7,
         "w": 24,
         "x": 0,
-        "y": 6
+        "y": 29
       },
       "targets": [
         {
@@ -774,19 +1445,7 @@
       }
     },
     {
-      "id": 10,
-      "type": "row",
-      "title": "Alert Konflik Identitas (Duplikat MAC / IOT_MODEL / MCID)",
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 14
-      }
-    },
-    {
-      "id": 11,
+      "id": 20,
       "type": "table",
       "title": "Daftar Alert Konflik & Duplikasi Perangkat",
       "description": "Otomatis terisi bila ada MAC + IOT_MODEL sama di 2 IP berbeda, 1 MAC berubah model, atau 2 MAC memakai IOT_MODEL/MCID sama.",
@@ -798,7 +1457,7 @@
         "h": 5,
         "w": 24,
         "x": 0,
-        "y": 15
+        "y": 36
       },
       "targets": [
         {
@@ -922,167 +1581,19 @@
       }
     },
     {
-      "id": 12,
+      "id": 21,
       "type": "row",
-      "title": "Monitoring Suhu (PV vs SV) & Output Produksi",
+      "title": "Runtime & Detail Perangkat",
       "collapsed": false,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 20
+        "y": 41
       }
     },
     {
-      "id": 13,
-      "type": "timeseries",
-      "title": "Suhu Heat Press: Aktual (PV) vs Target (SV)",
-      "description": "Grafik realtime suhu MAX6675 (PV) dibandingkan target SV.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 0,
-        "y": 21
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max by (machine_id) (pt_machine_temp_pv{machine_id=~\"$machine\",machine_id!~\"^-$|^(Data|Teaching|SysCtrl|Event|Cnt|Handling|Mchn_time|HeatPress)$|^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$\",mac!=\"-\"})",
-          "legendFormat": "{{machine_id}} PV",
-          "refId": "A",
-          "interval": "5s"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max by (machine_id) (pt_machine_temp_sv{machine_id=~\"$machine\",machine_id!~\"^-$|^(Data|Teaching|SysCtrl|Event|Cnt|Handling|Mchn_time|HeatPress)$|^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$\",mac!=\"-\"})",
-          "legendFormat": "{{machine_id}} SV",
-          "refId": "B",
-          "interval": "5s"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "celsius",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "lineWidth": 2,
-            "fillOpacity": 12,
-            "gradientMode": "opacity",
-            "showPoints": "never",
-            "spanNulls": true
-          },
-          "min": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      }
-    },
-    {
-      "id": 14,
-      "type": "timeseries",
-      "title": "Output Produksi (CUR_CYCLE) & Kecepatan (press/menit)",
-      "description": "",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "gridPos": {
-        "h": 8,
-        "w": 12,
-        "x": 12,
-        "y": 21
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "max by (machine_id) (pt_machine_cur_cycle{machine_id=~\"$machine\",machine_id!~\"^-$|^(Data|Teaching|SysCtrl|Event|Cnt|Handling|Mchn_time|HeatPress)$|^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$\",mac!=\"-\"})",
-          "legendFormat": "{{machine_id}} CUR_CYCLE",
-          "refId": "A",
-          "interval": "5s"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum by (machine_id) (rate(pt_machine_sum_cycle{machine_id=~\"$machine\",machine_id!~\"^-$|^(Data|Teaching|SysCtrl|Event|Cnt|Handling|Mchn_time|HeatPress)$|^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$\",mac!=\"-\"}[2m])) * 60",
-          "legendFormat": "{{machine_id}} press/menit",
-          "refId": "B",
-          "interval": "5s"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "none",
-          "color": {
-            "mode": "palette-classic"
-          },
-          "custom": {
-            "drawStyle": "line",
-            "lineInterpolation": "smooth",
-            "lineWidth": 2,
-            "fillOpacity": 12,
-            "gradientMode": "opacity",
-            "showPoints": "never",
-            "spanNulls": true
-          },
-          "min": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      }
-    },
-    {
-      "id": 15,
-      "type": "row",
-      "title": "Runtime, Utilisasi & Detail Perangkat",
-      "collapsed": false,
-      "gridPos": {
-        "h": 1,
-        "w": 24,
-        "x": 0,
-        "y": 29
-      }
-    },
-    {
-      "id": 16,
+      "id": 22,
       "type": "bargauge",
       "title": "Runtime Mesin (Power / Motor / Active Time)",
       "datasource": {
@@ -1093,7 +1604,7 @@
         "h": 7,
         "w": 10,
         "x": 0,
-        "y": 30
+        "y": 42
       },
       "targets": [
         {
@@ -1163,7 +1674,7 @@
       }
     },
     {
-      "id": 17,
+      "id": 23,
       "type": "table",
       "title": "Detail Perangkat & Parameter Teaching (MAC, FW, Utilisasi, STI/TRI/DLY)",
       "datasource": {
@@ -1174,7 +1685,7 @@
         "h": 7,
         "w": 14,
         "x": 10,
-        "y": 30
+        "y": 42
       },
       "targets": [
         {
@@ -1327,7 +1838,7 @@
       }
     },
     {
-      "id": 26,
+      "id": 32,
       "type": "row",
       "title": "Kesehatan Jembatan pt-mqtt-collector (PT 10.109.25.97 → Rumah)",
       "collapsed": true,
@@ -1335,11 +1846,11 @@
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 37
+        "y": 49
       },
       "panels": [
         {
-          "id": 18,
+          "id": 24,
           "type": "stat",
           "title": "Source Broker PT",
           "description": "",
@@ -1351,7 +1862,7 @@
             "h": 4,
             "w": 4,
             "x": 0,
-            "y": 38
+            "y": 50
           },
           "targets": [
             {
@@ -1422,7 +1933,7 @@
           }
         },
         {
-          "id": 19,
+          "id": 25,
           "type": "stat",
           "title": "Destination Home",
           "description": "",
@@ -1434,7 +1945,7 @@
             "h": 4,
             "w": 4,
             "x": 4,
-            "y": 38
+            "y": 50
           },
           "targets": [
             {
@@ -1505,7 +2016,7 @@
           }
         },
         {
-          "id": 20,
+          "id": 26,
           "type": "stat",
           "title": "Source msg/menit",
           "description": "",
@@ -1517,7 +2028,7 @@
             "h": 4,
             "w": 4,
             "x": 8,
-            "y": 38
+            "y": 50
           },
           "targets": [
             {
@@ -1571,7 +2082,7 @@
           }
         },
         {
-          "id": 21,
+          "id": 27,
           "type": "stat",
           "title": "Messages Forwarded",
           "description": "",
@@ -1583,7 +2094,7 @@
             "h": 4,
             "w": 4,
             "x": 12,
-            "y": 38
+            "y": 50
           },
           "targets": [
             {
@@ -1633,7 +2144,7 @@
           }
         },
         {
-          "id": 22,
+          "id": 28,
           "type": "stat",
           "title": "Pending Buffer",
           "description": "",
@@ -1645,7 +2156,7 @@
             "h": 4,
             "w": 4,
             "x": 16,
-            "y": 38
+            "y": 50
           },
           "targets": [
             {
@@ -1703,7 +2214,7 @@
           }
         },
         {
-          "id": 23,
+          "id": 29,
           "type": "stat",
           "title": "Collector Uptime",
           "description": "",
@@ -1715,7 +2226,7 @@
             "h": 4,
             "w": 4,
             "x": 20,
-            "y": 38
+            "y": 50
           },
           "targets": [
             {
@@ -1765,7 +2276,7 @@
           }
         },
         {
-          "id": 24,
+          "id": 30,
           "type": "timeseries",
           "title": "Source vs Forwarded Throughput (msg/menit)",
           "description": "",
@@ -1777,7 +2288,7 @@
             "h": 7,
             "w": 12,
             "x": 0,
-            "y": 42
+            "y": 54
           },
           "targets": [
             {
@@ -1788,7 +2299,7 @@
               "expr": "sum(rate(pt_collector_source_messages_total[2m])) * 60",
               "legendFormat": "Source / menit",
               "refId": "A",
-              "interval": "5s"
+              "interval": "10s"
             },
             {
               "datasource": {
@@ -1798,7 +2309,7 @@
               "expr": "sum(rate(pt_collector_forwarded_messages_total[2m])) * 60",
               "legendFormat": "Forwarded / menit",
               "refId": "B",
-              "interval": "5s"
+              "interval": "10s"
             }
           ],
           "fieldConfig": {
@@ -1811,8 +2322,8 @@
                 "drawStyle": "line",
                 "lineInterpolation": "smooth",
                 "lineWidth": 2,
-                "fillOpacity": 12,
-                "gradientMode": "opacity",
+                "fillOpacity": 16,
+                "gradientMode": "scheme",
                 "showPoints": "never",
                 "spanNulls": true
               },
@@ -1864,7 +2375,7 @@
           }
         },
         {
-          "id": 25,
+          "id": 31,
           "type": "timeseries",
           "title": "Pending Buffer Queue & Flush Activity",
           "description": "",
@@ -1876,7 +2387,7 @@
             "h": 7,
             "w": 12,
             "x": 12,
-            "y": 42
+            "y": 54
           },
           "targets": [
             {
@@ -1887,7 +2398,7 @@
               "expr": "max(pt_collector_pending_buffer_count)",
               "legendFormat": "Pending Queue (SQLite)",
               "refId": "A",
-              "interval": "5s"
+              "interval": "10s"
             },
             {
               "datasource": {
@@ -1897,7 +2408,7 @@
               "expr": "sum(rate(pt_collector_buffer_enqueued_total[2m])) * 60",
               "legendFormat": "Enqueued / menit",
               "refId": "B",
-              "interval": "5s"
+              "interval": "10s"
             },
             {
               "datasource": {
@@ -1907,7 +2418,7 @@
               "expr": "sum(rate(pt_collector_buffer_flushed_total[2m])) * 60",
               "legendFormat": "Flushed / menit",
               "refId": "C",
-              "interval": "5s"
+              "interval": "10s"
             }
           ],
           "fieldConfig": {
@@ -1920,8 +2431,8 @@
                 "drawStyle": "line",
                 "lineInterpolation": "smooth",
                 "lineWidth": 2,
-                "fillOpacity": 12,
-                "gradientMode": "opacity",
+                "fillOpacity": 16,
+                "gradientMode": "scheme",
                 "showPoints": "never",
                 "spanNulls": true
               },
