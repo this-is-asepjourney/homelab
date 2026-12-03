@@ -15,6 +15,7 @@
 192.168.25.105 cadvisor.homelab
 192.168.25.105 minio.homelab
 192.168.25.105 s3.homelab
+192.168.25.105 nodered.homelab
 192.168.25.105 stock-umkm.homelab
 192.168.25.105 financial-app.homelab
 192.168.25.105 archflow.homelab
@@ -32,6 +33,7 @@
 100.78.113.53 cadvisor.tailscale.homelab
 100.78.113.53 minio.tailscale.homelab
 100.78.113.53 s3.tailscale.homelab
+100.78.113.53 nodered.tailscale.homelab
 100.78.113.53 stock-umkm.tailscale.homelab
 100.78.113.53 financial-app.tailscale.homelab
 100.78.113.53 archflow.tailscale.homelab

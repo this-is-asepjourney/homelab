@@ -228,6 +228,38 @@ services:
     depends_on:
       - mosquitto
 
+  nodered:
+    image: nodered/node-red:latest
+    container_name: nodered
+    restart: unless-stopped
+    mem_limit: 256m
+    cpu_shares: 512
+    logging: *default-logging
+    ports:
+      - "1880:1880"
+    environment:
+      TZ: ${TZ:-Asia/Jakarta}
+      NODE_OPTIONS: "--max-old-space-size=192"
+      MQTT_BROKER_HOST: mosquitto
+      MQTT_BROKER_PORT: "1883"
+      MQTT_USERNAME: ${MQTT_USER:-useriot}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-25022002}
+      PAP_API_URL: http://pap-api:8000
+      POSTGRES_HOST: postgres
+      MYSQL_HOST: mysql
+    volumes:
+      - nodered_data:/data
+    depends_on:
+      - mosquitto
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"require('http').get('http://127.0.0.1:1880/', r => process.exit(r.statusCode < 500 ? 0 : 1)).on('error', () => process.exit(1))\""]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 45s
+    networks:
+      - homelab
+
   # =============================================================================
   # OBSERVABILITY & MONITORING
   # =============================================================================
@@ -424,7 +456,7 @@ services:
       PSM_API_URL: http://psm-api:8000
       PAP_PSM_SERVICE_KEY: ${PAP_PSM_SERVICE_KEY:-pap_key_psm_control_plane_default_secret_key_2026}
       JWT_SECRET: ${JWT_SECRET:-super_secret_pap_jwt_signing_key_production_2026_homelab_core}
-      CORS_ORIGINS: "http://homelab,http://api.homelab,http://eternal.homelab,http://absensi.homelab,http://eternal.tailscale.homelab,http://absensi.tailscale.homelab,http://psm.homelab,http://psm-api.homelab,http://minio.homelab,http://s3.homelab,http://${SERVER_LAN_IP:-192.168.25.105}:3000,http://${SERVER_LAN_IP:-192.168.25.105}:3001,http://${SERVER_LAN_IP:-192.168.25.105}:3005,http://${SERVER_LAN_IP:-192.168.25.105}:8000,http://${SERVER_LAN_IP:-192.168.25.105}:8001,http://${SERVER_LAN_IP:-192.168.25.105}:8080,http://${SERVER_LAN_IP:-192.168.25.105}:8081,http://${SERVER_LAN_IP:-192.168.25.105}:9000,http://${SERVER_LAN_IP:-192.168.25.105}:9002,http://${SERVER_TS_IP:-100.78.113.53}:3000,http://${SERVER_TS_IP:-100.78.113.53}:3001,http://${SERVER_TS_IP:-100.78.113.53}:3005,http://${SERVER_TS_IP:-100.78.113.53}:8000,http://${SERVER_TS_IP:-100.78.113.53}:8001,http://${SERVER_TS_IP:-100.78.113.53}:8080,http://${SERVER_TS_IP:-100.78.113.53}:8081,http://${SERVER_TS_IP:-100.78.113.53}:9000,http://${SERVER_TS_IP:-100.78.113.53}:9002,http://localhost:3000,http://localhost:3005,http://localhost:8000,http://localhost:8001,http://localhost:9000,http://localhost:9002"
+      CORS_ORIGINS: "http://homelab,http://api.homelab,http://eternal.homelab,http://absensi.homelab,http://eternal.tailscale.homelab,http://absensi.tailscale.homelab,http://psm.homelab,http://psm-api.homelab,http://minio.homelab,http://s3.homelab,http://nodered.homelab,http://nodered.tailscale.homelab,http://${SERVER_LAN_IP:-192.168.25.105}:1880,http://${SERVER_LAN_IP:-192.168.25.105}:3000,http://${SERVER_LAN_IP:-192.168.25.105}:3001,http://${SERVER_LAN_IP:-192.168.25.105}:3005,http://${SERVER_LAN_IP:-192.168.25.105}:8000,http://${SERVER_LAN_IP:-192.168.25.105}:8001,http://${SERVER_LAN_IP:-192.168.25.105}:8080,http://${SERVER_LAN_IP:-192.168.25.105}:8081,http://${SERVER_LAN_IP:-192.168.25.105}:9000,http://${SERVER_LAN_IP:-192.168.25.105}:9002,http://${SERVER_TS_IP:-100.78.113.53}:1880,http://${SERVER_TS_IP:-100.78.113.53}:3000,http://${SERVER_TS_IP:-100.78.113.53}:3001,http://${SERVER_TS_IP:-100.78.113.53}:3005,http://${SERVER_TS_IP:-100.78.113.53}:8000,http://${SERVER_TS_IP:-100.78.113.53}:8001,http://${SERVER_TS_IP:-100.78.113.53}:8080,http://${SERVER_TS_IP:-100.78.113.53}:8081,http://${SERVER_TS_IP:-100.78.113.53}:9000,http://${SERVER_TS_IP:-100.78.113.53}:9002,http://localhost:1880,http://localhost:3000,http://localhost:3005,http://localhost:8000,http://localhost:8001,http://localhost:9000,http://localhost:9002"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
@@ -646,6 +678,7 @@ volumes:
   grafana_data:
   uptime_kuma_data:
   mosquitto_data:
+  nodered_data:
   psm_storage:
 
 networks:

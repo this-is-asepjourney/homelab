@@ -958,9 +958,9 @@
               <rect x="-73" y="-14" width="24" height="24" rx="7" fill="rgba(6, 182, 212, 0.14)" stroke="rgba(6, 182, 212, 0.28)" stroke-width="0.9"/>
               <circle id="dot-mqtt" cx="71" cy="-16" r="4" fill="#10b981"/>
               <text x="-61" y="2" text-anchor="middle" font-size="13">📡</text>
-              <text x="-43" y="-7" fill="#67e8f9" font-size="10.1" font-weight="800">Mosquitto &amp; Telegraf</text>
-              <text x="-43" y="6" fill="#cbd5e1" font-size="7.4">Eternal &bull; company/pt/# &bull; Alert</text>
-              <text x="-43" y="17" fill="#64748b" font-size="7.0" font-family="monospace">MQTT :1883 &bull; Telegraf :9273</text>
+              <text x="-43" y="-7" fill="#67e8f9" font-size="9.6" font-weight="800">MQTT, Telegraf &amp; Node-RED</text>
+              <text x="-43" y="6" fill="#cbd5e1" font-size="7.4">Eternal &bull; company/pt/# &bull; Flow</text>
+              <text x="-43" y="17" fill="#64748b" font-size="7.0" font-family="monospace">:1883 &bull; :9273 &bull; Node-RED :1880</text>
             </g>
 
             <!-- 8. PROMETHEUS + KUMA + CADVISOR + RAPL -->
@@ -1933,7 +1933,7 @@
         apps: items.nextcloud === 'healthy' || (p.dns_ingress?.project_routes_count || 0) > 0,
         minio: items.minio === 'healthy' || dbs.redis === 'healthy',
         psm: items.psm === 'healthy' || items.psm_web === 'healthy',
-        mqtt: items.mqtt === 'healthy' || items.telegraf === 'healthy',
+        mqtt: items.mqtt === 'healthy' || items.telegraf === 'healthy' || items.nodered === 'healthy',
         prometheus: items.prometheus === 'healthy' || items.uptime_kuma === 'healthy' || items.rapl_exporter === 'healthy',
         grafana: items.grafana === 'healthy',
         mysql: dbs.mysql === 'healthy',
@@ -2177,10 +2177,10 @@
       },
       mqtt: {
         x: 892, y: 196, elId: 'node-mqtt', svc: 'mosquitto',
-        title: 'Mosquitto MQTT (:1883) & Telegraf (:9273)',
-        desc: 'Broker MQTT terpusat untuk ESP32 Eternal & PT MQTT Collector (company/pt/# + pt_alert), serta Telegraf 1.29 yang mengekspor metrik sysctrl, pt_telemetry, dan pt_alert ke Prometheus.',
-        installed: ['eclipse-mosquitto (:1883)', 'telegraf:1.29 (:9273 Prometheus client)'],
-        pap_services_used: ['PAP Core In-Process MQTT Consumer', 'PAP Health & Telemetry Pipeline Monitor'],
+        title: 'Mosquitto (:1883), Telegraf (:9273) & Node-RED (:1880)',
+        desc: 'Broker MQTT terpusat untuk ESP32 Eternal & PT MQTT Collector (company/pt/# + pt_alert), Telegraf 1.29 ke Prometheus, serta Node-RED (:1880 / nodered.homelab) untuk otomasi flow IoT.',
+        installed: ['eclipse-mosquitto (:1883)', 'telegraf:1.29 (:9273)', 'nodered/node-red (:1880 / nodered.homelab)'],
+        pap_services_used: ['PAP Core In-Process MQTT Consumer', 'PAP API Gateway (http://pap-api:8000)', 'Nginx VHost nodered.homelab'],
       },
       prometheus: {
         x: 892, y: 306, elId: 'node-prometheus', svc: 'prometheus',

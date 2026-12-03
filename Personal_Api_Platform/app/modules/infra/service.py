@@ -179,6 +179,7 @@ class InfraService:
                 "node_exporter": lambda: _check_tcp_any([("node-exporter", 9100), (lan_ip, 9100)], t_out),
                 "rapl_exporter": lambda: _check_tcp_any([("rapl-exporter", 9112), (lan_ip, 9112)], t_out),
                 "telegraf": lambda: _check_tcp_any([("telegraf", 9273), (lan_ip, 9273)], t_out),
+                "nodered": lambda: _check_tcp_any([("nodered", 1880), (lan_ip, 1880), ("127.0.0.1", 1880)], t_out),
                 "homelab_router": lambda: _check_tcp_any([("homelab_router", 80), ("homelab-router", 80), (lan_ip, 80)], t_out),
                 "homelab_dns": lambda: _check_tcp_any([("homelab_dns", 53), ("homelab-dns", 53), (lan_ip, 53)], t_out),
                 "psm": lambda: bool(PsmAdapter(timeout=t_out).check_health().get("reachable")),
@@ -538,6 +539,7 @@ class InfraService:
             _svc("uptime-kuma", "SLA & Uptime Monitor", 3001, services_status.get("uptime_kuma", "standby"), domain="http://kuma.homelab"),
             _svc("mosquitto", "IoT MQTT Message Broker", 1883, services_status.get("mqtt", "standby"), scheme="mqtt"),
             _svc("telegraf", "IoT MQTT-to-Prometheus Collector", 9273, services_status.get("telegraf", "standby"), path="/metrics"),
+            _svc("nodered", "IoT Flow Automation (Node-RED)", 1880, services_status.get("nodered", "standby"), domain="http://nodered.homelab"),
             _svc("homelab-router", "Nginx Ingress Reverse Proxy", 80, services_status.get("homelab_router", "standby"), domain="http://homelab"),
             _svc("homelab-dns", "CoreDNS Local Resolver", 53, services_status.get("homelab_dns", "standby"), scheme=""),
         ]
