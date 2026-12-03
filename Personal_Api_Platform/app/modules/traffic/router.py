@@ -13,7 +13,7 @@ router = APIRouter(prefix="/traffic", tags=["Topology & Traffic Streaming"])
 
 
 class SimulateRequest(BaseModel):
-    action: str = "nfc_tap"  # "nfc_tap", "telemetry", "nfc_sync", "dns_ingress", "stock", "psm_deploy", "minio_s3", "health_check", "backup"
+    action: str = "nfc_tap"  # "attendance_flow", "nfc_tap", "pt_iot_flow", "telemetry", "nfc_sync", "dns_ingress", "stock", "psm_deploy", "minio_s3", "health_check", "backup"
     client_ip: str = "192.168.25.104"
 
 
@@ -162,6 +162,25 @@ async def simulate_api_action(payload: SimulateRequest) -> Dict[str, Any]:
         )
         asyncio.create_task(_delay_broadcast(0.32, "attendance", "postgres", "PG_WRITE", "#60a5fa", "Attendance -> PostgreSQL eternal_iot [INSERT INTO nfc_users]"))
         asyncio.create_task(_delay_broadcast(0.65, "core", "esp32", "NVS_PUSH", "#38bdf8", "PAP Core -> ESP32 [Sync whitelist to Flash NVS]"))
+
+    elif action == "pt_iot_flow":
+        traffic_broadcaster.record_and_broadcast(
+            method="MQTT_PT",
+            path="company/pt/LHZ-034H/HeatPress/NonSewing/Data",
+            status=200,
+            duration_ms=1.6,
+            client_ip=payload.client_ip or "100.78.113.53",
+            source="esp32",
+            target="mqtt",
+            sub_target="prometheus",
+            tag="PT_BRIDGE",
+            color="#22d3ee",
+            detail="PT MQTT Collector (MAC Registry SQLite) -> Tailscale -> Mosquitto :1883 [company/pt/LHZ-034H & pt_alert]",
+            simulated=True,
+        )
+        asyncio.create_task(_delay_broadcast(0.28, "mqtt", "prometheus", "TELEGRAF_PT", "#fbbf24", "Mosquitto :1883 -> Telegraf :9273 [pt_telemetry + pt_alert] -> Prometheus :9090"))
+        asyncio.create_task(_delay_broadcast(0.56, "mqtt", "core", "PAP_IOT", "#38bdf8", "Mosquitto :1883 -> PAP Core IoT Consumer & Fleet Registry (:8000)"))
+        asyncio.create_task(_delay_broadcast(0.84, "prometheus", "grafana", "GRAF_PT", "#fb7185", "Prometheus :9090 -> Grafana PT Industrial IoT Dashboard (:3000/d/pt-mqtt-collector)"))
 
     elif action == "telemetry":
         traffic_broadcaster.record_and_broadcast(
