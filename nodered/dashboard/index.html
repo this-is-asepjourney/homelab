@@ -248,7 +248,7 @@
       <div class="brand-logo">🔴</div>
       <div>
         <div class="brand-title">Homelab Observability • Node-RED</div>
-        <div class="brand-sub">Pengganti Grafana Ringan (&le;256MB RAM) &bull; Prometheus + PAP Core + Mosquitto MQTT</div>
+        <div class="brand-sub">Pengganti Grafana Ringan (&le;192MB RAM) &bull; Prometheus + PAP Core + Mosquitto MQTT</div>
       </div>
     </div>
 
@@ -282,7 +282,8 @@
         <div class="field">
           <label>Profil Mini PC</label>
           <select id="cfg-minipc-preset" onchange="onMiniPcPresetChange(this.value)">
-            <option value="minipc_i3" selected>Mini PC Core i3/i5 (6W/35W)</option>
+            <option value="optiplex_7050_i3" selected>Dell OptiPlex 7050 Micro (i3-7100T &bull; 4GB)</option>
+            <option value="minipc_i3">Mini PC Core i3/i5 (6W/35W)</option>
             <option value="minipc_n100">Mini PC N100/N95 (4W/15W)</option>
             <option value="minipc_ryzen">Mini PC Ryzen (7W/45W)</option>
             <option value="desktop">PC / Server ATX (15W/65W)</option>
@@ -311,14 +312,14 @@
         </div>
         <div class="field" style="min-width:90px;">
           <label>Base Mini PC (W)</label>
-          <input id="cfg-base-w" type="number" step="0.5" min="0" value="6" style="width:92px;" oninput="document.getElementById('cfg-minipc-preset').value='custom'" title="NVMe SSD, VRM, chipset, kipas, WiFi/LAN" />
+          <input id="cfg-base-w" type="number" step="0.5" min="0" value="5.5" style="width:92px;" oninput="document.getElementById('cfg-minipc-preset').value='custom'" title="Chipset Q270, SSD, kipas, WiFi/LAN" />
         </div>
         <div class="field">
           <label>Efisiensi Adaptor/PSU</label>
           <select id="cfg-psu-eff" onchange="document.getElementById('cfg-minipc-preset').value='custom'">
             <option value="0.80">0.80 (80% Standard)</option>
             <option value="0.85">0.85 (80+ Bronze)</option>
-            <option value="0.88" selected>0.88 (Adaptor Mini PC)</option>
+            <option value="0.88" selected>0.88 (Adaptor 65W Dell / Mini PC)</option>
             <option value="0.90">0.90 (80+ Gold)</option>
             <option value="0.92">0.92 (80+ Platinum)</option>
             <option value="1.0">1.00 (Direct/Ideal)</option>
@@ -326,7 +327,7 @@
         </div>
         <div class="field" style="min-width:85px;">
           <label>CPU Idle (W)</label>
-          <input id="cfg-cpu-idle" type="number" step="0.5" min="1" value="4" style="width:88px;" oninput="document.getElementById('cfg-minipc-preset').value='custom'" />
+          <input id="cfg-cpu-idle" type="number" step="0.5" min="1" value="3.5" style="width:88px;" oninput="document.getElementById('cfg-minipc-preset').value='custom'" />
         </div>
         <div class="field" style="min-width:85px;">
           <label>CPU TDP (W)</label>
@@ -673,7 +674,7 @@
 
   <script>
     const PALETTE = ['#38bdf8', '#10b981', '#f59e0b', '#a78bfa', '#f43f5e', '#22d3ee', '#fb923c', '#34d399', '#818cf8', '#e879f9'];
-    const STORAGE_KEY = 'homelab_nodered_server_budget_v2';
+    const STORAGE_KEY = 'homelab_nodered_server_budget_v3';
 
     const STATE = {
       tab: 'server',
@@ -1141,6 +1142,7 @@
 
     // ==================== TAB 1: SERVER & BUDGET ====================
     const MINIPC_PRESETS = {
+      optiplex_7050_i3: { base: '5.5', eff: '0.88', idle: '3.5', tdp: '35' },
       minipc_i3: { base: '6', eff: '0.88', idle: '4', tdp: '35' },
       minipc_n100: { base: '4', eff: '0.88', idle: '2.5', tdp: '15' },
       minipc_ryzen: { base: '7', eff: '0.88', idle: '5', tdp: '45' },
@@ -1201,9 +1203,9 @@
       const qs = new URLSearchParams({
         tarif_kwh: document.getElementById('cfg-tarif').value || '1444.70',
         ppj_pct: document.getElementById('cfg-ppj').value || '0',
-        base_system_watt: document.getElementById('cfg-base-w').value || '6',
+        base_system_watt: document.getElementById('cfg-base-w').value || '5.5',
         psu_efficiency: document.getElementById('cfg-psu-eff').value || '0.88',
-        cpu_idle_watt: document.getElementById('cfg-cpu-idle').value || '4',
+        cpu_idle_watt: document.getElementById('cfg-cpu-idle').value || '3.5',
         cpu_tdp_watt: document.getElementById('cfg-tdp').value || '35',
         biaya_internet: document.getElementById('cfg-internet').value || '0',
         biaya_domain_lain: document.getElementById('cfg-domain').value || '0',
@@ -1248,9 +1250,10 @@
 
       const gaugeEl = document.getElementById('srv-rt-gauges');
       if (gaugeEl) {
+        const ramGbLbl = rt.ram_total_gb ? `${Math.round(rt.ram_total_gb)}GB ` : '4GB ';
         gaugeEl.innerHTML = `
           ${renderRadialGauge(rt.cpu_pct ?? hw.cpu_usage_pct, 0, 100, 'CPU Real-Time (%)', '% util', [[0, '#10b981'], [60, '#f59e0b'], [85, '#f43f5e']])}
-          ${renderRadialGauge(rt.ram_pct ?? hw.ram_usage_pct, 0, 100, 'RAM Real-Time (%)', '% terpakai', [[0, '#38bdf8'], [70, '#f59e0b'], [90, '#f43f5e']])}
+          ${renderRadialGauge(rt.ram_pct ?? hw.ram_usage_pct, 0, 100, `RAM ${ramGbLbl}Real-Time (%)`, '% terpakai', [[0, '#38bdf8'], [75, '#f59e0b'], [88, '#f43f5e']])}
           <div class="stat-card">
             <div class="stat-lbl">Daya CPU Real-Time</div>
             <div class="stat-val" style="color:#22d3ee;">${fmtNum(rt.cpu_w ?? k.cpu_w_now, 2, 'W')}</div>

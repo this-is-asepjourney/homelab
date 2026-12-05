@@ -14,15 +14,15 @@ services:
     image: mysql:8.4
     container_name: mysql
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 384m
     cpu_shares: 1536
     oom_score_adj: -500
     logging: *default-logging
     command:
-      - "--innodb-buffer-pool-size=192M"
+      - "--innodb-buffer-pool-size=128M"
       - "--performance-schema=OFF"
-      - "--max-connections=100"
-      - "--table-open-cache=400"
+      - "--max-connections=60"
+      - "--table-open-cache=256"
       - "--host-cache-size=0"
     environment:
       TZ: ${TZ:-Asia/Jakarta}
@@ -47,20 +47,20 @@ services:
     image: postgres:16-alpine
     container_name: postgres
     restart: unless-stopped
-    mem_limit: 384m
+    mem_limit: 256m
     cpu_shares: 1536
     oom_score_adj: -500
     logging: *default-logging
     command:
       - "postgres"
       - "-c"
-      - "shared_buffers=128MB"
+      - "shared_buffers=96MB"
       - "-c"
-      - "work_mem=4MB"
+      - "work_mem=2MB"
       - "-c"
-      - "maintenance_work_mem=32MB"
+      - "maintenance_work_mem=24MB"
       - "-c"
-      - "max_connections=100"
+      - "max_connections=60"
     environment:
       TZ: ${TZ:-Asia/Jakarta}
       POSTGRES_USER: ${POSTGRES_USER:-fadb}
@@ -84,11 +84,11 @@ services:
     image: redis:7-alpine
     container_name: redis
     restart: unless-stopped
-    mem_limit: 160m
+    mem_limit: 96m
     cpu_shares: 1536
     oom_score_adj: -500
     logging: *default-logging
-    command: ["redis-server", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru", "--save", "60", "100"]
+    command: ["redis-server", "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru", "--save", "60", "100"]
     volumes:
       - redis_data:/data
     networks:
@@ -101,7 +101,7 @@ services:
     image: pgsty/silo:latest
     container_name: minio
     restart: unless-stopped
-    mem_limit: 384m
+    mem_limit: 256m
     logging: *default-logging
     command: server /data --console-address ":9001"
     environment:
@@ -170,7 +170,7 @@ services:
     image: nextcloud:stable
     container_name: nextcloud
     restart: unless-stopped
-    mem_limit: 512m
+    mem_limit: 384m
     logging: *default-logging
     depends_on:
       postgres:
@@ -187,8 +187,8 @@ services:
       NEXTCLOUD_ADMIN_PASSWORD: ${NEXTCLOUD_ADMIN_PASSWORD:-wokeh123}
       NEXTCLOUD_TRUSTED_DOMAINS: "${SERVER_LAN_IP:-192.168.25.105} ${SERVER_TS_IP:-100.78.113.53} nextcloud.homelab localhost 127.0.0.1"
       REDIS_HOST: redis
-      PHP_MEMORY_LIMIT: 256M
-      PHP_UPLOAD_LIMIT: 2G
+      PHP_MEMORY_LIMIT: 192M
+      PHP_UPLOAD_LIMIT: 1G
     ports:
       - "8080:80"
     volumes:
@@ -200,6 +200,7 @@ services:
     image: eclipse-mosquitto:latest
     container_name: mosquitto
     restart: unless-stopped
+    mem_limit: 48m
     logging: *default-logging
     ports:
       - "1883:1883"
@@ -213,6 +214,7 @@ services:
     image: telegraf:1.29
     container_name: telegraf
     restart: unless-stopped
+    mem_limit: 96m
     logging: *default-logging
     ports:
       - "9273:9273"
@@ -232,14 +234,14 @@ services:
     image: nodered/node-red:latest
     container_name: nodered
     restart: unless-stopped
-    mem_limit: 256m
+    mem_limit: 192m
     cpu_shares: 512
     logging: *default-logging
     ports:
       - "1880:1880"
     environment:
       TZ: ${TZ:-Asia/Jakarta}
-      NODE_OPTIONS: "--max-old-space-size=192"
+      NODE_OPTIONS: "--max-old-space-size=144"
       MQTT_BROKER_HOST: mosquitto
       MQTT_BROKER_PORT: "1883"
       MQTT_USERNAME: ${MQTT_USER:-useriot}
@@ -275,13 +277,13 @@ services:
     image: prom/prometheus:latest
     container_name: prometheus
     restart: unless-stopped
-    mem_limit: 384m
+    mem_limit: 256m
     logging: *default-logging
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--storage.tsdb.path=/prometheus"
-      - "--storage.tsdb.retention.time=30d"
-      - "--storage.tsdb.retention.size=2GB"
+      - "--storage.tsdb.retention.time=14d"
+      - "--storage.tsdb.retention.size=1GB"
     ports:
       - "9090:9090"
     volumes:
@@ -294,6 +296,7 @@ services:
     image: prom/node-exporter:latest
     container_name: node-exporter
     restart: unless-stopped
+    mem_limit: 48m
     logging: *default-logging
     pid: host
     command:
@@ -307,7 +310,7 @@ services:
     image: python:3.12-alpine
     container_name: rapl-exporter
     restart: unless-stopped
-    mem_limit: 64m
+    mem_limit: 48m
     cpu_shares: 256
     logging: *default-logging
     user: "0:0"
@@ -324,7 +327,7 @@ services:
     image: gcr.io/cadvisor/cadvisor:latest
     container_name: cadvisor
     restart: unless-stopped
-    mem_limit: 192m
+    mem_limit: 128m
     cpu_shares: 256
     logging: *default-logging
     privileged: true
@@ -351,8 +354,10 @@ services:
     image: louislam/uptime-kuma:1
     container_name: uptime-kuma
     restart: unless-stopped
-    mem_limit: 256m
+    mem_limit: 192m
     logging: *default-logging
+    environment:
+      NODE_OPTIONS: "--max-old-space-size=128"
     ports:
       - "3001:3001"
     volumes:
@@ -370,7 +375,7 @@ services:
       dockerfile: Personal_Api_Platform/docker/Dockerfile
     container_name: pap-api
     restart: unless-stopped
-    mem_limit: 384m
+    mem_limit: 320m
     cpu_shares: 1536
     oom_score_adj: -400
     logging: *default-logging
@@ -461,7 +466,7 @@ services:
       dockerfile: infrastructure/docker/Dockerfile.api
     container_name: psm-api
     restart: unless-stopped
-    mem_limit: 384m
+    mem_limit: 256m
     cpu_shares: 1536
     oom_score_adj: -400
     logging: *default-logging
@@ -522,7 +527,7 @@ services:
       dockerfile: infrastructure/docker/Dockerfile.agent
     container_name: psm-agent
     restart: unless-stopped
-    mem_limit: 256m
+    mem_limit: 192m
     cpu_shares: 512
     logging: *default-logging
     pid: host
@@ -541,7 +546,7 @@ services:
       PSM_BUILD_IONICE_CLASS: "2"
       PSM_BUILD_IONICE_LEVEL: "7"
       PSM_BUILD_CGROUP_PARENT: "homelab-build.slice"
-      PSM_NODE_MAX_OLD_SPACE_MB: "768"
+      PSM_NODE_MAX_OLD_SPACE_MB: "512"
       PSM_APP_MEMORY_LIMIT: ""
       PSM_APP_MEMORY_SWAP: ""
       PSM_APP_CPUS: ""
@@ -582,12 +587,13 @@ services:
         INTERNAL_API_URL: http://psm-api:8000
     container_name: psm-web
     restart: unless-stopped
-    mem_limit: 256m
+    mem_limit: 192m
     cpu_shares: 768
     logging: *default-logging
     ports:
       - "3005:3005"
     environment:
+      NODE_OPTIONS: "--max-old-space-size=144"
       SERVER_LAN_IP: ${SERVER_LAN_IP:-192.168.25.105}
       SERVER_TS_IP: ${SERVER_TS_IP:-100.78.113.53}
       INTERNAL_API_URL: http://psm-api:8000
@@ -606,7 +612,7 @@ services:
     image: nginx:alpine
     container_name: homelab_router
     restart: unless-stopped
-    mem_limit: 128m
+    mem_limit: 64m
     cpu_shares: 2048
     oom_score_adj: -600
     logging: *default-logging
@@ -626,7 +632,7 @@ services:
     image: coredns/coredns:latest
     container_name: homelab_dns
     restart: unless-stopped
-    mem_limit: 96m
+    mem_limit: 64m
     cpu_shares: 2048
     oom_score_adj: -600
     logging: *default-logging
