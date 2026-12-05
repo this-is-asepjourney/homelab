@@ -534,15 +534,19 @@
         </div>
       </div>
 
-      <div class="row-title">Suhu &amp; Kelembapan Ruangan Kerja (DHT11)</div>
-      <div class="grid-kpi-4" id="et-sensor-gauges" style="margin-bottom:12px;"></div>
+      <div class="row-title">
+        <span>Status Termal &amp; Kualitas Udara Ruang Kerja (Thom's DI &bull; SNI 03-6572-2001)</span>
+        <span class="pill pill-blue" id="et-thermal-source-pill">Menunggu Sensor</span>
+      </div>
+      <div class="grid-kpi-6" id="et-sensor-gauges" style="margin-bottom:10px;"></div>
+      <div class="card" id="et-thermal-formula-card" style="margin-bottom:12px;padding:10px 14px;font-size:12px;line-height:1.55;color:#cbd5e1;"></div>
       <div class="grid-2">
         <div class="card">
-          <div class="card-hd"><span class="card-title">Tren Suhu &amp; Heat Index (&deg;C)</span><span class="card-sub">Riwayat telemetry PG</span></div>
+          <div class="card-hd"><span class="card-title">Tren Suhu, Discomfort Index (DI) &amp; Titik Embun (&deg;C)</span><span class="card-sub">Thom DI &bull; Magnus-Tetens &bull; Heat Index</span></div>
           <div id="chart-et-temp" class="chart-box"></div>
         </div>
         <div class="card">
-          <div class="card-hd"><span class="card-title">Tren Kelembapan (%)</span><span class="card-sub">Riwayat telemetry PG</span></div>
+          <div class="card-hd"><span class="card-title">Tren Kelembapan Relatif (%) &mdash; Ideal 40&ndash;65%</span><span class="card-sub">ASHRAE 55 / SNI 03-6572-2001</span></div>
           <div id="chart-et-hum" class="chart-box"></div>
         </div>
       </div>
@@ -1491,6 +1495,22 @@
       STATE.eternalElapsedSec = Number(dev.live_elapsed_sec || 0);
       STATE.etActiveUid = isWorking ? (dev.unlocked_by_uid || '') : '';
 
+      const th = d.thermal || {};
+      const aqMeta = (code) => {
+        if (code === 1) return { icon: '❄️', label: 'DINGIN', cls: 'bg-blue', col: '#38bdf8', range: 'DI < 21.0 °C' };
+        if (code === 2) return { icon: '🌿', label: 'SEJUK', cls: 'bg-good', col: '#10b981', range: '21.0 ≤ DI ≤ 25.8 °C' };
+        if (code === 3) return { icon: '🔥', label: 'PANAS', cls: 'bg-bad', col: '#f43f5e', range: 'DI > 25.8 °C' };
+        return { icon: '⏳', label: 'MENUNGGU SENSOR', cls: '', col: '#94a3b8', range: 'DHT11 belum siap' };
+      };
+      const aqCode = Number.isFinite(Number(th.air_quality_code)) ? Number(th.air_quality_code) : 0;
+      const aq = aqMeta(aqCode);
+      const tNow = th.temperature_c ?? dev.temperature_c ?? null;
+      const rhNow = th.humidity_pct ?? dev.humidity_pct ?? null;
+      const diNow = th.discomfort_index ?? null;
+      const tdNow = th.dew_point ?? null;
+      const hiNow = th.heat_index_c ?? dev.heat_index_c ?? null;
+      const humStat = th.humidity_status || (rhNow != null ? (Number(rhNow) < 40 ? 'Kering' : (Number(rhNow) <= 65 ? 'Ideal' : 'Lembab')) : null);
+
       document.getElementById('et-row1-kpis').innerHTML = `
         <div class="stat-card ${isOnline ? 'bg-good' : 'bg-bad'}">
           <div class="stat-lbl">Perangkat</div>
@@ -1516,6 +1536,11 @@
           <div class="stat-lbl">Sinyal WiFi &amp; Uptime</div>
           <div class="stat-val">${dev.wifi_rssi ?? '–'} dBm</div>
           <div class="stat-foot">Uptime ${fmtDur(dev.uptime_sec || 0)} &bull; Heap ${fmtBytes(dev.free_heap || 0)}</div>
+        </div>
+        <div class="stat-card ${aq.cls}">
+          <div class="stat-lbl">Kualitas Udara (Thom DI)</div>
+          <div class="stat-val" style="color:${aq.col};font-size:19px;">${aq.icon} ${aq.label}</div>
+          <div class="stat-foot">DI ${fmtNum(diNow, 2, '°C')} &bull; T ${fmtNum(tNow, 1, '°C')} &bull; RH ${fmtNum(rhNow, 0, '%')}</div>
         </div>`;
 
       document.getElementById('et-row2-kpis').innerHTML = `
@@ -1587,30 +1612,76 @@
           </tr>`;
         }).join('')}</tbody></table>` : '<div class="empty-msg">Belum ada log tap NFC.</div>';
 
+      const thPill = document.getElementById('et-thermal-source-pill');
+      if (thPill) {
+        const srcTxt = th.source || 'Menunggu Sensor';
+        thPill.className = 'pill ' + (srcTxt.includes('MQTT') ? 'pill-ok' : (srcTxt.includes('Kalkulasi') ? 'pill-blue' : 'pill-warn'));
+        thPill.textContent = srcTxt + (th.thermal_method ? ' • ' + th.thermal_method : '');
+      }
+
+      const humMeta = humStat === 'Kering'
+        ? { col: '#f59e0b', cls: 'bg-warn', icon: '🏜️' }
+        : (humStat === 'Lembab'
+          ? { col: '#38bdf8', cls: 'bg-blue', icon: '💧' }
+          : (humStat === 'Ideal' ? { col: '#10b981', cls: 'bg-good', icon: '✅' } : { col: '#94a3b8', cls: '', icon: '⏳' }));
+      const dewSpread = (tNow != null && tdNow != null) ? (Number(tNow) - Number(tdNow)) : null;
+
       document.getElementById('et-sensor-gauges').innerHTML = `
-        ${renderRadialGauge(dev.temperature_c, 15, 45, 'Suhu Udara (DHT11)', '°C', [[0,'#38bdf8'],[22,'#10b981'],[31,'#f59e0b'],[36,'#f43f5e']])}
-        ${renderRadialGauge(dev.humidity_pct, 0, 100, 'Kelembapan', '%', [[0,'#f59e0b'],[40,'#10b981'],[70,'#38bdf8'],[85,'#a78bfa']])}
-        ${renderRadialGauge(dev.heat_index_c, 15, 55, 'Heat Index', '°C', [[0,'#10b981'],[32,'#f59e0b'],[38,'#fb923c'],[45,'#f43f5e']])}
-        <div class="stat-card" style="justify-content:center;align-items:center;text-align:center;">
-          <div class="stat-lbl">Kualitas Udara Ruangan</div>
-          <div class="stat-val" style="color:#10b981;font-size:22px;">${esc(dev.air_quality || 'Nyaman')}</div>
-          <div class="stat-foot">Dilaporkan oleh ESP32</div>
+        <div class="stat-card ${aq.cls}" style="justify-content:center;align-items:center;text-align:center;">
+          <div class="stat-lbl">Status Kualitas Udara</div>
+          <div class="stat-val" style="color:${aq.col};font-size:20px;">${aq.icon} ${esc(th.air_quality_status || aq.label)}</div>
+          <div class="stat-foot">Kode ${aqCode} &bull; ${aq.range}</div>
+        </div>
+        ${renderRadialGauge(diNow, 15, 38, "Discomfort Index (Thom)", '°C DI', [[0,'#38bdf8'],[21,'#10b981'],[25.8,'#f43f5e']])}
+        ${renderRadialGauge(tNow, 15, 45, 'Suhu Udara (T)', '°C', [[0,'#38bdf8'],[22,'#10b981'],[31,'#f59e0b'],[36,'#f43f5e']])}
+        ${renderRadialGauge(rhNow, 0, 100, 'Kelembapan (RH)', '%', [[0,'#f59e0b'],[40,'#10b981'],[65.1,'#38bdf8']])}
+        <div class="stat-card">
+          <div class="stat-lbl">Titik Embun (Dew Point)</div>
+          <div class="stat-val" style="color:#22d3ee;">${fmtNum(tdNow, 2, '°C')}</div>
+          <div class="stat-foot">Heat Index: ${fmtNum(hiNow, 1, '°C')} &bull; &Delta;(T&minus;Td): ${fmtNum(dewSpread, 1, '°C')}</div>
+        </div>
+        <div class="stat-card ${humMeta.cls}">
+          <div class="stat-lbl">Kelembapan (ASHRAE 55/SNI)</div>
+          <div class="stat-val" style="color:${humMeta.col};">${humMeta.icon} ${esc(humStat || 'Menunggu')}</div>
+          <div class="stat-foot">Kering &lt;40% &bull; Ideal 40&ndash;65% &bull; Lembab &gt;65%</div>
         </div>`;
 
+      const fCard = document.getElementById('et-thermal-formula-card');
+      if (fCard) {
+        fCard.innerHTML = `
+          <div><b>1. Thom's Discomfort Index (SNI 03-6572-2001):</b> <code>DI = T &minus; 0.55 &times; (1 &minus; 0.01 &times; RH) &times; (T &minus; 14.5)</code> &rarr; <code>T=${fmtNum(tNow, 2, '°C')}, RH=${fmtNum(rhNow, 1, '%')} &rArr; DI=${fmtNum(diNow, 2, '°C')}</code> &rarr; <b>${aq.icon} ${esc(th.air_quality_status || aq.label)}</b> (kode <code>${aqCode}</code>: &lt;21.0 Dingin | 21.0&ndash;25.8 Sejuk | &gt;25.8 Panas)</div>
+          <div><b>2. Titik Embun (Magnus-Tetens / Alduchov &amp; Eskridge 1996):</b> <code>&gamma; = ln(RH/100) + 17.625&middot;T/(243.04+T), Td = 243.04&middot;&gamma;/(17.625&minus;&gamma;)</code> &rarr; <code>Td = ${fmtNum(tdNow, 2, '°C')}</code></div>
+          <div><b>3. Status Kelembapan (ASHRAE 55 / SNI):</b> <code>RH = ${fmtNum(rhNow, 1, '%')}</code> &rarr; <b>${humMeta.icon} ${esc(humStat || 'Menunggu')}</b> (Kering &lt; 40%, Ideal 40%&ndash;65%, Lembab &gt; 65%)</div>`;
+      }
+
       const todayWib = wibDateStr(0);
+      const calcDi = (t, rh) => (Number.isFinite(t) && Number.isFinite(rh) && (t > 0 || rh > 0)) ? (t - 0.55 * (1 - 0.01 * rh) * (t - 14.5)) : null;
+      const calcTd = (t, rh) => {
+        if (!Number.isFinite(t) || !Number.isFinite(rh) || rh <= 0 || rh > 100) return null;
+        const g = Math.log(rh / 100) + (17.625 * t) / (243.04 + t);
+        return (243.04 * g) / (17.625 - g);
+      };
+      const toPtNum = (v) => (v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v))) ? Number(v) : null;
       const histPts = (ov.telemetry_history || [])
         .map(h => {
           const ts = parseTs(h.recorded_at || h.ts || (h.time_wib ? `${todayWib} ${h.time_wib}` : ''));
-          return { ts, t: Number(h.temperature_c), hi: Number(h.heat_index_c), hum: Number(h.humidity_pct) };
+          const t = toPtNum(h.temperature_c);
+          const hum = toPtNum(h.humidity_pct);
+          const hi = toPtNum(h.heat_index_c);
+          const di = toPtNum(h.discomfort_index) ?? calcDi(t, hum);
+          const td = toPtNum(h.dew_point) ?? calcTd(t, hum);
+          return { ts, t, hi, hum, di, td };
         })
         .filter(p => Number.isFinite(p.ts))
         .sort((a, b) => a.ts - b.ts);
       renderLineChart('chart-et-temp', [
-        { name: 'Suhu (°C)', color: '#fb923c', points: histPts.filter(p => Number.isFinite(p.t) && p.t > 0).map(p => [p.ts, p.t]) },
-        { name: 'Heat Index (°C)', color: '#f43f5e', points: histPts.filter(p => Number.isFinite(p.hi) && p.hi > 0).map(p => [p.ts, p.hi]) }
+        { name: 'Suhu (°C)', color: '#fb923c', points: histPts.filter(p => p.t !== null && p.t > 0).map(p => [p.ts, p.t]) },
+        { name: 'Discomfort Index (°C)', color: '#10b981', points: histPts.filter(p => p.di !== null).map(p => [p.ts, p.di]) },
+        { name: 'Titik Embun (°C)', color: '#22d3ee', dashed: true, points: histPts.filter(p => p.td !== null).map(p => [p.ts, p.td]) },
+        { name: 'Heat Index (°C)', color: '#f43f5e', dashed: true, points: histPts.filter(p => p.hi !== null && p.hi > 0).map(p => [p.ts, p.hi]) }
       ], { unit: '°C' });
       renderLineChart('chart-et-hum', [
-        { name: 'Kelembapan (%)', color: '#38bdf8', points: histPts.filter(p => Number.isFinite(p.hum) && p.hum > 0).map(p => [p.ts, p.hum]) }
+        { name: 'Kelembapan (%)', color: '#38bdf8', points: histPts.filter(p => p.hum !== null && p.hum > 0).map(p => [p.ts, p.hum]) }
       ], { min: 0, max: 100, unit: '%' });
 
       const devices = ov.devices || (dev.device_serial ? [dev] : []);
