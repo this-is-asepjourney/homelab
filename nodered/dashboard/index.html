@@ -535,6 +535,14 @@
       </div>
 
       <div class="row-title">
+        <span>🩺 Indikator Keadaan Device (ESP32)</span>
+        <span class="pill pill-ok" id="et-devhealth-badge">● OPTIMAL</span>
+        <span class="pill pill-blue" id="et-devhealth-cpu">⚡ -- MHz</span>
+        <span class="pill" id="et-devhealth-src">Menunggu...</span>
+      </div>
+      <div class="grid-kpi-4" id="et-device-health-cards" style="margin-bottom:12px;"></div>
+
+      <div class="row-title">
         <span>Status Termal &amp; Kualitas Udara Ruang Kerja (Thom's DI &bull; SNI 03-6572-2001)</span>
         <span class="pill pill-blue" id="et-thermal-source-pill">Menunggu Sensor</span>
       </div>
@@ -674,6 +682,8 @@
       tickId: null,
       eternalWorking: false,
       eternalElapsedSec: 0,
+      etPowerSec: 0,
+      etDeviceOnline: false,
       lastServerData: null,
       lastEternalData: null,
       lastPtData: null
@@ -1612,6 +1622,77 @@
           </tr>`;
         }).join('')}</tbody></table>` : '<div class="empty-msg">Belum ada log tap NFC.</div>';
 
+      const dh = d.device_health || {};
+      const dhCode = Number.isFinite(Number(dh.code)) ? Number(dh.code) : (isOnline ? 3 : 0);
+      const dhStatus = dh.status || (dhCode === 3 ? 'OPTIMAL' : (dhCode === 2 ? 'PERHATIAN' : (dhCode === 1 ? 'MQTT WAIT' : 'OFFLINE')));
+      STATE.etPowerSec = dh.uptime_sec != null ? Math.max(0, Math.floor(Number(dh.uptime_sec))) : null;
+      STATE.etDeviceOnline = isOnline || dhCode > 0;
+
+      const dhBadgeEl = document.getElementById('et-devhealth-badge');
+      if (dhBadgeEl) {
+        dhBadgeEl.className = 'pill ' + (dhCode === 3 ? 'pill-ok' : (dhCode >= 1 ? 'pill-warn' : 'pill-bad'));
+        dhBadgeEl.textContent = `● ${dhStatus}`;
+      }
+      const dhCpuEl = document.getElementById('et-devhealth-cpu');
+      if (dhCpuEl) {
+        dhCpuEl.textContent = `⚡ ${dh.cpu_mhz != null ? dh.cpu_mhz + ' MHz' : '240 MHz (est)'}`;
+      }
+      const dhSrcEl = document.getElementById('et-devhealth-src');
+      if (dhSrcEl) {
+        const sTxt = dh.source || 'PAP Core Telemetry';
+        dhSrcEl.className = 'pill ' + (sTxt.includes('MQTT') ? 'pill-ok' : 'pill-blue');
+        dhSrcEl.textContent = sTxt;
+      }
+
+      const dhCardsEl = document.getElementById('et-device-health-cards');
+      if (dhCardsEl) {
+        const fmtKb = (b) => (b != null && Number.isFinite(Number(b))) ? (Number(b) / 1024).toFixed(1) + ' KB' : '–';
+        const barHtml = (pct, color) => {
+          const w = (pct != null && Number.isFinite(Number(pct))) ? Math.max(2, Math.min(100, Number(pct))) : 0;
+          return `<div class="hbar-track" style="margin-top:6px;"><div class="hbar-fill" style="width:${w.toFixed(1)}%;background:linear-gradient(90deg,${color}88,${color});"></div></div>`;
+        };
+
+        const chipT = dh.chip_temp_c;
+        const chipPct = chipT != null ? Math.max(0, Math.min(100, (Number(chipT) / 85) * 100)) : 0;
+        const chipCol = chipT != null ? (Number(chipT) >= 75 ? '#f43f5e' : (Number(chipT) >= 65 ? '#f59e0b' : '#10b981')) : '#38bdf8';
+
+        const ramPct = dh.ram_used_pct;
+        const ramCol = ramPct != null ? (Number(ramPct) >= 85 ? '#f43f5e' : (Number(ramPct) >= 70 ? '#f59e0b' : '#10b981')) : '#38bdf8';
+
+        const memPct = dh.mem_used_pct;
+        const memCol = memPct != null ? (Number(memPct) >= 90 ? '#f43f5e' : (Number(memPct) >= 75 ? '#f59e0b' : '#38bdf8')) : '#38bdf8';
+        const flashMb = dh.flash_chip_bytes != null ? (Number(dh.flash_chip_bytes) / 1048576).toFixed(1) + ' MB' : '–';
+
+        const pwrBarPct = dhCode === 3 ? 100 : (dhCode === 2 ? 65 : (dhCode === 1 ? 35 : 10));
+        const pwrCol = dhCode === 3 ? '#10b981' : (dhCode >= 1 ? '#f59e0b' : '#f43f5e');
+
+        dhCardsEl.innerHTML = `
+          <div class="stat-card">
+            <div class="stat-lbl">🌡️ Suhu Ruang &amp; Chip</div>
+            <div class="stat-val" style="color:${aq.col};font-size:20px;">${tNow != null ? fmtNum(tNow, 1, '°C') : '–'} <span style="font-size:13px;color:var(--muted);font-weight:600;">/ Chip ${chipT != null ? fmtNum(chipT, 1, '°C') : '–'}</span></div>
+            ${barHtml(chipT != null ? chipPct : (tNow != null ? Math.min(100, (Number(tNow) / 50) * 100) : 0), chipCol)}
+            <div class="stat-foot">${aq.icon} Udara ${esc(th.air_quality_status || aq.label)} (Kode ${aqCode})</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-lbl">🧠 Penggunaan RAM</div>
+            <div class="stat-val" style="color:${ramCol};">${ramPct != null ? fmtNum(ramPct, 1, '%') : fmtKb(dh.ram_free_bytes) + ' Free'}</div>
+            ${barHtml(ramPct != null ? ramPct : 0, ramCol)}
+            <div class="stat-foot">${dh.ram_total_bytes != null ? `${fmtKb(dh.ram_used_bytes)} / ${fmtKb(dh.ram_total_bytes)} • Free ${fmtKb(dh.ram_free_bytes)}` : `Free RAM ${fmtKb(dh.ram_free_bytes)} • Tunggu paket MQTT`}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-lbl">💾 Penggunaan Memory (Flash)</div>
+            <div class="stat-val" style="color:${memCol};">${memPct != null ? fmtNum(memPct, 1, '%') : '–'}</div>
+            ${barHtml(memPct != null ? memPct : 0, memCol)}
+            <div class="stat-foot">${dh.mem_total_bytes != null ? `OTA ${fmtKb(dh.mem_used_bytes)} / ${fmtKb(dh.mem_total_bytes)} • Flash ${flashMb}` : 'Tunggu paket MQTT (/SysCtrl / Power_time)'}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-lbl">⚡ Power Time Device</div>
+            <div class="stat-val" id="et-live-powertime" style="color:${pwrCol};">${esc(dh.power_time_hms || '–')}</div>
+            ${barHtml(pwrBarPct, pwrCol)}
+            <div class="stat-foot">${esc(dh.power_time_detail || '–')} &bull; Min Free: ${fmtKb(dh.min_free_heap)} &bull; ${esc((dh.reasons || []).join(', '))}</div>
+          </div>`;
+      }
+
       const thPill = document.getElementById('et-thermal-source-pill');
       if (thPill) {
         const srcTxt = th.source || 'Menunggu Sensor';
@@ -1864,10 +1945,17 @@
     loadServerPrefs();
     applyEtPeriod('30d', false);
     STATE.tickId = setInterval(() => {
-      if (STATE.eternalWorking && STATE.tab === 'eternal') {
-        STATE.eternalElapsedSec += 1;
-        const sw = document.getElementById('et-live-stopwatch');
-        if (sw) sw.textContent = fmtHms(STATE.eternalElapsedSec);
+      if (STATE.tab === 'eternal') {
+        if (STATE.eternalWorking) {
+          STATE.eternalElapsedSec += 1;
+          const sw = document.getElementById('et-live-stopwatch');
+          if (sw) sw.textContent = fmtHms(STATE.eternalElapsedSec);
+        }
+        if (STATE.etDeviceOnline && STATE.etPowerSec !== null) {
+          STATE.etPowerSec += 1;
+          const pt = document.getElementById('et-live-powertime');
+          if (pt) pt.textContent = fmtHms(STATE.etPowerSec);
+        }
       }
     }, 1000);
     setAutoRefresh('5000');
