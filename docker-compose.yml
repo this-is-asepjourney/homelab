@@ -246,6 +246,8 @@ services:
       MQTT_PASSWORD: ${MQTT_PASSWORD:-25022002}
       PAP_API_URL: http://pap-api:8000
       PROMETHEUS_URL: http://prometheus:9090
+      NODE_EXPORTER_URL: http://node-exporter:9100
+      RAPL_EXPORTER_URL: http://rapl-exporter:9112
       FLOWS: /data/homelab-nodered/flows.json
       POSTGRES_HOST: postgres
       MYSQL_HOST: mysql

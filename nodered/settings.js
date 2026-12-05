@@ -48,6 +48,41 @@ function httpGetJson(targetUrl, timeoutMs = 8000) {
 }
 
 /**
+ * Native Node.js HTTP/HTTPS plain text GET helper (for Prometheus /metrics scraping).
+ */
+function httpGetText(targetUrl, timeoutMs = 4000) {
+    return new Promise((resolve, reject) => {
+        let parsed;
+        try {
+            parsed = new URL(targetUrl);
+        } catch (err) {
+            return reject(new Error('Invalid URL: ' + targetUrl));
+        }
+        const transport = parsed.protocol === 'https:' ? https : http;
+        const req = transport.request(
+            parsed,
+            { method: 'GET', headers: { Accept: 'text/plain,*/*' } },
+            (res) => {
+                let raw = '';
+                res.setEncoding('utf8');
+                res.on('data', (chunk) => { raw += chunk; });
+                res.on('end', () => {
+                    if (res.statusCode < 200 || res.statusCode >= 300) {
+                        return reject(new Error(`HTTP ${res.statusCode}: ${raw.slice(0, 120)}`));
+                    }
+                    resolve(raw);
+                });
+            }
+        );
+        req.setTimeout(timeoutMs, () => {
+            req.destroy(new Error(`Request timeout (${timeoutMs}ms) for ${parsed.host}${parsed.pathname}`));
+        });
+        req.on('error', reject);
+        req.end();
+    });
+}
+
+/**
  * Native Node.js HTTP/HTTPS JSON POST helper (safe inside Node-RED vm function sandbox).
  */
 function httpPostJson(targetUrl, payloadObj, timeoutMs = 8000) {
@@ -140,6 +175,7 @@ module.exports = {
     // Expose native Node HTTP helpers & built-ins to Function nodes inside Node-RED's vm sandbox
     functionGlobalContext: {
         httpGetJson: httpGetJson,
+        httpGetText: httpGetText,
         httpPostJson: httpPostJson,
         httpDeleteJson: httpDeleteJson,
         fetch: globalThis.fetch,

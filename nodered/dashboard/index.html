@@ -262,7 +262,8 @@
       <span class="pill" id="hdr-sync-pill">Memuat...</span>
       <select id="sel-refresh" onchange="setAutoRefresh(this.value)" title="Auto refresh">
         <option value="0">Auto: OFF</option>
-        <option value="10000" selected>Auto: 10s</option>
+        <option value="5000" selected>Auto: 5s</option>
+        <option value="10000">Auto: 10s</option>
         <option value="30000">Auto: 30s</option>
         <option value="60000">Auto: 1m</option>
         <option value="300000">Auto: 5m</option>
@@ -279,48 +280,69 @@
     <section id="view-server" class="tab-view active">
       <div class="toolbar">
         <div class="field">
-          <label>Tarif PLN (Rp/kWh)</label>
+          <label>Profil Mini PC</label>
+          <select id="cfg-minipc-preset" onchange="onMiniPcPresetChange(this.value)">
+            <option value="minipc_i3" selected>Mini PC Core i3/i5 (6W/35W)</option>
+            <option value="minipc_n100">Mini PC N100/N95 (4W/15W)</option>
+            <option value="minipc_ryzen">Mini PC Ryzen (7W/45W)</option>
+            <option value="desktop">PC / Server ATX (15W/65W)</option>
+            <option value="custom">Custom...</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Tarif PLN Resmi (Rp/kWh)</label>
           <select id="cfg-tarif-preset" onchange="onTarifPresetChange(this.value)">
-            <option value="1699.53">1699.53 (R-2/3 &ge;3500VA)</option>
-            <option value="1444.70">1444.70 (R-1 1300-2200VA)</option>
-            <option value="1352">1352.00 (R-1 900VA RTM)</option>
-            <option value="996.74">996.74 (Bisnis/Industri)</option>
+            <option value="1444.70" selected>1.444,70 (R-1 1300-2200VA)</option>
+            <option value="1699.53">1.699,53 (R-2/3 &ge;3500VA)</option>
+            <option value="1352">1.352,00 (R-1 900VA RTM)</option>
+            <option value="605">605,00 (R-1 900VA Subsidi)</option>
+            <option value="415">415,00 (R-1 450VA Subsidi)</option>
+            <option value="996.74">996,74 (I-3 Industri)</option>
             <option value="custom">Custom...</option>
           </select>
         </div>
         <div class="field" style="min-width:95px;">
-          <label>Nilai Rp/kWh</label>
-          <input id="cfg-tarif" type="number" step="0.01" value="1699.53" style="width:105px;" />
+          <label>Tarif Rp/kWh</label>
+          <input id="cfg-tarif" type="number" step="0.01" value="1444.70" style="width:105px;" oninput="document.getElementById('cfg-tarif-preset').value='custom'" />
         </div>
-        <div class="field" style="min-width:95px;">
-          <label>Daya Dasar (W)</label>
-          <input id="cfg-base-w" type="number" step="1" min="0" value="12" style="width:95px;" />
+        <div class="field" style="min-width:75px;">
+          <label>PPJ (%)</label>
+          <input id="cfg-ppj" type="number" step="0.5" min="0" max="20" value="0" style="width:76px;" title="Pajak Penerangan Jalan (opsional, 0-10%)" />
+        </div>
+        <div class="field" style="min-width:90px;">
+          <label>Base Mini PC (W)</label>
+          <input id="cfg-base-w" type="number" step="0.5" min="0" value="6" style="width:92px;" oninput="document.getElementById('cfg-minipc-preset').value='custom'" title="NVMe SSD, VRM, chipset, kipas, WiFi/LAN" />
         </div>
         <div class="field">
-          <label>Efisiensi PSU</label>
-          <select id="cfg-psu-eff">
+          <label>Efisiensi Adaptor/PSU</label>
+          <select id="cfg-psu-eff" onchange="document.getElementById('cfg-minipc-preset').value='custom'">
             <option value="0.80">0.80 (80% Standard)</option>
-            <option value="0.85" selected>0.85 (80+ Bronze)</option>
+            <option value="0.85">0.85 (80+ Bronze)</option>
+            <option value="0.88" selected>0.88 (Adaptor Mini PC)</option>
             <option value="0.90">0.90 (80+ Gold)</option>
             <option value="0.92">0.92 (80+ Platinum)</option>
             <option value="1.0">1.00 (Direct/Ideal)</option>
           </select>
         </div>
-        <div class="field" style="min-width:95px;">
-          <label>CPU TDP Fallback (W)</label>
-          <input id="cfg-tdp" type="number" step="1" min="6" value="35" style="width:105px;" />
+        <div class="field" style="min-width:85px;">
+          <label>CPU Idle (W)</label>
+          <input id="cfg-cpu-idle" type="number" step="0.5" min="1" value="4" style="width:88px;" oninput="document.getElementById('cfg-minipc-preset').value='custom'" />
         </div>
-        <div class="field" style="min-width:110px;">
+        <div class="field" style="min-width:85px;">
+          <label>CPU TDP (W)</label>
+          <input id="cfg-tdp" type="number" step="1" min="6" value="35" style="width:88px;" oninput="document.getElementById('cfg-minipc-preset').value='custom'" />
+        </div>
+        <div class="field" style="min-width:105px;">
           <label>Internet/Bln (Rp)</label>
-          <input id="cfg-internet" type="number" step="1000" min="0" value="0" style="width:115px;" />
+          <input id="cfg-internet" type="number" step="1000" min="0" value="0" style="width:110px;" />
         </div>
-        <div class="field" style="min-width:110px;">
+        <div class="field" style="min-width:105px;">
           <label>Domain/Lain (Rp)</label>
-          <input id="cfg-domain" type="number" step="1000" min="0" value="0" style="width:115px;" />
+          <input id="cfg-domain" type="number" step="1000" min="0" value="0" style="width:110px;" />
         </div>
-        <div class="field" style="min-width:120px;">
+        <div class="field" style="min-width:115px;">
           <label>Target Anggaran (Rp)</label>
-          <input id="cfg-budget" type="number" step="5000" min="1000" value="150000" style="width:125px;" />
+          <input id="cfg-budget" type="number" step="5000" min="1000" value="150000" style="width:120px;" />
         </div>
         <div class="field" style="min-width:95px;">
           <label>Rentang Grafik</label>
@@ -335,22 +357,45 @@
         <button class="btn btn-primary" onclick="saveServerPrefsAndLoad()">💾 Terapkan</button>
       </div>
 
+      <div class="row-title">
+        <span>Penggunaan Real-Time Mini PC (CPU &amp; RAM &rarr; Daya Nyata)</span>
+        <span class="pill pill-ok" id="srv-rt-badge">Sampling 5s...</span>
+      </div>
+      <div class="grid-kpi-6" id="srv-rt-gauges" style="margin-bottom:10px;"></div>
+      <div class="grid-kpi-6" id="srv-rt-kpis" style="margin-bottom:12px;"></div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <span class="card-title">Live Power Trace 5 Detik (Wall vs CPU vs RAM)</span>
+            <span class="card-sub" id="srv-rt-trace-lbl">Ring buffer 5s</span>
+          </div>
+          <div id="chart-srv-rt-live" class="chart-box"></div>
+        </div>
+        <div class="card">
+          <div class="card-hd">
+            <span class="card-title">Transparansi Rumus Perhitungan Listrik PLN Real-Time</span>
+            <span class="card-sub" id="srv-formula-rate">TTL PLN</span>
+          </div>
+          <div id="srv-formula-box" style="font-size:12px;line-height:1.55;color:#cbd5e1;display:flex;flex-direction:column;gap:7px;"></div>
+        </div>
+      </div>
+
       <div class="row-title">Ringkasan Anggaran &amp; Pengeluaran Bulanan Server</div>
       <div class="grid-kpi-5" id="srv-row1-kpis"></div>
 
-      <div class="row-title">Rincian Komponen Biaya &amp; Daya Listrik Real-Time</div>
+      <div class="row-title">Rincian Komponen Biaya &amp; Daya Listrik</div>
       <div class="grid-kpi-6" id="srv-row2-kpis" style="margin-bottom:12px;"></div>
       <div class="grid-2">
         <div class="card">
           <div class="card-hd">
             <span class="card-title">Rincian Komponen Biaya Bulanan (Rp/Bulan)</span>
-            <span class="card-sub">CPU + Dasar + PSU + Tetap</span>
+            <span class="card-sub">CPU + RAM + Base + Adaptor + Tetap</span>
           </div>
           <div id="srv-cost-breakdown" class="hbar-list"></div>
         </div>
         <div class="card">
           <div class="card-hd">
-            <span class="card-title">Tren Daya Listrik: Wall Power vs CPU Package (Watt)</span>
+            <span class="card-title">Tren Daya Listrik Historis: Wall vs CPU vs RAM (Watt)</span>
             <span class="card-sub" id="srv-power-now-lbl">-- W</span>
           </div>
           <div id="chart-srv-power" class="chart-box"></div>
@@ -616,11 +661,11 @@
 
   <script>
     const PALETTE = ['#38bdf8', '#10b981', '#f59e0b', '#a78bfa', '#f43f5e', '#22d3ee', '#fb923c', '#34d399', '#818cf8', '#e879f9'];
-    const STORAGE_KEY = 'homelab_nodered_server_budget_v1';
+    const STORAGE_KEY = 'homelab_nodered_server_budget_v2';
 
     const STATE = {
       tab: 'server',
-      refreshMs: 10000,
+      refreshMs: 5000,
       timerId: null,
       tickId: null,
       eternalWorking: false,
@@ -1081,16 +1126,36 @@
     }
 
     // ==================== TAB 1: SERVER & BUDGET ====================
+    const MINIPC_PRESETS = {
+      minipc_i3: { base: '6', eff: '0.88', idle: '4', tdp: '35' },
+      minipc_n100: { base: '4', eff: '0.88', idle: '2.5', tdp: '15' },
+      minipc_ryzen: { base: '7', eff: '0.88', idle: '5', tdp: '45' },
+      desktop: { base: '15', eff: '0.85', idle: '12', tdp: '65' }
+    };
+    function onMiniPcPresetChange(v) {
+      const p = MINIPC_PRESETS[v];
+      if (!p) return;
+      document.getElementById('cfg-base-w').value = p.base;
+      document.getElementById('cfg-psu-eff').value = p.eff;
+      document.getElementById('cfg-cpu-idle').value = p.idle;
+      document.getElementById('cfg-tdp').value = p.tdp;
+      saveServerPrefsAndLoad();
+    }
     function loadServerPrefs() {
       try {
         const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        if (saved.minipc_preset) document.getElementById('cfg-minipc-preset').value = saved.minipc_preset;
+        if (saved.tarif_preset) document.getElementById('cfg-tarif-preset').value = saved.tarif_preset;
         if (saved.tarif_kwh) document.getElementById('cfg-tarif').value = saved.tarif_kwh;
+        if (saved.ppj_pct !== undefined) document.getElementById('cfg-ppj').value = saved.ppj_pct;
         if (saved.base_system_watt !== undefined) document.getElementById('cfg-base-w').value = saved.base_system_watt;
         if (saved.psu_efficiency) document.getElementById('cfg-psu-eff').value = saved.psu_efficiency;
+        if (saved.cpu_idle_watt !== undefined) document.getElementById('cfg-cpu-idle').value = saved.cpu_idle_watt;
         if (saved.cpu_tdp_watt) document.getElementById('cfg-tdp').value = saved.cpu_tdp_watt;
         if (saved.biaya_internet !== undefined) document.getElementById('cfg-internet').value = saved.biaya_internet;
         if (saved.biaya_domain_lain !== undefined) document.getElementById('cfg-domain').value = saved.biaya_domain_lain;
         if (saved.anggaran_bulanan) document.getElementById('cfg-budget').value = saved.anggaran_bulanan;
+        if (saved.range) document.getElementById('cfg-srv-range').value = saved.range;
       } catch (_) {}
     }
     function onTarifPresetChange(v) {
@@ -1101,9 +1166,13 @@
     }
     function saveServerPrefsAndLoad() {
       const cfg = {
+        minipc_preset: document.getElementById('cfg-minipc-preset').value,
+        tarif_preset: document.getElementById('cfg-tarif-preset').value,
         tarif_kwh: document.getElementById('cfg-tarif').value,
+        ppj_pct: document.getElementById('cfg-ppj').value,
         base_system_watt: document.getElementById('cfg-base-w').value,
         psu_efficiency: document.getElementById('cfg-psu-eff').value,
+        cpu_idle_watt: document.getElementById('cfg-cpu-idle').value,
         cpu_tdp_watt: document.getElementById('cfg-tdp').value,
         biaya_internet: document.getElementById('cfg-internet').value,
         biaya_domain_lain: document.getElementById('cfg-domain').value,
@@ -1116,9 +1185,11 @@
 
     async function loadServer() {
       const qs = new URLSearchParams({
-        tarif_kwh: document.getElementById('cfg-tarif').value || '1699.53',
-        base_system_watt: document.getElementById('cfg-base-w').value || '12',
-        psu_efficiency: document.getElementById('cfg-psu-eff').value || '0.85',
+        tarif_kwh: document.getElementById('cfg-tarif').value || '1444.70',
+        ppj_pct: document.getElementById('cfg-ppj').value || '0',
+        base_system_watt: document.getElementById('cfg-base-w').value || '6',
+        psu_efficiency: document.getElementById('cfg-psu-eff').value || '0.88',
+        cpu_idle_watt: document.getElementById('cfg-cpu-idle').value || '4',
         cpu_tdp_watt: document.getElementById('cfg-tdp').value || '35',
         biaya_internet: document.getElementById('cfg-internet').value || '0',
         biaya_domain_lain: document.getElementById('cfg-domain').value || '0',
@@ -1129,9 +1200,11 @@
         const res = await fetch('/api/dash/server?' + qs.toString());
         const d = await res.json();
         STATE.lastServerData = d;
-        const ok = d.ok !== false && d.prom_reachable !== false;
-        updateSyncPill(ok, 'Prometheus');
-        showDiagBanner(ok ? 'Sebagian kueri Prometheus bermasalah' : 'Prometheus tidak terjangkau dari Node-RED', d.errors || (d.error ? [d.error] : []));
+        const rtLive = d.rt_exporter_live === true;
+        const promOk = d.prom_reachable !== false;
+        const ok = d.ok !== false && (rtLive || promOk);
+        updateSyncPill(ok, rtLive ? 'Real-Time 5s + Prom' : 'Prometheus');
+        showDiagBanner(ok ? 'Sebagian sumber metrik bermasalah' : 'Node-Exporter & Prometheus tidak terjangkau dari Node-RED', d.errors || (d.error ? [d.error] : []));
         renderServer(d);
       } catch (err) {
         updateSyncPill(false, 'Node-RED API Error');
@@ -1143,7 +1216,78 @@
       const k = d.kpis || {};
       const r = d.realized || {};
       const hw = d.hardware_now || {};
+      const rt = d.realtime || {};
+      const mt = rt.metered || {};
+      const fs = d.formula_steps || {};
       const s = d.series || {};
+
+      const rtBadge = document.getElementById('srv-rt-badge');
+      if (rtBadge) {
+        if (d.rt_exporter_live) {
+          rtBadge.className = 'pill pill-ok';
+          rtBadge.textContent = `● Live Exporter (${mt.samples || 0} sampel • ${fmtDur(mt.uptime_sec || 0)})`;
+        } else {
+          rtBadge.className = 'pill pill-warn';
+          rtBadge.textContent = '▲ Fallback Prometheus';
+        }
+      }
+
+      const gaugeEl = document.getElementById('srv-rt-gauges');
+      if (gaugeEl) {
+        gaugeEl.innerHTML = `
+          ${renderRadialGauge(rt.cpu_pct ?? hw.cpu_usage_pct, 0, 100, 'CPU Real-Time (%)', '% util', [[0, '#10b981'], [60, '#f59e0b'], [85, '#f43f5e']])}
+          ${renderRadialGauge(rt.ram_pct ?? hw.ram_usage_pct, 0, 100, 'RAM Real-Time (%)', '% terpakai', [[0, '#38bdf8'], [70, '#f59e0b'], [90, '#f43f5e']])}
+          <div class="stat-card">
+            <div class="stat-lbl">Daya CPU Real-Time</div>
+            <div class="stat-val" style="color:#22d3ee;">${fmtNum(rt.cpu_w ?? k.cpu_w_now, 2, 'W')}</div>
+            <div class="stat-foot">${esc(rt.cpu_w_source || 'RAPL / CPU Util')}</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-lbl">Daya RAM Real-Time</div>
+            <div class="stat-val" style="color:#a78bfa;">${fmtNum(rt.ram_w ?? k.ram_w_now, 2, 'W')}</div>
+            <div class="stat-foot">${fmtNum(rt.ram_used_gb ?? hw.ram_used_gb, 2)}/${fmtNum(rt.ram_total_gb ?? hw.ram_total_gb, 1, 'GB')} (${esc(rt.ram_w_source || 'DRAM')})</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-lbl">Base + Rugi Adaptor</div>
+            <div class="stat-val" style="color:#fb923c;">${fmtNum((rt.base_w || 0) + (rt.psu_loss_w || 0), 2, 'W')}</div>
+            <div class="stat-foot">Base ${fmtNum(rt.base_w, 1, 'W')} + Rugi ${fmtNum(rt.psu_loss_w, 2, 'W')}</div>
+          </div>
+          <div class="stat-card bg-good">
+            <div class="stat-lbl">Total Daya Wall Real-Time</div>
+            <div class="stat-val" style="color:#10b981;">${fmtNum(rt.wall_w ?? k.wall_w_now, 2, 'W')}</div>
+            <div class="stat-foot">${fmtRp(rt.cost_per_hour_rp ?? k.cost_per_hour_rp, 2)}/jam • ${fmtNum(rt.cpu_temp_c ?? hw.cpu_temp_c, 1, '°C')}</div>
+          </div>`;
+      }
+
+      const rtKpisEl = document.getElementById('srv-rt-kpis');
+      if (rtKpisEl) {
+        rtKpisEl.innerHTML = `
+          <div class="stat-card"><div class="stat-lbl">Meteran Nyata (Wh)</div><div class="stat-val" style="color:#38bdf8;">${fmtNum(mt.wh, 3, 'Wh')}</div><div class="stat-foot">Akumulasi integral 5s</div></div>
+          <div class="stat-card"><div class="stat-lbl">Meteran Nyata (kWh)</div><div class="stat-val" style="color:#22d3ee;">${fmtNum(mt.kwh, 5, 'kWh')}</div><div class="stat-foot">${mt.samples || 0} sampel aktif</div></div>
+          <div class="stat-card"><div class="stat-lbl">Biaya Meteran Berjalan</div><div class="stat-val" style="color:#10b981;">${fmtRp(mt.cost_rp, 2)}</div><div class="stat-foot">Sejak ${mt.started_at ? new Date(mt.started_at).toLocaleTimeString('id-ID') : '–'}</div></div>
+          <div class="stat-card"><div class="stat-lbl">Total Daya DC Internal</div><div class="stat-val" style="color:#fcd34d;">${fmtNum(rt.dc_total_w, 2, 'W')}</div><div class="stat-foot">CPU + RAM + Base Mini PC</div></div>
+          <div class="stat-card"><div class="stat-lbl">Biaya Harian (24j Laju Ini)</div><div class="stat-val" style="color:#fb923c;">${fmtRp(rt.cost_per_day_rp ?? k.cost_per_day_rp, 0)}</div><div class="stat-foot">${fmtNum(((rt.wall_w || 0) * 24) / 1000, 3, 'kWh/hari')}</div></div>
+          <div class="stat-card"><div class="stat-lbl">Proyeksi 30 Hari (Laju Ini)</div><div class="stat-val" style="color:#f43f5e;">${fmtRp(rt.cost_elec_month_rp ?? k.elec_month_rp, 0)}</div><div class="stat-foot">${fmtNum(rt.kwh_per_month ?? k.kwh_month, 2, 'kWh/bln')}</div></div>`;
+      }
+
+      const rtTraceLbl = document.getElementById('srv-rt-trace-lbl');
+      if (rtTraceLbl) rtTraceLbl.textContent = `${fmtNum(rt.wall_w, 2, 'W')} wall • ${fmtNum(rt.cpu_w, 2, 'W')} CPU • ${fmtNum(rt.ram_w, 2, 'W')} RAM`;
+      renderLineChart('chart-srv-rt-live', [
+        ...(s.rt_live_power_w || []).map(x => ({ ...x, color: x.name.includes('Wall') ? '#10b981' : (x.name.includes('CPU') ? '#38bdf8' : '#a78bfa') }))
+      ], { min: 0, unit: 'W', emptyText: 'Menunggu 2 sampel interval 5s dari Node-Exporter...' });
+
+      const fRate = document.getElementById('srv-formula-rate');
+      if (fRate) fRate.textContent = `${fmtRp(fs.effective_tarif_kwh ?? d.params?.effective_tarif_kwh, 2)}/kWh${(d.params?.ppj_pct || 0) > 0 ? ' (incl. PPJ ' + d.params.ppj_pct + '%)' : ''}`;
+      const fBox = document.getElementById('srv-formula-box');
+      if (fBox) {
+        fBox.innerHTML = `
+          <div><b>1. Daya CPU:</b> <code>${esc(fs.cpu_expr || '–')}</code></div>
+          <div><b>2. Daya RAM DDR:</b> <code>${esc(fs.ram_expr || '–')}</code></div>
+          <div><b>3. Daya Base Mini PC:</b> <code>${esc(fs.base_expr || '–')}</code></div>
+          <div><b>4. Daya Stopkontak (Wall AC):</b> <code>(CPU + RAM + Base) / &eta; = ${fmtNum(fs.dc_total_w, 2, 'W')} / ${d.params?.psu_efficiency ?? 0.88} = ${fmtNum(fs.wall_w, 2, 'W')}</code></div>
+          <div><b>5. Energi &amp; Biaya PLN 30 Hari:</b> <code>(${fmtNum(fs.wall_w, 2, 'W')} &times; 720 jam) / 1000 = ${fmtNum(fs.kwh_month, 2, 'kWh')} &times; ${fmtRp(fs.effective_tarif_kwh, 2)} = ${fmtRp(fs.elec_month_rp, 0)}</code></div>
+          <div><b>6. Total Bulanan:</b> <code>Listrik ${fmtRp(fs.elec_month_rp, 0)} + Tetap ${fmtRp(fs.fixed_cost_rp, 0)} = ${fmtRp(fs.total_monthly_rp, 0)}</code></div>`;
+      }
 
       const totCls = (k.total_monthly_rp || 0) >= 200000 ? 'bg-bad' : ((k.total_monthly_rp || 0) >= 100000 ? 'bg-warn' : 'bg-good');
       const remCls = (k.budget_remain_rp || 0) >= 25000 ? 'bg-good' : ((k.budget_remain_rp || 0) >= 0 ? 'bg-warn' : 'bg-bad');
@@ -1172,10 +1316,10 @@
         </div>`;
 
       document.getElementById('srv-row2-kpis').innerHTML = `
-        <div class="stat-card"><div class="stat-lbl">Total Daya Tembok (Wall)</div><div class="stat-val" style="color:#10b981;">${fmtNum(k.wall_w_now, 1, 'W')}</div><div class="stat-foot">Stopkontak (PSU ${d.params?.psu_efficiency})</div></div>
-        <div class="stat-card"><div class="stat-lbl">Daya CPU Package</div><div class="stat-val" style="color:#22d3ee;">${fmtNum(k.cpu_w_now, 1, 'W')}</div><div class="stat-foot">RAPL / Fallback CPU</div></div>
-        <div class="stat-card"><div class="stat-lbl">Biaya Listrik / Jam</div><div class="stat-val">${fmtRp(k.cost_per_hour_rp, 2)}</div><div class="stat-foot">Real-time rate</div></div>
-        <div class="stat-card"><div class="stat-lbl">Biaya Listrik / Hari</div><div class="stat-val">${fmtRp(k.cost_per_day_rp, 0)}</div><div class="stat-foot">Rata-rata 24 jam</div></div>
+        <div class="stat-card"><div class="stat-lbl">Total Daya Tembok (Wall)</div><div class="stat-val" style="color:#10b981;">${fmtNum(k.wall_w_now, 2, 'W')}</div><div class="stat-foot">Stopkontak (&eta; ${d.params?.psu_efficiency})</div></div>
+        <div class="stat-card"><div class="stat-lbl">Daya CPU Package</div><div class="stat-val" style="color:#22d3ee;">${fmtNum(k.cpu_w_now, 2, 'W')}</div><div class="stat-foot">RAPL / Kurva CPU</div></div>
+        <div class="stat-card"><div class="stat-lbl">Daya RAM + Base</div><div class="stat-val" style="color:#a78bfa;">${fmtNum((k.ram_w_now || 0) + (d.params?.base_system_watt || 0), 2, 'W')}</div><div class="stat-foot">RAM ${fmtNum(k.ram_w_now, 2, 'W')} + Base ${d.params?.base_system_watt}W</div></div>
+        <div class="stat-card"><div class="stat-lbl">Biaya Listrik / Hari</div><div class="stat-val">${fmtRp(k.cost_per_day_rp, 0)}</div><div class="stat-foot">Laju saat ini</div></div>
         <div class="stat-card"><div class="stat-lbl">Konsumsi Energi / Bulan</div><div class="stat-val" style="color:#fcd34d;">${fmtNum(k.kwh_month, 2, 'kWh')}</div><div class="stat-foot">Proyeksi 720 jam</div></div>
         <div class="stat-card"><div class="stat-lbl">Biaya Tetap (Net + Lain)</div><div class="stat-val" style="color:#c4b5fd;">${fmtRp(k.fixed_cost_rp, 0)}</div><div class="stat-foot">Internet + Domain</div></div>`;
 
@@ -1183,10 +1327,11 @@
         label: b.label, value: b.value_rp, color: PALETTE[i % PALETTE.length]
       })), v => fmtRp(v, 0));
 
-      document.getElementById('srv-power-now-lbl').textContent = `${fmtNum(k.wall_w_now, 1, 'W')} wall • ${fmtNum(k.cpu_w_now, 1, 'W')} CPU`;
+      document.getElementById('srv-power-now-lbl').textContent = `${fmtNum(k.wall_w_now, 2, 'W')} wall • ${fmtNum(k.cpu_w_now, 2, 'W')} CPU • ${fmtNum(k.ram_w_now, 2, 'W')} RAM`;
       renderLineChart('chart-srv-power', [
         ...(s.wall_power_w || []).map(x => ({ ...x, color: '#fb923c' })),
         ...(s.cpu_power_w || []).map(x => ({ ...x, color: '#38bdf8' })),
+        ...(s.ram_power_w || []).map(x => ({ ...x, color: '#a78bfa' })),
         ...(s.base_system_w || []).map(x => ({ ...x, color: '#10b981', dashed: true }))
       ], { min: 0, unit: 'W' });
 
@@ -1654,7 +1799,7 @@
         if (sw) sw.textContent = fmtHms(STATE.eternalElapsedSec);
       }
     }, 1000);
-    setAutoRefresh('10000');
+    setAutoRefresh('5000');
     switchTab(detectInitialTab(), false);
   </script>
 </body>
