@@ -1,10 +1,12 @@
 """Service for aggregating and coordinating Homelab infrastructure overview with sub-5ms hub caching."""
 
 from datetime import datetime, timezone
+import json
 import os
 import platform
 import socket
 import time
+import urllib.request
 from typing import Any, Dict, List
 
 from sqlalchemy import text
@@ -42,6 +44,21 @@ def _check_tcp_any(hosts_ports: List[tuple[str, int]], timeout: float = 0.35) ->
         except Exception:
             continue
     return False
+
+
+def _check_nodered_dash(nodered_url: str, hosts_ports: List[tuple[str, int]], timeout: float = 0.6) -> bool:
+    if _is_test_mode():
+        return False
+    try:
+        base = (nodered_url or "http://nodered:1880").rstrip("/")
+        with urllib.request.urlopen(f"{base}/api/dash/health", timeout=timeout) as resp:
+            if 200 <= resp.status < 300:
+                payload = json.loads(resp.read().decode("utf-8"))
+                if payload.get("ok"):
+                    return True
+    except Exception:
+        pass
+    return _check_tcp_any(hosts_ports, timeout=timeout)
 
 
 class InfraService:
@@ -178,7 +195,7 @@ class InfraService:
                 "node_exporter": lambda: _check_tcp_any([("node-exporter", 9100), (lan_ip, 9100)], t_out),
                 "rapl_exporter": lambda: _check_tcp_any([("rapl-exporter", 9112), (lan_ip, 9112)], t_out),
                 "telegraf": lambda: _check_tcp_any([("telegraf", 9273), (lan_ip, 9273)], t_out),
-                "nodered": lambda: _check_tcp_any([("nodered", 1880), (lan_ip, 1880), ("127.0.0.1", 1880)], t_out),
+                "nodered": lambda: _check_nodered_dash(getattr(self.settings, "NODERED_URL", "http://nodered:1880"), [("nodered", 1880), (lan_ip, 1880), ("127.0.0.1", 1880)], max(t_out, 0.7)),
                 "homelab_router": lambda: _check_tcp_any([("homelab_router", 80), ("homelab-router", 80), (lan_ip, 80)], t_out),
                 "homelab_dns": lambda: _check_tcp_any([("homelab_dns", 53), ("homelab-dns", 53), (lan_ip, 53)], t_out),
                 "psm": lambda: bool(PsmAdapter(timeout=t_out).check_health().get("reachable")),
@@ -434,6 +451,20 @@ class InfraService:
             "dns_ingress": dns_ingress,
             "iot_pipeline": iot_pipeline,
             "attendance_hub": attendance_hub,
+            "observability_hub": {
+                "engine": "nodered",
+                "status": services_map.get("nodered", "standby"),
+                "dashboards": {
+                    "all": f"http://{lan_ip}:1880/dashboard",
+                    "server": f"http://{lan_ip}:1880/dashboard/server",
+                    "eternal": f"http://{lan_ip}:1880/dashboard/eternal",
+                    "pt": f"http://{lan_ip}:1880/dashboard/pt",
+                    "editor": f"http://{lan_ip}:1880/",
+                    "domain": "http://nodered.homelab/dashboard",
+                    "tailscale_domain": "http://nodered.tailscale.homelab/dashboard",
+                    "tailscale_url": f"http://{ts_ip}:1880/dashboard",
+                },
+            },
             "projects_registry": projects_registry,
             "storage_vault": {
                 "s3_url": f"http://{lan_ip}:9000",
@@ -502,8 +533,8 @@ class InfraService:
             if domain:
                 if domain == "http://homelab":
                     ts_domain = "http://api.tailscale.homelab"
-                elif domain.endswith(".homelab"):
-                    ts_domain = domain.replace(".homelab", ".tailscale.homelab")
+                elif ".homelab" in domain:
+                    ts_domain = domain.replace(".homelab", ".tailscale.homelab", 1)
             item: Dict[str, Any] = {
                 "name": name,
                 "category": category,
@@ -538,7 +569,7 @@ class InfraService:
             _svc("uptime-kuma", "SLA & Uptime Monitor", 3001, services_status.get("uptime_kuma", "standby"), domain="http://kuma.homelab"),
             _svc("mosquitto", "IoT MQTT Message Broker", 1883, services_status.get("mqtt", "standby"), scheme="mqtt"),
             _svc("telegraf", "IoT MQTT-to-Prometheus Collector", 9273, services_status.get("telegraf", "standby"), path="/metrics"),
-            _svc("nodered", "Observability Dashboards & IoT Flows (Node-RED)", 1880, services_status.get("nodered", "standby"), domain="http://nodered.homelab", path="/dashboard"),
+            _svc("nodered", "Observability Dashboards & IoT Flows (Node-RED)", 1880, services_status.get("nodered", "standby"), domain="http://nodered.homelab/dashboard", path="/dashboard"),
             _svc("homelab-router", "Nginx Ingress Reverse Proxy", 80, services_status.get("homelab_router", "standby"), domain="http://homelab"),
             _svc("homelab-dns", "CoreDNS Local Resolver", 53, services_status.get("homelab_dns", "standby"), scheme=""),
         ]

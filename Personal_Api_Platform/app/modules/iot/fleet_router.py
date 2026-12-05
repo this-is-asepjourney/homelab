@@ -864,6 +864,20 @@ def eternal_overview(
     except Exception:
         fleet_stats = {}
 
+    nodered_base = (getattr(get_settings(), "NODERED_URL", None) or "http://nodered:1880").rstrip("/")
+    nodered_ok = False
+    nodered_dashboards = ["server", "eternal", "pt"]
+    try:
+        import urllib.request as _nr_req
+        with _nr_req.urlopen(f"{nodered_base}/api/dash/health", timeout=0.8) as _nr_resp:
+            if 200 <= _nr_resp.status < 300:
+                _nr_data = json.loads(_nr_resp.read().decode("utf-8"))
+                nodered_ok = bool(_nr_data.get("ok"))
+                if isinstance(_nr_data.get("dashboards"), list):
+                    nodered_dashboards = _nr_data["dashboards"]
+    except Exception:
+        nodered_ok = False
+
     return {
         "status": "success",
         "data": {
@@ -877,8 +891,11 @@ def eternal_overview(
                 },
                 "prometheus": prom_health,
                 "nodered_dashboard": {
+                    "reachable": nodered_ok,
+                    "status": "healthy" if nodered_ok else "standby",
                     "url_path": "/dashboard/eternal",
                     "port": 1880,
+                    "dashboards": nodered_dashboards,
                     "domain": "http://nodered.homelab/dashboard/eternal",
                 },
                 "fleet_stats": fleet_stats,

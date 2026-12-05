@@ -423,6 +423,7 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-admin12345}
       MINIO_BACKUP_BUCKET: backups
       PROMETHEUS_URL: http://prometheus:9090
+      NODERED_URL: http://nodered:1880
       MQTT_HOST: mosquitto
       MQTT_PORT: 1883
       MQTT_USERNAME: ${MQTT_USER:-useriot}

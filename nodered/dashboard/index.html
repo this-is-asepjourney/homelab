@@ -274,6 +274,7 @@
   </header>
 
   <main class="container">
+    <div id="dash-diag-banner" style="display:none;background:rgba(244,63,94,0.12);border:1px solid rgba(244,63,94,0.45);color:#fecdd3;border-radius:10px;padding:9px 13px;margin-bottom:12px;font-size:12px;"></div>
     <!-- ==================== TAB 1: UBUNTU SERVER & ANGGARAN ==================== -->
     <section id="view-server" class="tab-view active">
       <div class="toolbar">
@@ -643,6 +644,25 @@
       el.style.display = 'block';
       clearTimeout(el._t);
       el._t = setTimeout(() => { el.style.display = 'none'; }, 3500);
+    }
+    function parseTs(v) {
+      if (typeof v === 'number' && Number.isFinite(v)) return v;
+      if (!v) return NaN;
+      let s = String(v).trim();
+      if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(s)) s = s.replace(' ', 'T') + (s.includes('+') || s.endsWith('Z') ? '' : '+07:00');
+      return new Date(s).getTime();
+    }
+    function showDiagBanner(title, errors) {
+      const el = document.getElementById('dash-diag-banner');
+      if (!el) return;
+      const list = (errors || []).filter(Boolean);
+      if (!list.length) {
+        el.style.display = 'none';
+        el.innerHTML = '';
+        return;
+      }
+      el.style.display = 'block';
+      el.innerHTML = `<b>⚠️ ${esc(title)}:</b> ${list.map(e => `<code>${esc(e)}</code>`).join(' &bull; ')}`;
     }
 
     // Dynamic host links (LAN / Tailscale / .homelab)
@@ -1050,10 +1070,13 @@
         const res = await fetch('/api/dash/server?' + qs.toString());
         const d = await res.json();
         STATE.lastServerData = d;
-        updateSyncPill(d.prom_reachable !== false, 'Prometheus');
+        const ok = d.ok !== false && d.prom_reachable !== false;
+        updateSyncPill(ok, 'Prometheus');
+        showDiagBanner(ok ? 'Sebagian kueri Prometheus bermasalah' : 'Prometheus tidak terjangkau dari Node-RED', d.errors || (d.error ? [d.error] : []));
         renderServer(d);
       } catch (err) {
         updateSyncPill(false, 'Node-RED API Error');
+        showDiagBanner('Gagal menghubungi Node-RED /api/dash/server', [err && err.message ? err.message : String(err)]);
       }
     }
 
@@ -1151,10 +1174,13 @@
         const res = await fetch('/api/dash/eternal?' + qs.toString());
         const d = await res.json();
         STATE.lastEternalData = d;
-        updateSyncPill(!(d.errors && d.errors.length === 4), 'PAP Core + MQTT');
+        const ok = d.ok !== false && d.pap_reachable !== false && !(d.errors && d.errors.length === 4);
+        updateSyncPill(ok, 'PAP Core + MQTT');
+        showDiagBanner(ok ? 'Sebagian data Eternal gagal dimuat' : 'PAP Core tidak terjangkau dari Node-RED', d.errors || (d.error ? [d.error] : []));
         renderEternal(d);
       } catch (err) {
         updateSyncPill(false, 'Eternal API Error');
+        showDiagBanner('Gagal menghubungi Node-RED /api/dash/eternal', [err && err.message ? err.message : String(err)]);
       }
     }
 
@@ -1285,11 +1311,11 @@
 
       const hist = (ov.telemetry_history || []).slice().reverse();
       renderLineChart('chart-et-temp', [
-        { name: 'Suhu (°C)', color: '#fb923c', points: hist.map(h => [new Date(h.recorded_at || h.ts || Date.now()).getTime(), Number(h.temperature_c)]).filter(p => Number.isFinite(p[1]) && p[1] > 0) },
-        { name: 'Heat Index (°C)', color: '#f43f5e', points: hist.map(h => [new Date(h.recorded_at || h.ts || Date.now()).getTime(), Number(h.heat_index_c)]).filter(p => Number.isFinite(p[1]) && p[1] > 0) }
+        { name: 'Suhu (°C)', color: '#fb923c', points: hist.map(h => [parseTs(h.recorded_at || h.ts), Number(h.temperature_c)]).filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]) && p[1] > 0) },
+        { name: 'Heat Index (°C)', color: '#f43f5e', points: hist.map(h => [parseTs(h.recorded_at || h.ts), Number(h.heat_index_c)]).filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]) && p[1] > 0) }
       ], { unit: '°C' });
       renderLineChart('chart-et-hum', [
-        { name: 'Kelembapan (%)', color: '#38bdf8', points: hist.map(h => [new Date(h.recorded_at || h.ts || Date.now()).getTime(), Number(h.humidity_pct)]).filter(p => Number.isFinite(p[1]) && p[1] > 0) }
+        { name: 'Kelembapan (%)', color: '#38bdf8', points: hist.map(h => [parseTs(h.recorded_at || h.ts), Number(h.humidity_pct)]).filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]) && p[1] > 0) }
       ], { min: 0, max: 100, unit: '%' });
 
       const devices = ov.devices || (dev.device_serial ? [dev] : []);
@@ -1329,10 +1355,13 @@
         const res = await fetch(`/api/dash/pt?machine=${encodeURIComponent(m)}&range=${encodeURIComponent(r)}`);
         const d = await res.json();
         STATE.lastPtData = d;
-        updateSyncPill(d.ok !== false, 'Prometheus + PT MQTT');
+        const ok = d.ok !== false && d.prom_reachable !== false;
+        updateSyncPill(ok, 'Prometheus + PT MQTT');
+        showDiagBanner(ok ? 'Sebagian metrik PT bermasalah' : 'Prometheus PT tidak terjangkau dari Node-RED', d.errors || (d.error ? [d.error] : []));
         renderPt(d);
       } catch (err) {
         updateSyncPill(false, 'PT API Error');
+        showDiagBanner('Gagal menghubungi Node-RED /api/dash/pt', [err && err.message ? err.message : String(err)]);
       }
     }
 

@@ -1,5 +1,7 @@
 """Service for monitoring homelab infrastructure and PAP operational state with parallel cached probes."""
 
+import json
+import urllib.request
 from typing import Any
 
 from sqlalchemy import text
@@ -21,6 +23,22 @@ class MonitoringService:
         self.repo = MonitoringRepository(db)
         self.settings = get_settings()
 
+    def _probe_nodered(self) -> dict[str, Any]:
+        base = (getattr(self.settings, "NODERED_URL", None) or "http://nodered:1880").rstrip("/")
+        try:
+            with urllib.request.urlopen(f"{base}/api/dash/health", timeout=1.0) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                return {
+                    "reachable": True,
+                    "status": "healthy",
+                    "engine": data.get("engine", "nodered"),
+                    "dashboards": data.get("dashboards", ["server", "eternal", "pt"]),
+                    "prometheus_ok": bool(data.get("prometheus_ok", False)),
+                    "pap_api_ok": bool(data.get("pap_api_ok", False)),
+                }
+        except Exception as exc:
+            return {"reachable": False, "status": "standby", "error": str(exc)}
+
     def get_services_status(self) -> list[dict[str, Any]]:
         db_ok = False
         try:
@@ -37,6 +55,7 @@ class MonitoringService:
                     "stock": lambda: StockUmkmAdapter().check_health(),
                     "psm": lambda: PsmAdapter().check_health(),
                     "minio": lambda: MinioS3Adapter().check_health(),
+                    "nodered": lambda: self._probe_nodered(),
                 },
                 timeout=1.5,
             )
@@ -53,6 +72,7 @@ class MonitoringService:
         stock_status = upstreams.get("stock", {})
         psm_status = upstreams.get("psm", {})
         minio_status = upstreams.get("minio", {})
+        nodered_status = upstreams.get("nodered", {})
 
         return [
             {
@@ -69,6 +89,12 @@ class MonitoringService:
                 "name": "minio_s3_vault",
                 "port": 9000,
                 **minio_status,
+            },
+            {
+                "name": "nodered_dashboards",
+                "port": 1880,
+                "status": "healthy" if nodered_status.get("reachable") else "standby",
+                **nodered_status,
             },
             {
                 "name": "iot_dashboard_fleet",

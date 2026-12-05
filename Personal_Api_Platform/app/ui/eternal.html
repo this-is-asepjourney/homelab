@@ -955,6 +955,7 @@
       const pg = mods.postgresql || {};
       const tbls = pg.tables || {};
       const prom = mods.prometheus || {};
+      const nr = mods.nodered_dashboard || {};
       const fleet = mods.fleet_stats || {};
 
       const modRows = [
@@ -962,7 +963,7 @@
         ['Broker & Topik Terakhir', `<code>${esc(mqtt.broker || 'mosquitto:1883')}</code> • <code>${esc(mqtt.last_topic || '-')}</code>`],
         ['PostgreSQL eternal_iot', pg.connected ? `<span class="badge badge-success">Terhubung</span> (${tbls.nfc_users || 0} user, ${tbls.work_attendance_sessions || 0} sesi)` : '<span class="badge badge-danger">Error</span>'],
         ['Prometheus Metrics', prom.reachable ? '<span class="badge badge-success">Reachable (:9090)</span>' : '<span class="badge badge-warning">Standby</span>'],
-        ['Node-RED Dashboard', `<code>/dashboard/eternal</code> • <a href="${esc(document.getElementById('link-nodered-eternal').href)}" target="_blank" style="color:#60a5fa;">Buka</a>`],
+        ['Node-RED Dashboard', `${nr.reachable ? '<span class="badge badge-success">Connected (:1880)</span>' : '<span class="badge badge-warning">Standby (:1880)</span>'} • <a href="${esc(document.getElementById('link-nodered-eternal').href)}" target="_blank" style="color:#60a5fa;">Buka</a>`],
         ['PAP IoT Fleet Registry', `${fleet.online ?? 0}/${fleet.total ?? 0} device online`]
       ];
       document.getElementById('list-server-modules').innerHTML = modRows.map(([k, v]) =>

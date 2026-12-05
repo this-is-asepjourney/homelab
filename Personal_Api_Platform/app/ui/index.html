@@ -819,6 +819,7 @@
               <path class="topo-track" data-nodes="esp32 attendance" d="M 148,115 L 148,167" stroke="#34d399" />
               <path class="topo-track" data-nodes="esp32 mqtt" d="M 232,80 Q 520,95 808,190" stroke="#22d3ee" />
               <path class="topo-track" data-nodes="mqtt prometheus" d="M 892,224 L 892,278" stroke="#fbbf24" />
+              <path class="topo-track" data-nodes="mqtt nodered" d="M 976,196 Q 1022,306 976,416" stroke="#22d3ee" />
               <path class="topo-track" data-nodes="prometheus nodered" d="M 892,334 L 892,388" stroke="#fb7185" />
               <path class="topo-track" data-nodes="postgres nodered" d="M 735,452 Q 815,465 840,444" stroke="#60a5fa" />
             </g>
@@ -853,6 +854,7 @@
               <path class="topo-ant ant-fast" data-nodes="esp32 attendance" d="M 148,115 L 148,167" stroke="#34d399" />
               <path class="topo-ant ant-fast" data-nodes="esp32 mqtt" d="M 232,80 Q 520,95 808,190" stroke="#22d3ee" />
               <path class="topo-ant ant-fast" data-nodes="mqtt prometheus" d="M 892,224 L 892,278" stroke="#fbbf24" />
+              <path class="topo-ant ant-fast" data-nodes="mqtt nodered" d="M 976,196 Q 1022,306 976,416" stroke="#22d3ee" />
               <path class="topo-ant ant-fast" data-nodes="prometheus nodered" d="M 892,334 L 892,388" stroke="#fb7185" />
               <path class="topo-ant" data-nodes="postgres nodered" d="M 735,452 Q 815,465 840,444" stroke="#60a5fa" />
             </g>
@@ -958,9 +960,9 @@
               <rect x="-73" y="-14" width="24" height="24" rx="7" fill="rgba(6, 182, 212, 0.14)" stroke="rgba(6, 182, 212, 0.28)" stroke-width="0.9"/>
               <circle id="dot-mqtt" cx="71" cy="-16" r="4" fill="#10b981"/>
               <text x="-61" y="2" text-anchor="middle" font-size="13">📡</text>
-              <text x="-43" y="-7" fill="#67e8f9" font-size="9.6" font-weight="800">MQTT, Telegraf &amp; Node-RED</text>
-              <text x="-43" y="6" fill="#cbd5e1" font-size="7.4">Eternal &bull; company/pt/# &bull; Flow</text>
-              <text x="-43" y="17" fill="#64748b" font-size="7.0" font-family="monospace">:1883 &bull; :9273 &bull; Node-RED :1880</text>
+              <text x="-43" y="-7" fill="#67e8f9" font-size="9.8" font-weight="800">Mosquitto &amp; Telegraf</text>
+              <text x="-43" y="6" fill="#cbd5e1" font-size="7.4">Eternal &bull; company/pt/# &bull; LWT</text>
+              <text x="-43" y="17" fill="#64748b" font-size="7.0" font-family="monospace">MQTT :1883 &bull; Prom :9273</text>
             </g>
 
             <!-- 8. PROMETHEUS + KUMA + CADVISOR + RAPL -->
@@ -1071,7 +1073,7 @@
           <div style="display:flex; gap:0.5rem; flex-wrap:wrap;">
             <button class="btn btn-secondary btn-sm" onclick="loadAttendanceTab(true)">🔄 Muat Ulang</button>
             <button class="btn btn-secondary btn-sm" onclick="sendAttendanceQuickCmd('sync_users')">💳 Sync Whitelist NFC ke ESP32</button>
-            <a id="att-tab-grafana-btn" href="http://192.168.25.105:1880/dashboard/eternal" target="_blank" class="btn btn-secondary btn-sm">🔴 Dashboard Node-RED</a>
+            <a id="att-tab-nodered-btn" href="http://192.168.25.105:1880/dashboard/eternal" target="_blank" class="btn btn-secondary btn-sm">🔴 Dashboard Node-RED</a>
           </div>
         </div>
 
@@ -1273,7 +1275,7 @@
           </div>
           <div style="display: flex; gap: 0.55rem; flex-wrap: wrap;">
             <a href="/eternal" target="_blank" class="btn btn-primary" style="background: linear-gradient(135deg, #059669, #10b981); border-color: #34d399;">🕒 Buka Eternal Attendance Manager</a>
-            <a href="http://192.168.25.105:1880/dashboard/eternal" id="iot-eternal-grafana-btn" target="_blank" class="btn btn-secondary">🔴 Buka Node-RED Eternal</a>
+            <a href="http://192.168.25.105:1880/dashboard/eternal" id="iot-eternal-nodered-btn" target="_blank" class="btn btn-secondary">🔴 Buka Node-RED Eternal</a>
           </div>
         </div>
       </div>
@@ -1595,7 +1597,7 @@
       const fallbackPorts = {
         'eternal-attendance': { port: 8000, path: '/eternal', domain: 'http://absensi.homelab', tsDomain: 'http://absensi.tailscale.homelab' },
         'psm-web': { port: 3005, domain: 'http://psm.homelab', tsDomain: 'http://psm.tailscale.homelab' },
-        'nodered': { port: 1880, path: '/dashboard', domain: 'http://nodered.homelab', tsDomain: 'http://nodered.tailscale.homelab' },
+        'nodered': { port: 1880, path: '/dashboard', domain: 'http://nodered.homelab/dashboard', tsDomain: 'http://nodered.tailscale.homelab/dashboard' },
         'prometheus': { port: 9090, domain: 'http://prometheus.homelab', tsDomain: 'http://prometheus.tailscale.homelab' },
         'uptime-kuma': { port: 3001, domain: 'http://kuma.homelab', tsDomain: 'http://kuma.tailscale.homelab' },
         'minio': { port: 9002, domain: 'http://minio.homelab', tsDomain: 'http://minio.tailscale.homelab' },
@@ -1616,16 +1618,16 @@
         }
       });
 
-      const nrBase = byName['nodered']
-        ? resolveServiceHref({ ...byName['nodered'], path: '' })
+      const nrRaw = byName['nodered']
+        ? resolveServiceHref(byName['nodered'])
         : (STATE.networkMode === 'domain'
-            ? 'http://nodered.homelab'
+            ? ((window.location.hostname || '').toLowerCase().includes('.tailscale.') ? 'http://nodered.tailscale.homelab' : 'http://nodered.homelab')
             : `http://${STATE.networkMode === 'tailscale' ? STATE.tsIp : STATE.lanIp}:1880`);
-      const nrEternalTarget = nrBase.replace(/\/+$/, '') + '/dashboard/eternal';
-      const etGrafBtn = document.getElementById('iot-eternal-grafana-btn');
-      if (etGrafBtn) etGrafBtn.href = nrEternalTarget;
-      const attGrafBtn = document.getElementById('att-tab-grafana-btn');
-      if (attGrafBtn) attGrafBtn.href = nrEternalTarget;
+      const nrEternalTarget = nrRaw.replace(/\/dashboard.*$/, '').replace(/\/+$/, '') + '/dashboard/eternal';
+      const etNrBtn = document.getElementById('iot-eternal-nodered-btn');
+      if (etNrBtn) etNrBtn.href = nrEternalTarget;
+      const attNrBtn = document.getElementById('att-tab-nodered-btn');
+      if (attNrBtn) attNrBtn.href = nrEternalTarget;
 
       updateAttendanceLinksUI();
     }
@@ -2177,10 +2179,10 @@
       },
       mqtt: {
         x: 892, y: 196, elId: 'node-mqtt', svc: 'mosquitto',
-        title: 'Mosquitto (:1883), Telegraf (:9273) & Node-RED (:1880)',
-        desc: 'Broker MQTT terpusat untuk ESP32 Eternal & PT MQTT Collector (company/pt/# + pt_alert), Telegraf 1.29 ke Prometheus, serta Node-RED (:1880 / nodered.homelab) untuk otomasi flow IoT.',
-        installed: ['eclipse-mosquitto (:1883)', 'telegraf:1.29 (:9273)', 'nodered/node-red (:1880 / nodered.homelab)'],
-        pap_services_used: ['PAP Core In-Process MQTT Consumer', 'PAP API Gateway (http://pap-api:8000)', 'Nginx VHost nodered.homelab'],
+        title: 'Mosquitto (:1883) & Telegraf (:9273)',
+        desc: 'Broker MQTT terpusat untuk ESP32 Eternal (/SysCtrl, /Eternal/#) & PT MQTT Collector (company/pt/# + pt_alert), di-scrape oleh Telegraf 1.29 ke Prometheus dan diteruskan langsung ke Node-RED Hub.',
+        installed: ['eclipse-mosquitto (:1883)', 'telegraf:1.29 (:9273)'],
+        pap_services_used: ['PAP Core In-Process MQTT Consumer', 'Node-RED Live MQTT Subscribers'],
       },
       prometheus: {
         x: 892, y: 306, elId: 'node-prometheus', svc: 'prometheus',
@@ -2192,9 +2194,9 @@
       nodered: {
         x: 892, y: 416, elId: 'node-nodered', svc: 'nodered',
         title: 'Node-RED Observability & IoT Hub (:1880)',
-        desc: 'Dashboard ringan (pengganti Grafana) di /dashboard: Ubuntu Server & RAPL Budget, Eternal Attendance IoT (+ Live MQTT), dan PT Industrial IoT.',
-        installed: ['nodered/node-red (:1880)', 'Dashboard: /dashboard/server', 'Dashboard: /dashboard/eternal', 'Dashboard: /dashboard/pt'],
-        pap_services_used: ['Nginx VHost nodered.homelab', 'PAP Core /api/eternal/* + Prometheus + Mosquitto'],
+        desc: 'Pusat dashboard observability & IoT (pengganti Grafana): /dashboard/server (RAPL & Anggaran PLN), /dashboard/eternal (Absensi Kerja & Live MQTT), /dashboard/pt (Produksi PT), serta Flow Editor visual di /.',
+        installed: ['nodered/node-red (:1880)', '/dashboard/server', '/dashboard/eternal', '/dashboard/pt', 'Flow Editor (/)'],
+        pap_services_used: ['NODERED_URL (http://nodered:1880)', 'Nginx VHost nodered.homelab', 'PAP Core + Prometheus + Mosquitto'],
       },
       mysql: {
         x: 385, y: 452, elId: 'node-mysql', svc: 'mysql',
@@ -2245,8 +2247,9 @@
       'core-postgres':        { p0: NODES.core,       cp: { x: 600, y: 375 }, p1: NODES.postgres },
       'postgres-core':        { p0: NODES.postgres,   cp: { x: 600, y: 375 }, p1: NODES.core },
       'esp32-mqtt':           { p0: NODES.esp32,      cp: { x: 520, y: 95 },  p1: NODES.mqtt },
-      'mqtt-prometheus':      { p0: NODES.mqtt,       cp: { x: 892, y: 251 }, p1: NODES.prometheus },
-      'prometheus-nodered':   { p0: NODES.prometheus, cp: { x: 892, y: 361 }, p1: NODES.nodered },
+      'mqtt-prometheus':      { p0: NODES.mqtt,       cp: { x: 892, y: 251 },  p1: NODES.prometheus },
+      'mqtt-nodered':         { p0: { x: 976, y: 196 }, cp: { x: 1022, y: 306 }, p1: { x: 976, y: 416 } },
+      'prometheus-nodered':   { p0: NODES.prometheus, cp: { x: 892, y: 361 },  p1: NODES.nodered },
       'postgres-nodered':     { p0: NODES.postgres,   cp: { x: 815, y: 465 }, p1: NODES.nodered },
       'mysql-nodered':        { p0: NODES.mysql,      cp: { x: 640, y: 495 }, p1: NODES.nodered },
     };

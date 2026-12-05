@@ -112,9 +112,10 @@ class Settings(BaseSettings):
     MINIO_DEFAULT_BUCKET: str = "homelab-storage"
     MINIO_BACKUP_BUCKET: str = "backups"
 
-    # Prometheus & Monitoring (port 9090 per docker-compose.yml)
+    # Prometheus & Node-RED Dashboards (replacing Grafana)
     PROMETHEUS_URL: str = "http://192.168.25.105:9090"
     PROMETHEUS_TIMEOUT_SECONDS: float = 1.5
+    NODERED_URL: str = "http://nodered:1880"
 
     # Mosquitto MQTT (port 1883 per docker-homelab-setup.md)
     MQTT_HOST: str = "192.168.25.105"
@@ -132,14 +133,15 @@ class Settings(BaseSettings):
     RATE_LIMIT_REQUESTS_PER_MINUTE: int = 120
     CORS_ORIGINS: str = Field(
         default=(
-            "http://192.168.25.105,http://192.168.25.105:3000,http://192.168.25.105:3001,"
+            "http://192.168.25.105,http://192.168.25.105:1880,http://192.168.25.105:3000,http://192.168.25.105:3001,"
             "http://192.168.25.105:3005,http://192.168.25.105:8000,http://192.168.25.105:8001,"
             "http://192.168.25.105:8080,http://192.168.25.105:8081,http://192.168.25.105:8088,http://192.168.25.105:9090,"
-            "http://100.78.113.53,http://100.78.113.53:3000,http://100.78.113.53:3001,"
+            "http://100.78.113.53,http://100.78.113.53:1880,http://100.78.113.53:3000,http://100.78.113.53:3001,"
             "http://100.78.113.53:3005,http://100.78.113.53:8000,http://100.78.113.53:8001,"
             "http://100.78.113.53:8080,http://100.78.113.53:8081,http://100.78.113.53:8088,http://100.78.113.53:9090,"
-            "http://localhost:3000,http://localhost:3001,http://localhost:3005,http://localhost:8000,http://localhost:8001,http://localhost:8080,http://localhost:8088,"
-            "http://127.0.0.1:3000,http://127.0.0.1:3005,http://127.0.0.1:8000,http://127.0.0.1:8001,http://127.0.0.1:8088"
+            "http://nodered.homelab,http://nodered.tailscale.homelab,"
+            "http://localhost:1880,http://localhost:3000,http://localhost:3001,http://localhost:3005,http://localhost:8000,http://localhost:8001,http://localhost:8080,http://localhost:8088,"
+            "http://127.0.0.1:1880,http://127.0.0.1:3000,http://127.0.0.1:3005,http://127.0.0.1:8000,http://127.0.0.1:8001,http://127.0.0.1:8088"
         )
     )
 
