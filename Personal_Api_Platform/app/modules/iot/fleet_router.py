@@ -1,6 +1,7 @@
 """Heatpress IoT Fleet Service & Routers for PAP Main API (/api/v1/iot/fleet/* and /api/devices/*)."""
 
 from datetime import datetime, timezone
+import json
 import time
 from typing import Any, Optional
 
@@ -8,6 +9,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response,
 from pydantic import BaseModel, field_validator
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.permissions import Principal
 from app.core.security import generate_device_credential
@@ -864,12 +866,12 @@ def eternal_overview(
     except Exception:
         fleet_stats = {}
 
-    nodered_base = (getattr(get_settings(), "NODERED_URL", None) or "http://nodered:1880").rstrip("/")
     nodered_ok = False
     nodered_dashboards = ["server", "eternal", "pt"]
     try:
         import urllib.request as _nr_req
-        with _nr_req.urlopen(f"{nodered_base}/api/dash/health", timeout=0.8) as _nr_resp:
+        nodered_base = (getattr(get_settings(), "NODERED_URL", None) or "http://nodered:1880").rstrip("/")
+        with _nr_req.urlopen(f"{nodered_base}/api/dash/health", timeout=0.5) as _nr_resp:
             if 200 <= _nr_resp.status < 300:
                 _nr_data = json.loads(_nr_resp.read().decode("utf-8"))
                 nodered_ok = bool(_nr_data.get("ok"))
