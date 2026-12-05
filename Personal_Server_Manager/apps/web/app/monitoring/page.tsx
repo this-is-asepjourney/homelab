@@ -328,7 +328,7 @@ scrape_configs:
             </span>
           </div>
           <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-            Telemetri real-time host Ubuntu (CPU, RAM, Swap, Disk I/O), matriks 18 container ekosistem Homelab, dan integrasi Prometheus/Grafana.
+            Telemetri real-time host Ubuntu (CPU, RAM, Swap, Disk I/O), matriks container ekosistem Homelab, dan integrasi Prometheus/Node-RED.
           </p>
         </div>
 
@@ -374,16 +374,16 @@ scrape_configs:
       {/* Homelab Observability Quick-Launch Bar */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <a
-          href={buildServiceUrl('grafana', 3000)}
+          href={`${buildServiceUrl('nodered', 1880)}/dashboard`}
           target="_blank"
           rel="noreferrer"
-          className="p-3.5 rounded-xl border border-border bg-card hover:border-amber-500/40 transition-all flex items-center justify-between group"
+          className="p-3.5 rounded-xl border border-border bg-card hover:border-rose-500/40 transition-all flex items-center justify-between group"
         >
           <div>
-            <div className="text-xs font-bold text-foreground group-hover:text-amber-400 transition-colors">Grafana Dashboards</div>
-            <div className="text-[11px] font-mono text-gray-500">grafana.homelab (:3000)</div>
+            <div className="text-xs font-bold text-foreground group-hover:text-rose-400 transition-colors">Node-RED Dashboards</div>
+            <div className="text-[11px] font-mono text-gray-500">nodered.homelab/dashboard (:1880)</div>
           </div>
-          <ExternalLink className="w-4 h-4 text-gray-400 group-hover:text-amber-400" />
+          <ExternalLink className="w-4 h-4 text-gray-400 group-hover:text-rose-400" />
         </a>
 
         <a

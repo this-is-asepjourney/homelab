@@ -708,8 +708,8 @@ export default function SettingsPage() {
             <span className="text-foreground font-bold">Port 80</span>
           </div>
           <div className="p-3 rounded-lg border border-border bg-background">
-            <span className="text-gray-400 block text-[10px]">Grafana</span>
-            <span className="text-foreground font-bold">Port 3001</span>
+            <span className="text-gray-400 block text-[10px]">Node-RED Dashboards</span>
+            <span className="text-foreground font-bold">Port 1880</span>
           </div>
           <div className="p-3 rounded-lg border border-border bg-background">
             <span className="text-gray-400 block text-[10px]">Uptime Kuma</span>

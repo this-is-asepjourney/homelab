@@ -102,7 +102,7 @@ DEFAULT_HOSTS_TEMPLATE = """# Homelab Local DNS Static Hosts Mapping
 192.168.25.105 psm.homelab
 192.168.25.105 psm-api.homelab
 192.168.25.105 nextcloud.homelab
-192.168.25.105 grafana.homelab
+192.168.25.105 nodered.homelab
 192.168.25.105 prometheus.homelab
 192.168.25.105 kuma.homelab
 192.168.25.105 uptime.homelab
@@ -116,7 +116,7 @@ DEFAULT_HOSTS_TEMPLATE = """# Homelab Local DNS Static Hosts Mapping
 100.78.113.53 psm.tailscale.homelab
 100.78.113.53 psm-api.tailscale.homelab
 100.78.113.53 nextcloud.tailscale.homelab
-100.78.113.53 grafana.tailscale.homelab
+100.78.113.53 nodered.tailscale.homelab
 100.78.113.53 prometheus.tailscale.homelab
 100.78.113.53 kuma.tailscale.homelab
 100.78.113.53 uptime.tailscale.homelab
@@ -133,7 +133,7 @@ BUILTIN_SERVICES = [
     {"domain": "psm.homelab", "target": "psm-web:3005", "type": "Console", "desc": "Personal Server Manager"},
     {"domain": "psm-api.homelab", "target": "psm-api:8000", "type": "Control Plane API", "desc": "PSM Operations API"},
     {"domain": "nextcloud.homelab", "target": "nextcloud:80", "type": "Cloud Storage", "desc": "Nextcloud Personal Drive"},
-    {"domain": "grafana.homelab", "target": "grafana:3000", "type": "Monitoring", "desc": "Grafana Visualizations"},
+    {"domain": "nodered.homelab", "target": "nodered:1880", "type": "Monitoring", "desc": "Node-RED Dashboards & IoT Flows"},
     {"domain": "prometheus.homelab", "target": "prometheus:9090", "type": "Metrics", "desc": "Prometheus TSDB"},
     {"domain": "kuma.homelab", "target": "uptime-kuma:3001", "type": "Health Check", "desc": "Uptime Kuma Hub"},
     {"domain": "cadvisor.homelab", "target": "cadvisor:8080", "type": "Container Metrics", "desc": "cAdvisor Container Inspector"},

@@ -521,7 +521,7 @@ class BackupService:
 
     @classmethod
     def _collect_configs(cls, out_dir: Path) -> List[Dict[str, Any]]:
-        """Collects real Homelab Docker Compose, CoreDNS, Nginx Router, Prometheus, Grafana, Mosquitto & Telegraf configs."""
+        """Collects real Homelab Docker Compose, CoreDNS, Nginx Router, Prometheus, Node-RED, Mosquitto & Telegraf configs."""
         collected: List[Dict[str, Any]] = []
         repo_root = Path(__file__).resolve().parents[4]
 
@@ -553,11 +553,11 @@ class BackupService:
                 except Exception as e:
                     logger.debug("Config collect skip %s: %s", p, e)
 
-        # Directory trees: CoreDNS, Nginx Router (+ maintenance HTML), and Grafana Provisioning
+        # Directory trees: CoreDNS, Nginx Router (+ maintenance HTML), and Node-RED Dashboards/Flows
         dir_groups = [
             ("dns", [Path("/app/dns"), repo_root / "dns", Path("../dns"), Path("dns")], "*"),
             ("router", [Path("/app/router"), repo_root / "router", Path("../router"), Path("router")], "*"),
-            ("grafana_provisioning", [Path("/app/grafana/provisioning"), repo_root / "grafana" / "provisioning", Path("../grafana/provisioning")], "*"),
+            ("nodered_dashboards", [Path("/app/nodered"), repo_root / "nodered", Path("../nodered")], "*"),
         ]
 
         for subdir_name, candidates, pattern in dir_groups:
@@ -939,7 +939,7 @@ class BackupService:
             "pipeline_architecture": [
                 "1. Database Discovery (PostgreSQL 16 + MySQL 8.4 + PAP Database Registry)",
                 "2. Low-Priority SQL Export (nice/ionice pg_dump & mysqldump, excluding server_metrics noise)",
-                "3. Infrastructure Configs (docker-compose, redacted .env, CoreDNS, Nginx VHosts, Prometheus, Grafana, MQTT, Telegraf)",
+                "3. Infrastructure Configs (docker-compose, redacted .env, CoreDNS, Nginx VHosts, Prometheus, Node-RED, MQTT, Telegraf)",
                 "4. PAP Central Registry & PSM Workspace Coordination",
                 "5. Compressed .tar.gz + SHA-256 Integrity Verification",
                 "6. Off-Container Replication to MinIO S3 Vault (s3://backups/pap/)",

@@ -26,16 +26,16 @@ class DockerService:
                 "memory_limit_mb": 256.0,
             },
         },
-        "grafana": {
-            "id": "grafana",
-            "name": "grafana",
-            "image": "grafana/grafana:latest",
+        "nodered": {
+            "id": "nodered",
+            "name": "nodered",
+            "image": "nodered/node-red:latest",
             "state": "running",
             "status": "Up",
             "stats": {
-                "cpu_percent": 2.1,
-                "memory_usage_mb": 112.0,
-                "memory_limit_mb": 512.0,
+                "cpu_percent": 1.4,
+                "memory_usage_mb": 68.0,
+                "memory_limit_mb": 256.0,
             },
         },
     }

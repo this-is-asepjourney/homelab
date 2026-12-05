@@ -1,0 +1,1481 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Homelab Node-RED Dashboards — Server, Eternal IoT & PT Produksi</title>
+  <style>
+    :root {
+      --bg: #080d1a;
+      --bg-panel: #0f172a;
+      --bg-card: #111c33;
+      --bg-input: #0b1325;
+      --border: #1e293b;
+      --border-hi: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --dim: #64748b;
+      --blue: #38bdf8;
+      --emerald: #10b981;
+      --amber: #f59e0b;
+      --rose: #f43f5e;
+      --purple: #a78bfa;
+      --cyan: #22d3ee;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-size: 13.5px;
+      line-height: 1.45;
+    }
+    a { color: var(--blue); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    code {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid var(--border);
+      padding: 1px 6px;
+      border-radius: 5px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 12px;
+      color: #bae6fd;
+    }
+
+    /* Header */
+    .topbar {
+      position: sticky; top: 0; z-index: 40;
+      background: rgba(8, 13, 26, 0.92);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 18px;
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 12px; flex-wrap: wrap;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-logo {
+      width: 34px; height: 34px; border-radius: 9px;
+      display: grid; place-items: center; font-size: 18px;
+      background: linear-gradient(135deg, rgba(244,63,94,0.22), rgba(56,189,248,0.22));
+      border: 1px solid rgba(244,63,94,0.45);
+    }
+    .brand-title { font-weight: 800; font-size: 15px; color: #f8fafc; letter-spacing: -0.01em; }
+    .brand-sub { font-size: 11px; color: var(--muted); }
+
+    .nav-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab-btn {
+      border: 1px solid var(--border);
+      background: var(--bg-panel);
+      color: var(--muted);
+      padding: 7px 13px;
+      border-radius: 9px;
+      cursor: pointer;
+      font-weight: 700; font-size: 12.5px;
+      transition: all 0.15s ease;
+    }
+    .tab-btn:hover { color: #fff; border-color: var(--border-hi); }
+    .tab-btn.active {
+      background: linear-gradient(135deg, rgba(56,189,248,0.2), rgba(16,185,129,0.16));
+      border-color: rgba(56,189,248,0.6);
+      color: #f8fafc;
+      box-shadow: 0 0 0 1px rgba(56,189,248,0.15);
+    }
+
+    .controls-right { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+    .btn, select, input {
+      background: var(--bg-input);
+      color: var(--text);
+      border: 1px solid var(--border-hi);
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 12px;
+      outline: none;
+    }
+    .btn { cursor: pointer; font-weight: 600; transition: 0.15s; display: inline-flex; align-items: center; gap: 5px; }
+    .btn:hover { border-color: var(--blue); color: #fff; }
+    .btn-primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    .btn-primary:hover { background: #0369a1; }
+    .btn-emerald { background: rgba(16,185,129,0.16); border-color: rgba(16,185,129,0.5); color: #6ee7b7; }
+    .btn-amber { background: rgba(245,158,11,0.14); border-color: rgba(245,158,11,0.45); color: #fcd34d; }
+    .btn-rose { background: rgba(244,63,94,0.14); border-color: rgba(244,63,94,0.45); color: #fda4af; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      border: 1px solid var(--border); background: var(--bg-panel); color: var(--muted);
+    }
+    .pill-ok { background: rgba(16,185,129,0.15); border-color: rgba(16,185,129,0.45); color: #6ee7b7; }
+    .pill-warn { background: rgba(245,158,11,0.15); border-color: rgba(245,158,11,0.45); color: #fcd34d; }
+    .pill-bad { background: rgba(244,63,94,0.16); border-color: rgba(244,63,94,0.5); color: #fda4af; }
+    .pill-blue { background: rgba(56,189,248,0.14); border-color: rgba(56,189,248,0.45); color: #7dd3fc; }
+
+    /* Layout */
+    .container { max-width: 1520px; margin: 0 auto; padding: 14px 18px 38px; }
+    .tab-view { display: none; }
+    .tab-view.active { display: block; }
+
+    .toolbar {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-bottom: 14px;
+      display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; min-width: 120px; }
+    .field label { font-size: 11px; color: var(--muted); font-weight: 600; }
+
+    .row-title {
+      font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em;
+      color: var(--blue);
+      margin: 18px 0 9px;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .row-title::after {
+      content: ""; flex: 1; height: 1px; background: linear-gradient(90deg, var(--border-hi), transparent);
+    }
+
+    .grid-kpi-5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+    .grid-kpi-6 { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+    .grid-kpi-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+    .grid-12-8 { display: grid; grid-template-columns: 1.45fr 1fr; gap: 12px; }
+
+    @media (max-width: 1180px) {
+      .grid-kpi-5, .grid-kpi-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .grid-12-8 { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 780px) {
+      .grid-kpi-5, .grid-kpi-6, .grid-kpi-4, .grid-2, .grid-3 { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      position: relative;
+      overflow: hidden;
+    }
+    .card-hd {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 8px;
+    }
+    .card-title { font-size: 12.5px; font-weight: 700; color: #f1f5f9; }
+    .card-sub { font-size: 11px; color: var(--dim); }
+
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 11px;
+      padding: 11px 13px;
+      display: flex; flex-direction: column; justify-content: space-between;
+      min-height: 86px;
+    }
+    .stat-card.bg-good { background: linear-gradient(145deg, rgba(16,185,129,0.22), rgba(15,23,42,0.95)); border-color: rgba(16,185,129,0.45); }
+    .stat-card.bg-warn { background: linear-gradient(145deg, rgba(245,158,11,0.22), rgba(15,23,42,0.95)); border-color: rgba(245,158,11,0.45); }
+    .stat-card.bg-bad { background: linear-gradient(145deg, rgba(244,63,94,0.24), rgba(15,23,42,0.95)); border-color: rgba(244,63,94,0.5); }
+    .stat-card.bg-blue { background: linear-gradient(145deg, rgba(56,189,248,0.18), rgba(15,23,42,0.95)); border-color: rgba(56,189,248,0.4); }
+    .stat-lbl { font-size: 11px; color: var(--muted); font-weight: 600; }
+    .stat-val { font-size: 20px; font-weight: 800; color: #f8fafc; margin-top: 4px; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+    .stat-foot { font-size: 10.5px; color: var(--dim); margin-top: 4px; }
+
+    /* Charts */
+    .chart-box { width: 100%; min-height: 195px; position: relative; }
+    .gauge-box { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 14px; min-height: 150px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 6px; font-size: 11px; color: var(--muted); }
+    .legend-item { display: inline-flex; align-items: center; gap: 5px; }
+    .legend-dot { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+
+    /* Horizontal Bar Gauge */
+    .hbar-list { display: flex; flex-direction: column; gap: 9px; }
+    .hbar-row { display: flex; flex-direction: column; gap: 3px; }
+    .hbar-meta { display: flex; justify-content: space-between; font-size: 11.5px; gap: 8px; }
+    .hbar-track { height: 9px; border-radius: 999px; background: #0a1020; border: 1px solid var(--border); overflow: hidden; }
+    .hbar-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
+
+    /* Tables */
+    .tbl-wrap { width: 100%; overflow-x: auto; max-height: 360px; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { text-align: left; padding: 7px 9px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+    th {
+      position: sticky; top: 0; background: #0d1529; color: var(--muted);
+      font-size: 11px; text-transform: uppercase; letter-spacing: 0.03em; z-index: 2;
+    }
+    tbody tr:hover { background: rgba(56,189,248,0.06); }
+
+    /* MQTT feed */
+    .mqtt-feed { max-height: 230px; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; }
+    .mqtt-item {
+      background: var(--bg-input); border: 1px solid var(--border); border-radius: 8px;
+      padding: 7px 10px; font-size: 11.5px;
+    }
+    .mqtt-top { display: flex; justify-content: space-between; color: var(--cyan); font-weight: 700; margin-bottom: 3px; }
+    .mqtt-body { font-family: ui-monospace, monospace; font-size: 11px; color: #cbd5e1; white-space: pre-wrap; word-break: break-all; }
+
+    /* Tooltip */
+    #chart-tooltip {
+      position: fixed; pointer-events: none; z-index: 100; display: none;
+      background: rgba(8, 13, 26, 0.95); border: 1px solid var(--border-hi);
+      border-radius: 8px; padding: 7px 10px; font-size: 11.5px; color: #f8fafc;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.45); max-width: 290px;
+    }
+
+    details.collapse-row {
+      margin-top: 16px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 14px;
+    }
+    details.collapse-row summary {
+      cursor: pointer; font-weight: 700; color: var(--blue); font-size: 12.5px;
+      list-style: none; display: flex; align-items: center; justify-content: space-between;
+    }
+    .empty-msg { color: var(--dim); font-size: 12px; padding: 20px 8px; text-align: center; }
+    .toast {
+      position: fixed; bottom: 18px; right: 18px; z-index: 99;
+      background: #0f172a; border: 1px solid var(--blue); color: #f8fafc;
+      padding: 9px 14px; border-radius: 10px; font-size: 12.5px; display: none;
+      box-shadow: 0 10px 26px rgba(0,0,0,0.5);
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-logo">🔴</div>
+      <div>
+        <div class="brand-title">Homelab Observability • Node-RED</div>
+        <div class="brand-sub">Pengganti Grafana Ringan (&le;256MB RAM) &bull; Prometheus + PAP Core + Mosquitto MQTT</div>
+      </div>
+    </div>
+
+    <nav class="nav-tabs">
+      <button class="tab-btn active" id="btn-tab-server" onclick="switchTab('server', true)">🖥️ Server &amp; Anggaran</button>
+      <button class="tab-btn" id="btn-tab-eternal" onclick="switchTab('eternal', true)">🕒 Eternal IoT</button>
+      <button class="tab-btn" id="btn-tab-pt" onclick="switchTab('pt', true)">🏭 PT Industrial IoT</button>
+    </nav>
+
+    <div class="controls-right">
+      <span class="pill" id="hdr-sync-pill">Memuat...</span>
+      <select id="sel-refresh" onchange="setAutoRefresh(this.value)" title="Auto refresh">
+        <option value="0">Auto: OFF</option>
+        <option value="10000" selected>Auto: 10s</option>
+        <option value="30000">Auto: 30s</option>
+        <option value="60000">Auto: 1m</option>
+        <option value="300000">Auto: 5m</option>
+      </select>
+      <button class="btn btn-primary" onclick="refreshCurrent(true)">🔄 Refresh</button>
+      <a class="btn" href="/" target="_blank" title="Buka Editor Visual Node-RED">⚙️ Flow Editor</a>
+      <a class="btn" id="hdr-pap-link" href="http://homelab" target="_blank">🛡️ PAP Core</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== TAB 1: UBUNTU SERVER & ANGGARAN ==================== -->
+    <section id="view-server" class="tab-view active">
+      <div class="toolbar">
+        <div class="field">
+          <label>Tarif PLN (Rp/kWh)</label>
+          <select id="cfg-tarif-preset" onchange="onTarifPresetChange(this.value)">
+            <option value="1699.53">1699.53 (R-2/3 &ge;3500VA)</option>
+            <option value="1444.70">1444.70 (R-1 1300-2200VA)</option>
+            <option value="1352">1352.00 (R-1 900VA RTM)</option>
+            <option value="996.74">996.74 (Bisnis/Industri)</option>
+            <option value="custom">Custom...</option>
+          </select>
+        </div>
+        <div class="field" style="min-width:95px;">
+          <label>Nilai Rp/kWh</label>
+          <input id="cfg-tarif" type="number" step="0.01" value="1699.53" style="width:105px;" />
+        </div>
+        <div class="field" style="min-width:95px;">
+          <label>Daya Dasar (W)</label>
+          <input id="cfg-base-w" type="number" step="1" min="0" value="12" style="width:95px;" />
+        </div>
+        <div class="field">
+          <label>Efisiensi PSU</label>
+          <select id="cfg-psu-eff">
+            <option value="0.80">0.80 (80% Standard)</option>
+            <option value="0.85" selected>0.85 (80+ Bronze)</option>
+            <option value="0.90">0.90 (80+ Gold)</option>
+            <option value="0.92">0.92 (80+ Platinum)</option>
+            <option value="1.0">1.00 (Direct/Ideal)</option>
+          </select>
+        </div>
+        <div class="field" style="min-width:95px;">
+          <label>CPU TDP Fallback (W)</label>
+          <input id="cfg-tdp" type="number" step="1" min="6" value="35" style="width:105px;" />
+        </div>
+        <div class="field" style="min-width:110px;">
+          <label>Internet/Bln (Rp)</label>
+          <input id="cfg-internet" type="number" step="1000" min="0" value="0" style="width:115px;" />
+        </div>
+        <div class="field" style="min-width:110px;">
+          <label>Domain/Lain (Rp)</label>
+          <input id="cfg-domain" type="number" step="1000" min="0" value="0" style="width:115px;" />
+        </div>
+        <div class="field" style="min-width:120px;">
+          <label>Target Anggaran (Rp)</label>
+          <input id="cfg-budget" type="number" step="5000" min="1000" value="150000" style="width:125px;" />
+        </div>
+        <div class="field" style="min-width:95px;">
+          <label>Rentang Grafik</label>
+          <select id="cfg-srv-range" onchange="loadServer()">
+            <option value="1h">1 Jam</option>
+            <option value="6h">6 Jam</option>
+            <option value="24h" selected>24 Jam</option>
+            <option value="7d">7 Hari</option>
+            <option value="30d">30 Hari</option>
+          </select>
+        </div>
+        <button class="btn btn-primary" onclick="saveServerPrefsAndLoad()">💾 Terapkan</button>
+      </div>
+
+      <div class="row-title">Ringkasan Anggaran &amp; Pengeluaran Bulanan Server</div>
+      <div class="grid-kpi-5" id="srv-row1-kpis"></div>
+
+      <div class="row-title">Rincian Komponen Biaya &amp; Daya Listrik Real-Time</div>
+      <div class="grid-kpi-6" id="srv-row2-kpis" style="margin-bottom:12px;"></div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <span class="card-title">Rincian Komponen Biaya Bulanan (Rp/Bulan)</span>
+            <span class="card-sub">CPU + Dasar + PSU + Tetap</span>
+          </div>
+          <div id="srv-cost-breakdown" class="hbar-list"></div>
+        </div>
+        <div class="card">
+          <div class="card-hd">
+            <span class="card-title">Tren Daya Listrik: Wall Power vs CPU Package (Watt)</span>
+            <span class="card-sub" id="srv-power-now-lbl">-- W</span>
+          </div>
+          <div id="chart-srv-power" class="chart-box"></div>
+        </div>
+      </div>
+
+      <div class="row-title">Realisasi Energi &amp; Biaya Listrik (24 Jam / 7 Hari / 30 Hari)</div>
+      <div class="grid-kpi-6" id="srv-row3-realized"></div>
+
+      <div class="row-title">Atribusi Biaya Listrik &amp; Pemakaian RAM per Container Docker</div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd">
+            <span class="card-title">Estimasi Biaya Listrik CPU per Container (Rp/Bulan)</span>
+            <span class="card-sub">Proporsi CPU 1h terakhir</span>
+          </div>
+          <div id="srv-container-costs" class="hbar-list"></div>
+        </div>
+        <div class="card">
+          <div class="card-hd">
+            <span class="card-title">Docker Container Memory Working Set (MiB)</span>
+            <span class="card-sub">Top 8 container</span>
+          </div>
+          <div id="chart-srv-cmem" class="chart-box"></div>
+        </div>
+      </div>
+
+      <div class="row-title">Kesehatan Hardware &amp; Jaringan Server Ubuntu</div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd"><span class="card-title">CPU Usage (%)</span><span class="card-sub" id="srv-cpu-now">--%</span></div>
+          <div id="chart-srv-cpu" class="chart-box"></div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><span class="card-title">RAM Usage (%)</span><span class="card-sub" id="srv-ram-now">--%</span></div>
+          <div id="chart-srv-ram" class="chart-box"></div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><span class="card-title">Disk Usage (%)</span><span class="card-sub" id="srv-disk-now">--%</span></div>
+          <div id="chart-srv-disk" class="chart-box"></div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><span class="card-title">CPU Temperature (&deg;C)</span><span class="card-sub" id="srv-temp-now">-- &deg;C</span></div>
+          <div id="chart-srv-temp" class="chart-box"></div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><span class="card-title">Network Download (Mbps)</span><span class="card-sub" id="srv-rx-now">-- Mbps</span></div>
+          <div id="chart-srv-rx" class="chart-box"></div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><span class="card-title">Network Upload (Mbps)</span><span class="card-sub" id="srv-tx-now">-- Mbps</span></div>
+          <div id="chart-srv-tx" class="chart-box"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 2: ETERNAL IOT ==================== -->
+    <section id="view-eternal" class="tab-view">
+      <div class="toolbar">
+        <div class="field">
+          <label>Perangkat Eternal</label>
+          <select id="et-serial" onchange="loadEternal()">
+            <option value="ETL-ESP32-001">ETL-ESP32-001</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Periode Rekap</label>
+          <select id="et-period" onchange="loadEternal()">
+            <option value="today">Hari Ini</option>
+            <option value="7d" selected>7 Hari Terakhir</option>
+            <option value="30d">30 Hari Terakhir</option>
+          </select>
+        </div>
+        <div class="field" style="min-width:170px;">
+          <label>Cari Pekerja / UID</label>
+          <input id="et-search" type="text" placeholder="Nama / UID..." onkeydown="if(event.key==='Enter')loadEternal()" />
+        </div>
+        <button class="btn btn-primary" onclick="loadEternal()">🔍 Terapkan</button>
+        <div style="flex:1;"></div>
+        <button class="btn btn-amber" onclick="sendEternalCmd('sync_users')">💳 Sync Whitelist ESP32</button>
+        <button class="btn btn-emerald" onclick="sendEternalCmd('checkin')">🟢 Remote Check-In</button>
+        <button class="btn btn-rose" onclick="sendEternalCmd('checkout')">🔴 Remote Check-Out</button>
+        <a class="btn" id="et-crud-link" href="http://absensi.homelab" target="_blank">👥 Kelola Karyawan (PAP)</a>
+      </div>
+
+      <div class="row-title">Status Perangkat &amp; Absensi Aktif</div>
+      <div class="grid-kpi-6" id="et-row1-kpis" style="grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));"></div>
+
+      <div class="row-title">Absensi Kerja &amp; Rekap Jam Kerja</div>
+      <div class="grid-kpi-5" id="et-row2-kpis" style="margin-bottom:12px;"></div>
+      <div class="grid-2" style="margin-bottom:12px;">
+        <div class="card">
+          <div class="card-hd"><span class="card-title">Aktivitas Sesi Harian (Periode Terpilih)</span><span class="card-sub">Sesi &amp; Jam Kerja</span></div>
+          <div id="chart-et-daily" class="chart-box"></div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><span class="card-title">Rekap Jam Kerja per Pekerja</span><span class="card-sub" id="et-emp-count">-- pekerja</span></div>
+          <div class="tbl-wrap" id="tbl-et-workers"></div>
+        </div>
+      </div>
+      <div class="grid-12-8">
+        <div class="card">
+          <div class="card-hd"><span class="card-title">Rekap Sesi Absensi Kerja</span><span class="card-sub" id="et-sess-count">-- sesi</span></div>
+          <div class="tbl-wrap" id="tbl-et-sessions"></div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><span class="card-title">Log Tap NFC Terbaru</span><span class="card-sub">50 log terakhir</span></div>
+          <div class="tbl-wrap" id="tbl-et-logs"></div>
+        </div>
+      </div>
+
+      <div class="row-title">Suhu &amp; Kelembapan Ruangan Kerja (DHT11)</div>
+      <div class="grid-kpi-4" id="et-sensor-gauges" style="margin-bottom:12px;"></div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd"><span class="card-title">Tren Suhu &amp; Heat Index (&deg;C)</span><span class="card-sub">Riwayat telemetry PG</span></div>
+          <div id="chart-et-temp" class="chart-box"></div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><span class="card-title">Tren Kelembapan (%)</span><span class="card-sub">Riwayat telemetry PG</span></div>
+          <div id="chart-et-hum" class="chart-box"></div>
+        </div>
+      </div>
+
+      <div class="row-title">Informasi Perangkat &amp; Stream MQTT Live (Node-RED)</div>
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-hd"><span class="card-title">Perangkat Terdaftar (PostgreSQL eternal_iot)</span></div>
+          <div class="tbl-wrap" id="tbl-et-devices"></div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><span class="card-title">Live Mosquitto MQTT (/SysCtrl, /Eternal/#)</span><span class="card-sub" id="et-mqtt-ts">--</span></div>
+          <div class="mqtt-feed" id="et-mqtt-feed"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TAB 3: PT INDUSTRIAL IOT ==================== -->
+    <section id="view-pt" class="tab-view">
+      <div class="toolbar">
+        <div class="field" style="min-width:180px;">
+          <label>Mesin Produksi</label>
+          <select id="pt-machine" onchange="loadPt()">
+            <option value=".*">Semua Mesin (All)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Rentang Waktu</label>
+          <select id="pt-range" onchange="loadPt()">
+            <option value="1h">1 Jam Terakhir</option>
+            <option value="6h" selected>6 Jam Terakhir</option>
+            <option value="24h">24 Jam Terakhir</option>
+          </select>
+        </div>
+        <button class="btn btn-primary" onclick="loadPt()">🔄 Muat PT IoT</button>
+      </div>
+
+      <div class="row-title">Ringkasan Produksi &amp; Status Fleet PT</div>
+      <div class="grid-kpi-6" id="pt-row1-kpis"></div>
+
+      <div class="row-title">Visualisasi Live: Suhu, Utilisasi &amp; Distribusi Output</div>
+      <div class="grid-kpi-4" id="pt-row2-visuals"></div>
+
+      <div class="row-title">Tren Realtime: Suhu Heat Press, Produksi &amp; Timeline Status</div>
+      <div class="grid-2" style="margin-bottom:12px;">
+        <div class="card">
+          <div class="card-hd"><span class="card-title">Suhu Heat Press: Aktual (PV) vs Target (SV)</span><span class="card-sub">Putus-putus = SV</span></div>
+          <div id="chart-pt-temp" class="chart-box"></div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><span class="card-title">Produksi (CUR_CYCLE) &amp; Kecepatan (press/menit)</span><span class="card-sub">Kurva = Cycle &bull; Batang = RPM</span></div>
+          <div id="chart-pt-prod" class="chart-box"></div>
+        </div>
+      </div>
+      <div class="grid-12-8">
+        <div class="card">
+          <div class="card-hd"><span class="card-title">Timeline Status Mesin (ONLINE / OFFLINE)</span></div>
+          <div id="chart-pt-timeline" class="chart-box"></div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><span class="card-title">Deviasi Suhu (PV - SV &deg;C)</span><span class="card-sub">Ideal &asymp; 0&deg;C</span></div>
+          <div id="chart-pt-diff" class="chart-box"></div>
+        </div>
+      </div>
+
+      <div class="row-title">Daftar Mesin Produksi PT &amp; Alert Konflik (Unik per MAC)</div>
+      <div class="card" style="margin-bottom:12px;">
+        <div class="card-hd"><span class="card-title">Status &amp; Telemetri Mesin Produksi</span><span class="card-sub" id="pt-mach-count">-- mesin</span></div>
+        <div class="tbl-wrap" id="tbl-pt-machines"></div>
+      </div>
+      <div class="card">
+        <div class="card-hd"><span class="card-title">Daftar Alert Konflik &amp; Duplikasi Perangkat</span><span class="card-sub" id="pt-alert-count">0 alert</span></div>
+        <div class="tbl-wrap" id="tbl-pt-alerts"></div>
+      </div>
+
+      <div class="row-title">Runtime &amp; Detail Perangkat</div>
+      <div class="grid-12-8">
+        <div class="card">
+          <div class="card-hd"><span class="card-title">Runtime Mesin (Power / Motor / Active Time)</span></div>
+          <div id="pt-runtime-bars" class="hbar-list"></div>
+        </div>
+        <div class="card">
+          <div class="card-hd"><span class="card-title">Detail Perangkat &amp; Parameter Teaching (STI/TRI/DLY)</span></div>
+          <div class="tbl-wrap" id="tbl-pt-detail"></div>
+        </div>
+      </div>
+
+      <details class="collapse-row" id="pt-collector-details">
+        <summary>
+          <span>🔌 Kesehatan Jembatan pt-mqtt-collector (PT 10.109.25.97 &rarr; Rumah) &amp; Live MQTT</span>
+          <span class="pill" id="pt-col-pill">Klik untuk buka</span>
+        </summary>
+        <div style="margin-top:12px;">
+          <div class="grid-kpi-6" id="pt-col-kpis" style="margin-bottom:12px;"></div>
+          <div class="grid-3">
+            <div class="card">
+              <div class="card-hd"><span class="card-title">Throughput (msg/menit)</span></div>
+              <div id="chart-pt-col-thru" class="chart-box"></div>
+            </div>
+            <div class="card">
+              <div class="card-hd"><span class="card-title">Pending Buffer Queue &amp; Flush</span></div>
+              <div id="chart-pt-col-buf" class="chart-box"></div>
+            </div>
+            <div class="card">
+              <div class="card-hd"><span class="card-title">Live PT MQTT (company/pt/_collector/#)</span></div>
+              <div class="mqtt-feed" id="pt-mqtt-feed"></div>
+            </div>
+          </div>
+        </div>
+      </details>
+    </section>
+  </main>
+
+  <div id="chart-tooltip"></div>
+  <div id="toast" class="toast"></div>
+
+  <script>
+    const PALETTE = ['#38bdf8', '#10b981', '#f59e0b', '#a78bfa', '#f43f5e', '#22d3ee', '#fb923c', '#34d399', '#818cf8', '#e879f9'];
+    const STORAGE_KEY = 'homelab_nodered_server_budget_v1';
+
+    const STATE = {
+      tab: 'server',
+      refreshMs: 10000,
+      timerId: null,
+      tickId: null,
+      eternalWorking: false,
+      eternalElapsedSec: 0,
+      lastServerData: null,
+      lastEternalData: null,
+      lastPtData: null
+    };
+
+    function esc(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+    function fmtRp(v, dec = 0) {
+      if (v === null || v === undefined || !Number.isFinite(Number(v))) return '–';
+      return 'Rp ' + Number(v).toLocaleString('id-ID', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    }
+    function fmtNum(v, dec = 1, unit = '') {
+      if (v === null || v === undefined || !Number.isFinite(Number(v))) return '–';
+      return Number(v).toLocaleString('id-ID', { minimumFractionDigits: dec, maximumFractionDigits: dec }) + (unit ? ' ' + unit : '');
+    }
+    function fmtHms(sec) {
+      sec = Math.max(0, Math.floor(Number(sec) || 0));
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      return [h, m, s].map(n => String(n).padStart(2, '0')).join(':');
+    }
+    function fmtDur(sec) {
+      sec = Math.max(0, Math.floor(Number(sec) || 0));
+      const d = Math.floor(sec / 86400);
+      const h = Math.floor((sec % 86400) / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      if (d > 0) return `${d}h ${h}j ${m}m`;
+      if (h > 0) return `${h}j ${m}m ${s}d`;
+      if (m > 0) return `${m}m ${s}d`;
+      return `${s}d`;
+    }
+    function fmtBytes(b) {
+      b = Number(b) || 0;
+      if (b < 1024) return b + ' B';
+      if (b < 1048576) return (b / 1024).toFixed(1) + ' KB';
+      return (b / 1048576).toFixed(1) + ' MB';
+    }
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.display = 'block';
+      clearTimeout(el._t);
+      el._t = setTimeout(() => { el.style.display = 'none'; }, 3500);
+    }
+
+    // Dynamic host links (LAN / Tailscale / .homelab)
+    function initHostLinks() {
+      const h = (window.location.hostname || '').toLowerCase();
+      const papLink = document.getElementById('hdr-pap-link');
+      const etCrud = document.getElementById('et-crud-link');
+      if (h.endsWith('.tailscale.homelab')) {
+        papLink.href = 'http://api.tailscale.homelab';
+        etCrud.href = 'http://absensi.tailscale.homelab';
+      } else if (h.endsWith('.homelab')) {
+        papLink.href = 'http://homelab';
+        etCrud.href = 'http://absensi.homelab';
+      } else {
+        const ip = h || '192.168.25.105';
+        papLink.href = `http://${ip}:8000`;
+        etCrud.href = `http://${ip}:8000/eternal`;
+      }
+    }
+
+    function detectInitialTab() {
+      const p = (window.location.pathname || '').toLowerCase();
+      const hash = (window.location.hash || '').replace('#', '').toLowerCase();
+      if (p.includes('/eternal') || hash === 'eternal') return 'eternal';
+      if (p.includes('/pt') || hash === 'pt') return 'pt';
+      return 'server';
+    }
+
+    function switchTab(tab, pushUrl) {
+      STATE.tab = tab;
+      ['server', 'eternal', 'pt'].forEach(t => {
+        document.getElementById('view-' + t).classList.toggle('active', t === tab);
+        document.getElementById('btn-tab-' + t).classList.toggle('active', t === tab);
+      });
+      if (pushUrl && window.history && window.history.replaceState) {
+        const targetPath = '/dashboard/' + tab;
+        if (window.location.pathname !== targetPath) {
+          window.history.replaceState(null, '', targetPath);
+        }
+      }
+      refreshCurrent(true);
+    }
+
+    function setAutoRefresh(msStr) {
+      STATE.refreshMs = parseInt(msStr, 10) || 0;
+      if (STATE.timerId) clearInterval(STATE.timerId);
+      if (STATE.refreshMs > 0) {
+        STATE.timerId = setInterval(() => refreshCurrent(false), STATE.refreshMs);
+      }
+    }
+
+    function refreshCurrent() {
+      if (STATE.tab === 'server') return loadServer();
+      if (STATE.tab === 'eternal') return loadEternal();
+      if (STATE.tab === 'pt') return loadPt();
+    }
+
+    // Tooltip helpers
+    const tipEl = document.getElementById('chart-tooltip');
+    function showTip(evt, html) {
+      tipEl.innerHTML = html;
+      tipEl.style.display = 'block';
+      const x = Math.min(window.innerWidth - 300, evt.clientX + 12);
+      const y = Math.min(window.innerHeight - 130, evt.clientY + 12);
+      tipEl.style.left = Math.max(8, x) + 'px';
+      tipEl.style.top = Math.max(8, y) + 'px';
+    }
+    function hideTip() { tipEl.style.display = 'none'; }
+
+    // ==================== SVG CHART ENGINE ====================
+    function renderLineChart(containerId, seriesList, opts = {}) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      const valid = (seriesList || []).filter(s => s && Array.isArray(s.points) && s.points.some(p => p[1] !== null));
+      if (!valid.length) {
+        el.innerHTML = `<div class="empty-msg">${esc(opts.emptyText || 'Belum ada data metrik pada rentang ini.')}</div>`;
+        return;
+      }
+      const W = 620, H = opts.height || 205;
+      const pad = { t: 14, r: opts.dualRight ? 46 : 14, b: 26, l: 44 };
+      const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+
+      let minT = Infinity, maxT = -Infinity, minY = opts.min !== undefined ? opts.min : Infinity, maxY = opts.max !== undefined ? opts.max : -Infinity;
+      let minY2 = 0, maxY2 = -Infinity;
+
+      valid.forEach((s, si) => {
+        s.points.forEach(([t, y]) => {
+          if (t < minT) minT = t;
+          if (t > maxT) maxT = t;
+          if (y === null || !Number.isFinite(y)) return;
+          if (s.yAxis === 2) { if (y > maxY2) maxY2 = y; }
+          else {
+            if (opts.min === undefined && y < minY) minY = y;
+            if (opts.max === undefined && y > maxY) maxY = y;
+          }
+        });
+      });
+      if (!Number.isFinite(minY)) minY = 0;
+      if (!Number.isFinite(maxY) || maxY <= minY) maxY = minY + 1;
+      else if (opts.max === undefined) maxY = maxY + (maxY - minY) * 0.08;
+      if (maxY2 <= 0) maxY2 = 1; else maxY2 *= 1.12;
+      if (maxT <= minT) maxT = minT + 1000;
+
+      const xPos = t => pad.l + ((t - minT) / (maxT - minT)) * cw;
+      const yPos = (y, axis) => {
+        const mn = axis === 2 ? minY2 : minY;
+        const mx = axis === 2 ? maxY2 : maxY;
+        return pad.t + ch - ((y - mn) / Math.max(1e-9, mx - mn)) * ch;
+      };
+
+      let grid = '';
+      for (let i = 0; i <= 4; i++) {
+        const py = pad.t + (ch * i) / 4;
+        const val = maxY - ((maxY - minY) * i) / 4;
+        grid += `<line x1="${pad.l}" y1="${py}" x2="${W - pad.r}" y2="${py}" stroke="#1e293b" stroke-dasharray="3 3"/>`;
+        grid += `<text x="${pad.l - 6}" y="${py + 3}" text-anchor="end" fill="#64748b" font-size="9.5">${val >= 100 ? Math.round(val) : val.toFixed(1)}</text>`;
+      }
+      if (opts.dualRight) {
+        for (let i = 0; i <= 4; i++) {
+          const py = pad.t + (ch * i) / 4;
+          const v2 = maxY2 - ((maxY2 - minY2) * i) / 4;
+          grid += `<text x="${W - pad.r + 5}" y="${py + 3}" text-anchor="start" fill="#94a3b8" font-size="9">${v2 >= 10 ? Math.round(v2) : v2.toFixed(1)}</text>`;
+        }
+      }
+      for (let i = 0; i <= 4; i++) {
+        const ts = minT + ((maxT - minT) * i) / 4;
+        const px = xPos(ts);
+        const d = new Date(ts);
+        const lbl = d.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        grid += `<text x="${px}" y="${H - 6}" text-anchor="middle" fill="#64748b" font-size="9.5">${lbl}</text>`;
+      }
+
+      let shapes = '', defs = '';
+      valid.forEach((s, idx) => {
+        const col = s.color || PALETTE[idx % PALETTE.length];
+        if (s.bars) {
+          const bw = Math.max(2, cw / Math.max(18, s.points.length * 1.4));
+          s.points.forEach(([t, y]) => {
+            if (y === null || !Number.isFinite(y) || y <= 0) return;
+            const px = xPos(t) - bw / 2;
+            const py = yPos(y, s.yAxis);
+            const bh = Math.max(1, (pad.t + ch) - py);
+            shapes += `<rect x="${px.toFixed(1)}" y="${py.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" fill="${col}" fill-opacity="0.45" rx="1"/>`;
+          });
+          return;
+        }
+        const pts = s.points.filter(([, y]) => y !== null && Number.isFinite(y));
+        if (!pts.length) return;
+        const dLine = pts.map(([t, y], i) => `${i === 0 ? 'M' : 'L'}${xPos(t).toFixed(1)},${yPos(y, s.yAxis).toFixed(1)}`).join(' ');
+        if (!s.dashed) {
+          const gid = `g_${containerId}_${idx}`;
+          defs += `<linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${col}" stop-opacity="0.30"/><stop offset="100%" stop-color="${col}" stop-opacity="0.01"/></linearGradient>`;
+          const dArea = `${dLine} L${xPos(pts[pts.length - 1][0]).toFixed(1)},${pad.t + ch} L${xPos(pts[0][0]).toFixed(1)},${pad.t + ch} Z`;
+          shapes += `<path d="${dArea}" fill="url(#${gid})"/>`;
+        }
+        shapes += `<path d="${dLine}" fill="none" stroke="${col}" stroke-width="2" ${s.dashed ? 'stroke-dasharray="6 4"' : ''}/>`;
+      });
+
+      const svgHtml = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px;display:block;"><defs>${defs}</defs>${grid}${shapes}</svg>`;
+      const legendHtml = `<div class="legend">${valid.map((s, i) => {
+        const last = [...s.points].reverse().find(p => p[1] !== null);
+        const col = s.color || PALETTE[i % PALETTE.length];
+        return `<span class="legend-item"><span class="legend-dot" style="background:${col}"></span>${esc(s.name)}${last ? `: <b>${last[1]}</b>${opts.unit ? ' ' + esc(opts.unit) : ''}` : ''}</span>`;
+      }).join('')}</div>`;
+      el.innerHTML = svgHtml + legendHtml;
+
+      const svg = el.querySelector('svg');
+      svg.onmousemove = (evt) => {
+        const rect = svg.getBoundingClientRect();
+        const relX = ((evt.clientX - rect.left) / rect.width) * W;
+        if (relX < pad.l || relX > W - pad.r) return hideTip();
+        const tHover = minT + ((relX - pad.l) / cw) * (maxT - minT);
+        const lines = valid.map((s, i) => {
+          let best = null, bestD = Infinity;
+          for (const p of s.points) {
+            if (p[1] === null) continue;
+            const d = Math.abs(p[0] - tHover);
+            if (d < bestD) { bestD = d; best = p; }
+          }
+          if (!best) return '';
+          const col = s.color || PALETTE[i % PALETTE.length];
+          return `<div><span style="color:${col}">&#9632;</span> ${esc(s.name)}: <b>${best[1]}</b> ${esc(opts.unit || '')}</div>`;
+        }).filter(Boolean);
+        if (!lines.length) return hideTip();
+        showTip(evt, `<div style="color:#94a3b8;margin-bottom:3px;">${new Date(tHover).toLocaleString('id-ID')}</div>${lines.join('')}`);
+      };
+      svg.onmouseleave = hideTip;
+    }
+
+    function renderBarChart(containerId, categories, seriesSpecs, opts = {}) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      if (!categories || !categories.length) {
+        el.innerHTML = `<div class="empty-msg">${esc(opts.emptyText || 'Belum ada data grafik batang.')}</div>`;
+        return;
+      }
+      const W = 620, H = opts.height || 205, pad = { t: 14, r: 12, b: 28, l: 42 };
+      const cw = W - pad.l - pad.r, ch = H - pad.t - pad.b;
+      let maxY = 0;
+      seriesSpecs.forEach(s => s.values.forEach(v => { if (Math.abs(v) > maxY) maxY = Math.abs(v); }));
+      if (maxY <= 0) maxY = 1; else maxY *= 1.12;
+      const minY = opts.signed ? -maxY : 0;
+
+      const yPos = v => pad.t + ch - ((v - minY) / Math.max(1e-9, maxY - minY)) * ch;
+      let grid = '';
+      for (let i = 0; i <= 4; i++) {
+        const py = pad.t + (ch * i) / 4;
+        const val = maxY - ((maxY - minY) * i) / 4;
+        grid += `<line x1="${pad.l}" y1="${py}" x2="${W - pad.r}" y2="${py}" stroke="#1e293b" stroke-dasharray="3 3"/>`;
+        grid += `<text x="${pad.l - 5}" y="${py + 3}" text-anchor="end" fill="#64748b" font-size="9.5">${val >= 10 ? Math.round(val) : val.toFixed(1)}</text>`;
+      }
+      if (opts.signed) {
+        const y0 = yPos(0);
+        grid += `<line x1="${pad.l}" y1="${y0}" x2="${W - pad.r}" y2="${y0}" stroke="#475569"/>`;
+      }
+
+      const n = categories.length;
+      const slot = cw / n;
+      const bw = Math.max(6, Math.min(34, (slot * 0.72) / seriesSpecs.length));
+      let bars = '';
+      categories.forEach((cat, ci) => {
+        const gx = pad.l + ci * slot + (slot - bw * seriesSpecs.length) / 2;
+        seriesSpecs.forEach((s, si) => {
+          const val = Number(s.values[ci] || 0);
+          const y0 = yPos(0);
+          const yv = yPos(val);
+          const top = Math.min(y0, yv);
+          const bh = Math.max(1, Math.abs(y0 - yv));
+          const bx = gx + si * bw;
+          const col = s.color || PALETTE[si % PALETTE.length];
+          bars += `<rect x="${bx.toFixed(1)}" y="${top.toFixed(1)}" width="${(bw - 1).toFixed(1)}" height="${bh.toFixed(1)}" fill="${col}" rx="2"><title>${esc(cat)} | ${esc(s.name)}: ${val}</title></rect>`;
+        });
+        if (n <= 12 || ci % Math.ceil(n / 8) === 0) {
+          bars += `<text x="${(pad.l + ci * slot + slot / 2).toFixed(1)}" y="${H - 7}" text-anchor="middle" fill="#64748b" font-size="9">${esc(cat)}</text>`;
+        }
+      });
+      el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px;display:block;">${grid}${bars}</svg>` +
+        `<div class="legend">${seriesSpecs.map((s, i) => `<span class="legend-item"><span class="legend-dot" style="background:${s.color || PALETTE[i % PALETTE.length]}"></span>${esc(s.name)}</span>`).join('')}</div>`;
+    }
+
+    function renderRadialGauge(value, min, max, label, unit, thresholds) {
+      const numVal = Number(value);
+      const valid = value !== null && value !== undefined && Number.isFinite(numVal);
+      const pct = valid ? Math.max(0, Math.min(1, (numVal - min) / Math.max(1e-9, max - min))) : 0;
+      let col = '#38bdf8';
+      if (valid && Array.isArray(thresholds)) {
+        for (const [thVal, thCol] of thresholds) {
+          if (numVal >= thVal) col = thCol;
+        }
+      }
+      const r = 44, cx = 60, cy = 58, circ = Math.PI * r;
+      const dash = (pct * circ).toFixed(1);
+      return `
+        <div class="stat-card" style="align-items:center;text-align:center;">
+          <div class="stat-lbl">${esc(label)}</div>
+          <svg viewBox="0 0 120 76" style="width:128px;height:80px;margin-top:2px;">
+            <path d="M 16 58 A 44 44 0 0 1 104 58" fill="none" stroke="#1e293b" stroke-width="10" stroke-linecap="round"/>
+            <path d="M 16 58 A 44 44 0 0 1 104 58" fill="none" stroke="${col}" stroke-width="10" stroke-linecap="round"
+                  stroke-dasharray="${dash} ${circ.toFixed(1)}"/>
+            <text x="60" y="53" text-anchor="middle" fill="#f8fafc" font-size="16" font-weight="800">${valid ? (Math.abs(numVal) >= 100 ? Math.round(numVal) : numVal.toFixed(1)) : '–'}</text>
+            <text x="60" y="68" text-anchor="middle" fill="#94a3b8" font-size="10">${esc(unit)}</text>
+          </svg>
+        </div>`;
+    }
+
+    function renderHorizontalBars(containerId, rows, fmtFn) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      if (!rows || !rows.length) {
+        el.innerHTML = '<div class="empty-msg">Belum ada data.</div>';
+        return;
+      }
+      const maxVal = Math.max(1e-6, ...rows.map(r => Number(r.value) || 0));
+      el.innerHTML = rows.map((r, i) => {
+        const val = Number(r.value) || 0;
+        const pct = Math.max(0, Math.min(100, (val / maxVal) * 100));
+        const col = r.color || PALETTE[i % PALETTE.length];
+        return `
+          <div class="hbar-row">
+            <div class="hbar-meta">
+              <span style="color:#e2e8f0;font-weight:600;overflow:hidden;text-overflow:ellipsis;">${esc(r.label)}</span>
+              <span style="color:${col};font-weight:700;font-variant-numeric:tabular-nums;">${fmtFn(val, r)}</span>
+            </div>
+            <div class="hbar-track"><div class="hbar-fill" style="width:${pct.toFixed(1)}%;background:linear-gradient(90deg,${col}88,${col});"></div></div>
+          </div>`;
+      }).join('');
+    }
+
+    function renderDonut(title, items, fmtFn) {
+      const valid = (items || []).filter(i => (Number(i.value) || 0) > 0);
+      const total = valid.reduce((a, b) => a + Number(b.value), 0);
+      if (!total) {
+        return `<div class="stat-card"><div class="stat-lbl">${esc(title)}</div><div class="empty-msg">Belum ada data (0)</div></div>`;
+      }
+      const r = 34, cx = 44, cy = 44, c = 2 * Math.PI * r;
+      let offset = 0;
+      const segs = valid.map((it, i) => {
+        const frac = Number(it.value) / total;
+        const len = frac * c;
+        const col = it.color || PALETTE[i % PALETTE.length];
+        const seg = `<circle cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${col}" stroke-width="14" stroke-dasharray="${len.toFixed(2)} ${(c - len).toFixed(2)}" stroke-dashoffset="${(-offset).toFixed(2)}" transform="rotate(-90 ${cx} ${cy})"/>`;
+        offset += len;
+        return seg;
+      }).join('');
+      const leg = valid.map((it, i) => {
+        const pct = ((Number(it.value) / total) * 100).toFixed(1);
+        const col = it.color || PALETTE[i % PALETTE.length];
+        return `<div style="display:flex;justify-content:space-between;gap:8px;font-size:11px;">
+          <span><span style="color:${col}">&#9679;</span> ${esc(it.label)}</span>
+          <b>${fmtFn(it.value)} (${pct}%)</b>
+        </div>`;
+      }).join('');
+      return `
+        <div class="stat-card">
+          <div class="stat-lbl" style="margin-bottom:6px;">${esc(title)}</div>
+          <div style="display:flex;align-items:center;gap:12px;">
+            <svg viewBox="0 0 88 88" style="width:86px;height:86px;flex-shrink:0;">${segs}</svg>
+            <div style="flex:1;display:flex;flex-direction:column;gap:4px;">${leg}</div>
+          </div>
+        </div>`;
+    }
+
+    function renderStateTimeline(containerId, seriesList) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      const valid = (seriesList || []).filter(s => s.points && s.points.length);
+      if (!valid.length) {
+        el.innerHTML = '<div class="empty-msg">Belum ada histori status mesin.</div>';
+        return;
+      }
+      const W = 620, rowH = 30, padT = 10, padL = 115, padR = 14, padB = 24;
+      const H = padT + valid.length * rowH + padB, cw = W - padL - padR;
+      let minT = Infinity, maxT = -Infinity;
+      valid.forEach(s => s.points.forEach(([t]) => { if (t < minT) minT = t; if (t > maxT) maxT = t; }));
+      if (maxT <= minT) maxT = minT + 1000;
+      const xPos = t => padL + ((t - minT) / (maxT - minT)) * cw;
+
+      let svg = '';
+      valid.forEach((s, ri) => {
+        const y = padT + ri * rowH;
+        svg += `<text x="${padL - 8}" y="${y + 18}" text-anchor="end" fill="#e2e8f0" font-size="11" font-weight="700">${esc(s.name)}</text>`;
+        const pts = s.points;
+        for (let i = 0; i < pts.length; i++) {
+          const [t1, v] = pts[i];
+          const t2 = (i + 1 < pts.length) ? pts[i + 1][0] : maxT;
+          const x1 = xPos(t1), w = Math.max(1.5, xPos(t2) - x1);
+          const col = Number(v) >= 1 ? '#10b981' : '#f43f5e';
+          svg += `<rect x="${x1.toFixed(1)}" y="${y + 4}" width="${w.toFixed(1)}" height="${rowH - 8}" fill="${col}" fill-opacity="0.85"><title>${esc(s.name)}: ${Number(v) >= 1 ? 'ONLINE' : 'OFFLINE'} (${new Date(t1).toLocaleTimeString('id-ID')})</title></rect>`;
+        }
+      });
+      for (let i = 0; i <= 4; i++) {
+        const ts = minT + ((maxT - minT) * i) / 4;
+        svg += `<text x="${xPos(ts)}" y="${H - 6}" text-anchor="middle" fill="#64748b" font-size="9.5">${new Date(ts).toLocaleTimeString('id-ID', { hour:'2-digit', minute:'2-digit' })}</text>`;
+      }
+      el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px;display:block;">${svg}</svg>` +
+        `<div class="legend"><span class="legend-item"><span class="legend-dot" style="background:#10b981"></span>ONLINE</span><span class="legend-item"><span class="legend-dot" style="background:#f43f5e"></span>OFFLINE</span></div>`;
+    }
+
+    // ==================== TAB 1: SERVER & BUDGET ====================
+    function loadServerPrefs() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+        if (saved.tarif_kwh) document.getElementById('cfg-tarif').value = saved.tarif_kwh;
+        if (saved.base_system_watt !== undefined) document.getElementById('cfg-base-w').value = saved.base_system_watt;
+        if (saved.psu_efficiency) document.getElementById('cfg-psu-eff').value = saved.psu_efficiency;
+        if (saved.cpu_tdp_watt) document.getElementById('cfg-tdp').value = saved.cpu_tdp_watt;
+        if (saved.biaya_internet !== undefined) document.getElementById('cfg-internet').value = saved.biaya_internet;
+        if (saved.biaya_domain_lain !== undefined) document.getElementById('cfg-domain').value = saved.biaya_domain_lain;
+        if (saved.anggaran_bulanan) document.getElementById('cfg-budget').value = saved.anggaran_bulanan;
+      } catch (_) {}
+    }
+    function onTarifPresetChange(v) {
+      if (v !== 'custom') {
+        document.getElementById('cfg-tarif').value = v;
+        saveServerPrefsAndLoad();
+      }
+    }
+    function saveServerPrefsAndLoad() {
+      const cfg = {
+        tarif_kwh: document.getElementById('cfg-tarif').value,
+        base_system_watt: document.getElementById('cfg-base-w').value,
+        psu_efficiency: document.getElementById('cfg-psu-eff').value,
+        cpu_tdp_watt: document.getElementById('cfg-tdp').value,
+        biaya_internet: document.getElementById('cfg-internet').value,
+        biaya_domain_lain: document.getElementById('cfg-domain').value,
+        anggaran_bulanan: document.getElementById('cfg-budget').value,
+        range: document.getElementById('cfg-srv-range').value
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(cfg));
+      loadServer();
+    }
+
+    async function loadServer() {
+      const qs = new URLSearchParams({
+        tarif_kwh: document.getElementById('cfg-tarif').value || '1699.53',
+        base_system_watt: document.getElementById('cfg-base-w').value || '12',
+        psu_efficiency: document.getElementById('cfg-psu-eff').value || '0.85',
+        cpu_tdp_watt: document.getElementById('cfg-tdp').value || '35',
+        biaya_internet: document.getElementById('cfg-internet').value || '0',
+        biaya_domain_lain: document.getElementById('cfg-domain').value || '0',
+        anggaran_bulanan: document.getElementById('cfg-budget').value || '150000',
+        range: document.getElementById('cfg-srv-range').value || '24h'
+      });
+      try {
+        const res = await fetch('/api/dash/server?' + qs.toString());
+        const d = await res.json();
+        STATE.lastServerData = d;
+        updateSyncPill(d.prom_reachable !== false, 'Prometheus');
+        renderServer(d);
+      } catch (err) {
+        updateSyncPill(false, 'Node-RED API Error');
+      }
+    }
+
+    function renderServer(d) {
+      const k = d.kpis || {};
+      const r = d.realized || {};
+      const hw = d.hardware_now || {};
+      const s = d.series || {};
+
+      const totCls = (k.total_monthly_rp || 0) >= 200000 ? 'bg-bad' : ((k.total_monthly_rp || 0) >= 100000 ? 'bg-warn' : 'bg-good');
+      const remCls = (k.budget_remain_rp || 0) >= 25000 ? 'bg-good' : ((k.budget_remain_rp || 0) >= 0 ? 'bg-warn' : 'bg-bad');
+
+      document.getElementById('srv-row1-kpis').innerHTML = `
+        <div class="stat-card ${totCls}">
+          <div class="stat-lbl">Total Biaya Bulanan (Proyeksi)</div>
+          <div class="stat-val">${fmtRp(k.total_monthly_rp, 0)}</div>
+          <div class="stat-foot">Listrik 30 hari + Biaya Tetap</div>
+        </div>
+        ${renderRadialGauge(k.budget_pct, 0, 120, 'Pemakaian Anggaran (%)', '% target', [[0, '#10b981'], [75, '#f59e0b'], [95, '#f43f5e']])}
+        <div class="stat-card ${remCls}">
+          <div class="stat-lbl">Sisa Anggaran Bulanan</div>
+          <div class="stat-val">${fmtRp(k.budget_remain_rp, 0)}</div>
+          <div class="stat-foot">Target: ${fmtRp(d.params?.anggaran_bulanan, 0)}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-lbl">Proyeksi Listrik 30 Hari</div>
+          <div class="stat-val" style="color:#fb923c;">${fmtRp(k.elec_month_rp, 0)}</div>
+          <div class="stat-foot">720 jam @ ${fmtNum(d.params?.tarif_kwh, 2, 'Rp/kWh')}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-lbl">Estimasi Biaya Tahunan (12 Bln)</div>
+          <div class="stat-val" style="color:#c4b5fd;">${fmtRp(k.annual_rp, 0)}</div>
+          <div class="stat-foot">Pola beban saat ini</div>
+        </div>`;
+
+      document.getElementById('srv-row2-kpis').innerHTML = `
+        <div class="stat-card"><div class="stat-lbl">Total Daya Tembok (Wall)</div><div class="stat-val" style="color:#10b981;">${fmtNum(k.wall_w_now, 1, 'W')}</div><div class="stat-foot">Stopkontak (PSU ${d.params?.psu_efficiency})</div></div>
+        <div class="stat-card"><div class="stat-lbl">Daya CPU Package</div><div class="stat-val" style="color:#22d3ee;">${fmtNum(k.cpu_w_now, 1, 'W')}</div><div class="stat-foot">RAPL / Fallback CPU</div></div>
+        <div class="stat-card"><div class="stat-lbl">Biaya Listrik / Jam</div><div class="stat-val">${fmtRp(k.cost_per_hour_rp, 2)}</div><div class="stat-foot">Real-time rate</div></div>
+        <div class="stat-card"><div class="stat-lbl">Biaya Listrik / Hari</div><div class="stat-val">${fmtRp(k.cost_per_day_rp, 0)}</div><div class="stat-foot">Rata-rata 24 jam</div></div>
+        <div class="stat-card"><div class="stat-lbl">Konsumsi Energi / Bulan</div><div class="stat-val" style="color:#fcd34d;">${fmtNum(k.kwh_month, 2, 'kWh')}</div><div class="stat-foot">Proyeksi 720 jam</div></div>
+        <div class="stat-card"><div class="stat-lbl">Biaya Tetap (Net + Lain)</div><div class="stat-val" style="color:#c4b5fd;">${fmtRp(k.fixed_cost_rp, 0)}</div><div class="stat-foot">Internet + Domain</div></div>`;
+
+      renderHorizontalBars('srv-cost-breakdown', (d.breakdown || []).map((b, i) => ({
+        label: b.label, value: b.value_rp, color: PALETTE[i % PALETTE.length]
+      })), v => fmtRp(v, 0));
+
+      document.getElementById('srv-power-now-lbl').textContent = `${fmtNum(k.wall_w_now, 1, 'W')} wall • ${fmtNum(k.cpu_w_now, 1, 'W')} CPU`;
+      renderLineChart('chart-srv-power', [
+        ...(s.wall_power_w || []).map(x => ({ ...x, color: '#fb923c' })),
+        ...(s.cpu_power_w || []).map(x => ({ ...x, color: '#38bdf8' })),
+        ...(s.base_system_w || []).map(x => ({ ...x, color: '#10b981', dashed: true }))
+      ], { min: 0, unit: 'W' });
+
+      document.getElementById('srv-row3-realized').innerHTML = `
+        <div class="stat-card"><div class="stat-lbl">Energi 24 Jam (Wall)</div><div class="stat-val" style="color:#10b981;">${fmtNum(r.kwh_24h, 2, 'kWh')}</div></div>
+        <div class="stat-card"><div class="stat-lbl">Biaya Listrik 24 Jam</div><div class="stat-val" style="color:#6ee7b7;">${fmtRp(r.rp_24h, 0)}</div></div>
+        <div class="stat-card"><div class="stat-lbl">Energi 7 Hari (Wall)</div><div class="stat-val" style="color:#38bdf8;">${fmtNum(r.kwh_7d, 2, 'kWh')}</div></div>
+        <div class="stat-card"><div class="stat-lbl">Biaya Listrik 7 Hari</div><div class="stat-val" style="color:#7dd3fc;">${fmtRp(r.rp_7d, 0)}</div></div>
+        <div class="stat-card"><div class="stat-lbl">Energi 30 Hari (Wall)</div><div class="stat-val" style="color:#a78bfa;">${fmtNum(r.kwh_30d, 2, 'kWh')}</div></div>
+        <div class="stat-card"><div class="stat-lbl">Biaya Listrik 30 Hari</div><div class="stat-val" style="color:#c4b5fd;">${fmtRp(r.rp_30d, 0)}</div></div>`;
+
+      renderHorizontalBars('srv-container-costs', (d.container_costs || []).map((c, i) => ({
+        label: c.name, value: c.cost_rp, color: PALETTE[i % PALETTE.length]
+      })), v => fmtRp(v, 0) + '/bln');
+
+      renderLineChart('chart-srv-cmem', s.container_mem_mib || [], { min: 0, unit: 'MiB' });
+      document.getElementById('srv-cpu-now').textContent = fmtNum(hw.cpu_usage_pct, 1, '%');
+      document.getElementById('srv-ram-now').textContent = `${fmtNum(hw.ram_usage_pct, 1, '%')} (${hw.ram_used_gb ?? '–'}/${hw.ram_total_gb ?? '–'} GB)`;
+      document.getElementById('srv-disk-now').textContent = fmtNum(hw.disk_root_pct, 1, '% root');
+      document.getElementById('srv-temp-now').textContent = fmtNum(hw.cpu_temp_c, 1, '°C');
+      document.getElementById('srv-rx-now').textContent = fmtNum(hw.net_rx_mbps, 2, 'Mbps');
+      document.getElementById('srv-tx-now').textContent = fmtNum(hw.net_tx_mbps, 2, 'Mbps');
+
+      renderLineChart('chart-srv-cpu', s.cpu_usage_pct || [], { min: 0, max: 100, unit: '%' });
+      renderLineChart('chart-srv-ram', s.ram_usage_pct || [], { min: 0, max: 100, unit: '%' });
+      renderLineChart('chart-srv-disk', s.disk_usage_pct || [], { min: 0, max: 100, unit: '%' });
+      renderLineChart('chart-srv-temp', s.cpu_temp_c || [], { unit: '°C' });
+      renderLineChart('chart-srv-rx', (s.net_rx_mbps || []).map(x => ({ ...x, color: '#10b981' })), { min: 0, unit: 'Mbps' });
+      renderLineChart('chart-srv-tx', (s.net_tx_mbps || []).map(x => ({ ...x, color: '#38bdf8' })), { min: 0, unit: 'Mbps' });
+    }
+
+    // ==================== TAB 2: ETERNAL IOT ====================
+    async function loadEternal() {
+      const serial = document.getElementById('et-serial').value || 'ETL-ESP32-001';
+      const period = document.getElementById('et-period').value || '7d';
+      const search = document.getElementById('et-search').value.trim();
+      const now = new Date();
+      const endD = now.toISOString().slice(0, 10);
+      const startD = new Date(now.getTime() - (period === 'today' ? 0 : period === '30d' ? 29 : 6) * 86400000).toISOString().slice(0, 10);
+
+      const qs = new URLSearchParams({ device_serial: serial, from_date: startD, to_date: endD });
+      if (search) qs.set('search', search);
+      try {
+        const res = await fetch('/api/dash/eternal?' + qs.toString());
+        const d = await res.json();
+        STATE.lastEternalData = d;
+        updateSyncPill(!(d.errors && d.errors.length === 4), 'PAP Core + MQTT');
+        renderEternal(d);
+      } catch (err) {
+        updateSyncPill(false, 'Eternal API Error');
+      }
+    }
+
+    async function sendEternalCmd(cmd) {
+      const serial = document.getElementById('et-serial').value || 'ETL-ESP32-001';
+      try {
+        const res = await fetch('/api/dash/eternal/command', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ cmd, device_serial: serial })
+        });
+        const d = await res.json();
+        showToast(d.message || d.detail || d.error || `Command '${cmd}' terkirim`);
+        setTimeout(loadEternal, 600);
+      } catch (err) {
+        showToast('Gagal kirim perintah: ' + err.message);
+      }
+    }
+
+    function renderEternal(d) {
+      const ov = d.overview || {};
+      const dev = ov.active_device || {};
+      const sum = ov.summary || {};
+      const rec = d.recap || {};
+      const recTot = rec.totals || {};
+
+      // Populate device selector
+      const sel = document.getElementById('et-serial');
+      if (Array.isArray(ov.devices) && ov.devices.length) {
+        const cur = sel.value;
+        sel.innerHTML = ov.devices.map(dv => `<option value="${esc(dv.device_serial)}" ${dv.device_serial === cur ? 'selected' : ''}>${esc(dv.device_serial)} — ${esc(dv.device_name || 'Eternal')}</option>`).join('');
+      }
+
+      const isOnline = !!dev.online;
+      const isWorking = !!dev.is_working;
+      STATE.eternalWorking = isWorking;
+      STATE.eternalElapsedSec = Number(dev.live_elapsed_sec || 0);
+
+      document.getElementById('et-row1-kpis').innerHTML = `
+        <div class="stat-card ${isOnline ? 'bg-good' : 'bg-bad'}">
+          <div class="stat-lbl">Perangkat</div>
+          <div class="stat-val">${isOnline ? 'ONLINE' : 'OFFLINE'}</div>
+          <div class="stat-foot">${dev.seconds_since_seen != null ? dev.seconds_since_seen + ' detik lalu' : 'Belum terlihat'}</div>
+        </div>
+        <div class="stat-card ${isWorking ? 'bg-good' : 'bg-blue'}">
+          <div class="stat-lbl">Status Kerja</div>
+          <div class="stat-val">${isWorking ? 'SEDANG BEKERJA' : 'STANDBY'}</div>
+          <div class="stat-foot">ESP32 ${esc(dev.device_serial || '-')}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-lbl">Pekerja Aktif</div>
+          <div class="stat-val" style="color:${isWorking ? '#10b981' : '#94a3b8'};">${isWorking ? esc(dev.unlocked_by_name || 'Pekerja') : 'Standby'}</div>
+          <div class="stat-foot">${isWorking ? esc(dev.unlocked_by_role || '') : 'Menunggu tap NFC'}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-lbl">Durasi Kerja Berjalan</div>
+          <div class="stat-val" id="et-live-stopwatch" style="color:#10b981;">${isWorking ? fmtHms(STATE.eternalElapsedSec) : '–'}</div>
+          <div class="stat-foot">Sesi terakhir: ${esc(dev.last_work_duration_str || '00:00:00')}</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-lbl">Sinyal WiFi &amp; Uptime</div>
+          <div class="stat-val">${dev.wifi_rssi ?? '–'} dBm</div>
+          <div class="stat-foot">Uptime ${fmtDur(dev.uptime_sec || 0)} &bull; Heap ${fmtBytes(dev.free_heap || 0)}</div>
+        </div>`;
+
+      document.getElementById('et-row2-kpis').innerHTML = `
+        <div class="stat-card bg-good"><div class="stat-lbl">Check-In (Periode)</div><div class="stat-val">${recTot.total_sessions ?? sum.today_sessions ?? 0}</div><div class="stat-foot">Hari ini: ${sum.today_sessions ?? 0}</div></div>
+        <div class="stat-card bg-blue"><div class="stat-lbl">Sesi Selesai</div><div class="stat-val">${recTot.completed_sessions ?? sum.today_completed ?? 0}</div><div class="stat-foot">Sedang bekerja: ${recTot.working_sessions ?? sum.working_now ?? 0}</div></div>
+        <div class="stat-card"><div class="stat-lbl">Total Jam Kerja</div><div class="stat-val" style="color:#c4b5fd;">${esc(recTot.total_work_hms || sum.today_work_hms || '00:00:00')}</div><div class="stat-foot">Rata-rata: ${esc(recTot.avg_session_hms || '00:00:00')}</div></div>
+        <div class="stat-card ${(sum.denied_taps_today || 0) > 0 ? 'bg-bad' : 'bg-good'}"><div class="stat-lbl">Tap Ditolak Hari Ini</div><div class="stat-val">${sum.denied_taps_today ?? 0}</div><div class="stat-foot">Kartu non-whitelist</div></div>
+        <div class="stat-card"><div class="stat-lbl">Pekerja Terdaftar</div><div class="stat-val" style="color:#38bdf8;">${sum.active_employees ?? 0} / ${sum.total_employees ?? 0}</div><div class="stat-foot">Whitelist NFC aktif</div></div>`;
+
+      const daily = rec.daily_breakdown || [];
+      renderBarChart('chart-et-daily',
+        daily.map(x => (x.date_wib || '').slice(5)),
+        [
+          { name: 'Total Sesi', values: daily.map(x => Number(x.sessions || 0)), color: '#10b981' },
+          { name: 'Selesai', values: daily.map(x => Number(x.completed || 0)), color: '#38bdf8' }
+        ],
+        { emptyText: 'Belum ada sesi absensi pada periode ini.' }
+      );
+
+      const workers = rec.by_employee || [];
+      document.getElementById('et-emp-count').textContent = `${workers.length} pekerja`;
+      document.getElementById('tbl-et-workers').innerHTML = workers.length ? `
+        <table><thead><tr><th>Nama</th><th>Role</th><th>Sesi</th><th>Durasi Periode</th><th>Total Sesi</th><th>Total Jam</th><th>Terakhir</th></tr></thead><tbody>
+        ${workers.map(w => `<tr>
+          <td><b>${esc(w.nama)}</b> ${w.is_working_now ? '<span class="pill pill-ok">WORKING</span>' : ''}</td>
+          <td>${esc(w.role)}</td><td>${w.period_sessions}</td><td><code>${esc(w.period_work_hms)}</code></td>
+          <td>${w.all_time_sessions}</td><td><code>${esc(w.all_time_work_hms)}</code></td><td>${esc(w.last_login_at || '–')}</td>
+        </tr>`).join('')}</tbody></table>` : '<div class="empty-msg">Belum ada data pekerja.</div>';
+
+      const sessions = rec.sessions || [];
+      document.getElementById('et-sess-count').textContent = `${sessions.length} sesi`;
+      document.getElementById('tbl-et-sessions').innerHTML = sessions.length ? `
+        <table><thead><tr><th>Nama</th><th>Role</th><th>Status</th><th>Masuk</th><th>Pulang</th><th>Durasi</th><th>Suhu In/Out</th></tr></thead><tbody>
+        ${sessions.slice(0, 50).map(s => `<tr>
+          <td><b>${esc(s.nama)}</b></td><td>${esc(s.role)}</td>
+          <td><span class="pill ${s.status === 'WORKING' ? 'pill-ok' : 'pill-blue'}">${s.status === 'WORKING' ? 'BEKERJA' : 'SELESAI'}</span></td>
+          <td>${esc(s.check_in_wib || s.check_in_at)}</td><td>${esc(s.check_out_wib || s.check_out_at || '–')}</td>
+          <td><code>${esc(s.duration_hms || '00:00:00')}</code></td>
+          <td>${s.suhu_in != null ? Number(s.suhu_in).toFixed(1) : '–'}&deg;C / ${s.suhu_out != null ? Number(s.suhu_out).toFixed(1) : '–'}&deg;C</td>
+        </tr>`).join('')}</tbody></table>` : '<div class="empty-msg">Belum ada sesi absensi pada periode ini.</div>';
+
+      const logs = Array.isArray(d.access_logs) ? d.access_logs : (d.access_logs?.items || []);
+      document.getElementById('tbl-et-logs').innerHTML = logs.length ? `
+        <table><thead><tr><th>Waktu</th><th>Nama</th><th>Aksi</th><th>Durasi</th></tr></thead><tbody>
+        ${logs.slice(0, 40).map(l => {
+          const act = String(l.action_type || '').toUpperCase();
+          const pillCls = act.includes('DENIED') ? 'pill-bad' : (act.includes('CHECK_IN') || act.includes('UNLOCK') ? 'pill-ok' : 'pill-blue');
+          return `<tr>
+            <td>${esc((l.created_at || '').slice(5, 19))}</td>
+            <td><b>${esc(l.nama || 'Tidak dikenal')}</b></td>
+            <td><span class="pill ${pillCls}">${esc(l.action_type)}</span></td>
+            <td><code>${(l.work_duration_sec || 0) > 0 ? esc(l.work_duration_hms || fmtHms(l.work_duration_sec)) : '–'}</code></td>
+          </tr>`;
+        }).join('')}</tbody></table>` : '<div class="empty-msg">Belum ada log tap NFC.</div>';
+
+      document.getElementById('et-sensor-gauges').innerHTML = `
+        ${renderRadialGauge(dev.temperature_c, 15, 45, 'Suhu Udara (DHT11)', '°C', [[0,'#38bdf8'],[22,'#10b981'],[31,'#f59e0b'],[36,'#f43f5e']])}
+        ${renderRadialGauge(dev.humidity_pct, 0, 100, 'Kelembapan', '%', [[0,'#f59e0b'],[40,'#10b981'],[70,'#38bdf8'],[85,'#a78bfa']])}
+        ${renderRadialGauge(dev.heat_index_c, 15, 55, 'Heat Index', '°C', [[0,'#10b981'],[32,'#f59e0b'],[38,'#fb923c'],[45,'#f43f5e']])}
+        <div class="stat-card" style="justify-content:center;align-items:center;text-align:center;">
+          <div class="stat-lbl">Kualitas Udara Ruangan</div>
+          <div class="stat-val" style="color:#10b981;font-size:22px;">${esc(dev.air_quality || 'Nyaman')}</div>
+          <div class="stat-foot">Dilaporkan oleh ESP32</div>
+        </div>`;
+
+      const hist = (ov.telemetry_history || []).slice().reverse();
+      renderLineChart('chart-et-temp', [
+        { name: 'Suhu (°C)', color: '#fb923c', points: hist.map(h => [new Date(h.recorded_at || h.ts || Date.now()).getTime(), Number(h.temperature_c)]).filter(p => Number.isFinite(p[1]) && p[1] > 0) },
+        { name: 'Heat Index (°C)', color: '#f43f5e', points: hist.map(h => [new Date(h.recorded_at || h.ts || Date.now()).getTime(), Number(h.heat_index_c)]).filter(p => Number.isFinite(p[1]) && p[1] > 0) }
+      ], { unit: '°C' });
+      renderLineChart('chart-et-hum', [
+        { name: 'Kelembapan (%)', color: '#38bdf8', points: hist.map(h => [new Date(h.recorded_at || h.ts || Date.now()).getTime(), Number(h.humidity_pct)]).filter(p => Number.isFinite(p[1]) && p[1] > 0) }
+      ], { min: 0, max: 100, unit: '%' });
+
+      const devices = ov.devices || (dev.device_serial ? [dev] : []);
+      document.getElementById('tbl-et-devices').innerHTML = devices.length ? `
+        <table><thead><tr><th>Nama</th><th>Serial</th><th>Model</th><th>IP</th><th>WiFi</th><th>Firmware</th><th>Terakhir</th></tr></thead><tbody>
+        ${devices.map(dv => `<tr>
+          <td><b>${esc(dv.device_name || 'Eternal')}</b></td><td><code>${esc(dv.device_serial)}</code></td>
+          <td>${esc(dv.model || 'Eternal-ESP32')}</td><td><code>${esc(dv.ip_address || '-')}</code></td>
+          <td>${esc(dv.ssid || '-')}</td><td>v${esc(dv.firmware_version || '3.2.0')}</td>
+          <td>${esc(dv.last_seen_wib || dv.last_seen_at || '-')}</td>
+        </tr>`).join('')}</tbody></table>` : '<div class="empty-msg">Belum ada perangkat terdaftar.</div>';
+
+      renderMqttFeed('et-mqtt-feed', 'et-mqtt-ts', d.mqtt_live);
+    }
+
+    function renderMqttFeed(feedId, tsId, mqttLive) {
+      const el = document.getElementById(feedId);
+      const tsEl = tsId ? document.getElementById(tsId) : null;
+      const events = (mqttLive && mqttLive.events) || [];
+      if (tsEl) tsEl.textContent = mqttLive && mqttLive.last_at ? 'Update: ' + new Date(mqttLive.last_at).toLocaleTimeString('id-ID') : 'Menunggu paket MQTT...';
+      if (!events.length) {
+        el.innerHTML = '<div class="empty-msg">Belum ada paket MQTT masuk sejak Node-RED menyala.</div>';
+        return;
+      }
+      el.innerHTML = events.slice(0, 15).map(ev => `
+        <div class="mqtt-item">
+          <div class="mqtt-top"><span>${esc(ev.topic)}</span><span>${new Date(ev.received_at).toLocaleTimeString('id-ID')}</span></div>
+          <div class="mqtt-body">${esc(typeof ev.payload === 'string' ? ev.payload : JSON.stringify(ev.payload))}</div>
+        </div>`).join('');
+    }
+
+    // ==================== TAB 3: PT INDUSTRIAL IOT ====================
+    async function loadPt() {
+      const m = document.getElementById('pt-machine').value || '.*';
+      const r = document.getElementById('pt-range').value || '6h';
+      try {
+        const res = await fetch(`/api/dash/pt?machine=${encodeURIComponent(m)}&range=${encodeURIComponent(r)}`);
+        const d = await res.json();
+        STATE.lastPtData = d;
+        updateSyncPill(d.ok !== false, 'Prometheus + PT MQTT');
+        renderPt(d);
+      } catch (err) {
+        updateSyncPill(false, 'PT API Error');
+      }
+    }
+
+    function renderPt(d) {
+      const k = d.kpis || {};
+      const col = d.collector || {};
+      const machines = d.machines || [];
+      const s = d.series || {};
+
+      const sel = document.getElementById('pt-machine');
+      if (Array.isArray(d.machine_options)) {
+        const cur = sel.value;
+        sel.innerHTML = `<option value=".*">Semua Mesin (${d.machine_options.length})</option>` +
+          d.machine_options.map(m => `<option value="${esc(m)}" ${m === cur ? 'selected' : ''}>${esc(m)}</option>`).join('');
+      }
+
+      document.getElementById('pt-row1-kpis').innerHTML = `
+        <div class="stat-card"><div class="stat-lbl">Total Mesin</div><div class="stat-val" style="color:#38bdf8;">${k.total_machines ?? 0}</div><div class="stat-foot">MAC Registry SQLite</div></div>
+        <div class="stat-card ${(k.online || 0) > 0 ? 'bg-good' : 'bg-bad'}"><div class="stat-lbl">Online</div><div class="stat-val">${k.online ?? 0}</div><div class="stat-foot">/SysCtrl ON</div></div>
+        <div class="stat-card ${(k.offline || 0) > 0 ? 'bg-warn' : 'bg-good'}"><div class="stat-lbl">Offline</div><div class="stat-val">${k.offline ?? 0}</div><div class="stat-foot">LWT / Timeout</div></div>
+        <div class="stat-card"><div class="stat-lbl">Output Hari Ini</div><div class="stat-val" style="color:#10b981;">${fmtNum(k.cur_cycle, 0)}</div><div class="stat-foot">CUR_CYCLE</div></div>
+        <div class="stat-card"><div class="stat-lbl">Total Output</div><div class="stat-val" style="color:#a78bfa;">${fmtNum(k.sum_cycle, 0)}</div><div class="stat-foot">SUM_CYCLE</div></div>
+        <div class="stat-card ${(k.active_alerts || 0) > 0 ? 'bg-bad' : 'bg-good'}"><div class="stat-lbl">Alert Konflik</div><div class="stat-val">${k.active_alerts ?? 0}</div><div class="stat-foot">MAC / MCID Duplikat</div></div>`;
+
+      const firstMach = machines[0] || {};
+      const avgUtil = machines.filter(m => m.utilization_pct !== null).length
+        ? machines.reduce((a, m) => a + (m.utilization_pct || 0), 0) / machines.filter(m => m.utilization_pct !== null).length
+        : null;
+      const avgPv = machines.filter(m => m.temp_pv !== null).length
+        ? machines.reduce((a, m) => a + (m.temp_pv || 0), 0) / machines.filter(m => m.temp_pv !== null).length
+        : null;
+
+      document.getElementById('pt-row2-visuals').innerHTML = `
+        ${renderRadialGauge(firstMach.temp_pv ?? avgPv, 0, 250, 'Suhu Aktual PV (' + (firstMach.machine_id || 'Avg') + ')', '°C', [[0,'#38bdf8'],[40,'#10b981'],[175,'#f59e0b'],[210,'#f43f5e']])}
+        ${renderRadialGauge(firstMach.utilization_pct ?? avgUtil, 0, 100, 'Utilisasi Mesin (%)', '%', [[0,'#f43f5e'],[30,'#f59e0b'],[60,'#10b981']])}
+        ${renderDonut('Share Output per Mesin (CUR_CYCLE)', machines.map((m, i) => ({ label: m.machine_id, value: m.cur_cycle, color: PALETTE[i % PALETTE.length] })), v => fmtNum(v, 0))}
+        ${renderDonut('Komposisi Runtime (Active vs Standby)', [
+          { label: 'Active Press', value: k.active_runtime_sec || 0, color: '#10b981' },
+          { label: 'Standby / Idle', value: k.standby_runtime_sec || 0, color: '#38bdf8' }
+        ], v => fmtDur(v))}`;
+
+      const tempSeries = [
+        ...(s.temp_pv || []).map((x, i) => ({ ...x, name: x.name + ' PV', color: PALETTE[i % PALETTE.length] })),
+        ...(s.temp_sv || []).map(x => ({ ...x, name: x.name + ' SV', color: '#fb923c', dashed: true }))
+      ];
+      renderLineChart('chart-pt-temp', tempSeries, { min: 0, unit: '°C', emptyText: 'Belum ada data suhu mesin PT.' });
+
+      const prodSeries = [
+        ...(s.cur_cycle || []).map((x, i) => ({ ...x, name: x.name + ' CUR_CYCLE', color: PALETTE[i % PALETTE.length] })),
+        ...(s.press_per_min || []).map(x => ({ ...x, name: x.name + ' press/mnt', color: '#10b981', bars: true, yAxis: 2 }))
+      ];
+      renderLineChart('chart-pt-prod', prodSeries, { min: 0, dualRight: true, emptyText: 'Belum ada data produksi PT.' });
+
+      renderStateTimeline('chart-pt-timeline', s.online_timeline || []);
+      renderLineChart('chart-pt-diff', (s.temp_diff || []).map(x => ({ ...x, name: x.name + ' ΔT', bars: true, color: '#f59e0b' })), { unit: '°C', emptyText: 'Belum ada data deviasi suhu.' });
+
+      document.getElementById('pt-mach-count').textContent = `${machines.length} mesin unik`;
+      document.getElementById('tbl-pt-machines').innerHTML = machines.length ? `
+        <table><thead><tr><th>Mesin</th><th>Status</th><th>Model</th><th>IP Address</th><th>Output Hari Ini</th><th>Total Output</th><th>Suhu PV</th><th>Target SV</th><th>Alert</th></tr></thead><tbody>
+        ${machines.map(m => {
+          const alCls = m.alert_level >= 2 ? 'pill-bad' : (m.alert_level === 1 ? 'pill-warn' : 'pill-ok');
+          const alTxt = m.alert_level >= 2 ? 'CRITICAL' : (m.alert_level === 1 ? 'WARNING' : 'OK');
+          return `<tr>
+            <td><b>${esc(m.machine_id)}</b></td>
+            <td><span class="pill ${m.online >= 1 ? 'pill-ok' : 'pill-bad'}">${m.online >= 1 ? 'ONLINE' : 'OFFLINE'}</span></td>
+            <td>${esc(m.model)}</td><td><code>${esc(m.ip)}</code></td>
+            <td>${fmtNum(m.cur_cycle, 0)}</td><td>${fmtNum(m.sum_cycle, 0)}</td>
+            <td>${m.temp_pv != null ? fmtNum(m.temp_pv, 1, '°C') : '–'}</td>
+            <td>${m.temp_sv != null ? fmtNum(m.temp_sv, 0, '°C') : '–'}</td>
+            <td><span class="pill ${alCls}">${alTxt}</span></td>
+          </tr>`;
+        }).join('')}</tbody></table>` : '<div class="empty-msg">Belum ada mesin PT terdaftar di Prometheus.</div>';
+
+      const alerts = d.alerts || [];
+      document.getElementById('pt-alert-count').textContent = `${alerts.length} alert`;
+      document.getElementById('tbl-pt-alerts').innerHTML = alerts.length ? `
+        <table><thead><tr><th>Tipe Alert</th><th>Severity</th><th>MAC</th><th>IOT Model</th><th>Mesin</th><th>Keterangan</th><th>Kejadian</th></tr></thead><tbody>
+        ${alerts.map(a => `<tr>
+          <td>${esc(a.alert_type)}</td>
+          <td><span class="pill ${a.severity >= 2 ? 'pill-bad' : 'pill-warn'}">${a.severity >= 2 ? 'CRITICAL' : 'WARNING'}</span></td>
+          <td><code>${esc(a.mac)}</code></td><td>${esc(a.iot_model)}</td><td><b>${esc(a.machine_id)}</b></td>
+          <td>${esc(a.detail)}</td><td>${a.occurrences}</td>
+        </tr>`).join('')}</tbody></table>` : '<div class="empty-msg">Tidak ada konflik MAC/MCID.</div>';
+
+      const rtRows = [];
+      machines.forEach(m => {
+        rtRows.push({ label: `${m.machine_id} POW_TIME`, value: m.pow_time_sec || 0, color: '#38bdf8' });
+        rtRows.push({ label: `${m.machine_id} MOTO_TIME`, value: m.moto_time_sec || 0, color: '#a78bfa' });
+        rtRows.push({ label: `${m.machine_id} ACT_TIME`, value: m.act_time_sec || 0, color: '#10b981' });
+      });
+      renderHorizontalBars('pt-runtime-bars', rtRows, v => fmtDur(v));
+
+      document.getElementById('tbl-pt-detail').innerHTML = machines.length ? `
+        <table><thead><tr><th>Mesin</th><th>MAC</th><th>Firmware</th><th>Utilisasi</th><th>Handling</th><th>STI</th><th>TRI</th><th>DLY</th></tr></thead><tbody>
+        ${machines.map(m => `<tr>
+          <td><b>${esc(m.machine_id)}</b></td><td><code>${esc(m.mac)}</code></td><td>${esc(m.firmware)}</td>
+          <td>${m.utilization_pct != null ? fmtNum(m.utilization_pct, 1, '%') : '–'}</td>
+          <td>${m.handling_time_sec != null ? fmtNum(m.handling_time_sec, 0, 's') : '–'}</td>
+          <td>${m.teach_sti ?? '–'}</td><td>${m.teach_tri ?? '–'}</td><td>${m.teach_dly ?? '–'}</td>
+        </tr>`).join('')}</tbody></table>` : '<div class="empty-msg">Belum ada parameter teaching.</div>';
+
+      const colPill = document.getElementById('pt-col-pill');
+      colPill.className = 'pill ' + (col.source_connected && col.dest_connected ? 'pill-ok' : 'pill-warn');
+      colPill.textContent = (col.source_connected ? 'Source OK' : 'Source OFF') + ' • ' + (col.dest_connected ? 'Home OK' : 'Home OFF');
+
+      document.getElementById('pt-col-kpis').innerHTML = `
+        <div class="stat-card ${col.source_connected ? 'bg-good' : 'bg-bad'}"><div class="stat-lbl">Source Broker PT</div><div class="stat-val">${col.source_connected ? 'CONNECTED' : 'DISCONNECTED'}</div></div>
+        <div class="stat-card ${col.dest_connected ? 'bg-good' : 'bg-bad'}"><div class="stat-lbl">Destination Home</div><div class="stat-val">${col.dest_connected ? 'CONNECTED' : 'DISCONNECTED'}</div></div>
+        <div class="stat-card"><div class="stat-lbl">Source msg/menit</div><div class="stat-val">${fmtNum(col.source_msg_min, 1)}</div></div>
+        <div class="stat-card"><div class="stat-lbl">Messages Forwarded</div><div class="stat-val" style="color:#10b981;">${fmtNum(col.forwarded_total, 0)}</div></div>
+        <div class="stat-card ${(col.pending_buffer || 0) > 0 ? 'bg-warn' : 'bg-good'}"><div class="stat-lbl">Pending Buffer</div><div class="stat-val">${col.pending_buffer ?? 0}</div></div>
+        <div class="stat-card"><div class="stat-lbl">Collector Uptime</div><div class="stat-val" style="color:#c4b5fd;">${fmtDur(col.uptime_sec || 0)}</div></div>`;
+
+      renderLineChart('chart-pt-col-thru', [
+        ...(s.col_src_rpm || []).map(x => ({ ...x, name: 'Source / menit', color: '#38bdf8' })),
+        ...(s.col_fwd_rpm || []).map(x => ({ ...x, name: 'Forwarded / menit', color: '#10b981' }))
+      ], { min: 0 });
+      renderLineChart('chart-pt-col-buf', [
+        ...(s.col_pending || []).map(x => ({ ...x, name: 'Pending Queue', color: '#f59e0b' })),
+        ...(s.col_enq_rpm || []).map(x => ({ ...x, name: 'Enqueued / menit', color: '#f43f5e' })),
+        ...(s.col_fls_rpm || []).map(x => ({ ...x, name: 'Flushed / menit', color: '#10b981' }))
+      ], { min: 0 });
+      renderMqttFeed('pt-mqtt-feed', null, d.mqtt_live);
+    }
+
+    function updateSyncPill(ok, srcLabel) {
+      const el = document.getElementById('hdr-sync-pill');
+      el.className = 'pill ' + (ok ? 'pill-ok' : 'pill-warn');
+      el.textContent = (ok ? '● Live: ' : '▲ Standby: ') + srcLabel + ' (' + new Date().toLocaleTimeString('id-ID') + ')';
+    }
+
+    // Boot
+    initHostLinks();
+    loadServerPrefs();
+    STATE.tickId = setInterval(() => {
+      if (STATE.eternalWorking && STATE.tab === 'eternal') {
+        STATE.eternalElapsedSec += 1;
+        const sw = document.getElementById('et-live-stopwatch');
+        if (sw) sw.textContent = fmtHms(STATE.eternalElapsedSec);
+      }
+    }, 1000);
+    setAutoRefresh('10000');
+    switchTab(detectInitialTab(), false);
+  </script>
+</body>
+</html>

@@ -876,9 +876,10 @@ def eternal_overview(
                     "tables": overview.get("db_counts", {}),
                 },
                 "prometheus": prom_health,
-                "grafana": {
-                    "dashboard_uid": "eternal-iot-main",
-                    "path": "/d/eternal-iot-main",
+                "nodered_dashboard": {
+                    "url_path": "/dashboard/eternal",
+                    "port": 1880,
+                    "domain": "http://nodered.homelab/dashboard/eternal",
                 },
                 "fleet_stats": fleet_stats,
             },

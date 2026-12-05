@@ -228,7 +228,7 @@ def test_parse_port_mappings_avoids_reserved_grafana_3000(tmp_path):
     mapped_hp = sdk_ports["3000/tcp"]
     assert mapped_hp >= 3100 and mapped_hp != 3000
     assert f"{mapped_hp}:3000" in cli_args
-    assert any("Grafana" in msg for _, msg in logs)
+    assert any("Reserved System Port" in msg for _, msg in logs)
 
     # 2. Fallback from .env PORT=3000 with avoid_reserved_host_ports=True must also remap host port
     (tmp_path / ".env").write_text("PORT=3000\n")

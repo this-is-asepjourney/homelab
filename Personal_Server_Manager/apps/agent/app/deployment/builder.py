@@ -18,8 +18,9 @@ from apps.agent.app.deployment.dockerfile_generator import (
 CORE_RESERVED_HOST_PORTS: Dict[int, str] = {
     53: "CoreDNS (:53)",
     80: "Nginx Ingress Router (:80)",
+    1880: "Node-RED Dashboards (:1880)",
     1883: "Mosquitto MQTT (:1883)",
-    3000: "Grafana (:3000)",
+    3000: "Reserved System Port (:3000)",
     3001: "Uptime Kuma (:3001)",
     3005: "PSM Console Web (:3005)",
     3306: "MySQL 8.4 (:3306)",
@@ -1363,7 +1364,7 @@ class DeploymentEngine:
            and intelligently aligns the container port.
         3. Sets accurate Host -> Container mappings for Docker CLI and SDK.
            When avoid_reserved_host_ports=True, automatically remaps reserved/bound host ports
-           (including 3000 Grafana and live Docker container/host ports) to a free port >= 3100.
+           (including 3000 Reserved System Port and live Docker container/host ports) to a free port >= 3100.
         """
         cli_args: List[str] = []
         sdk_ports: Dict[str, int] = {}

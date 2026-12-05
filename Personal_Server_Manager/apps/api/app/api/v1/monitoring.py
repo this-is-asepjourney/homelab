@@ -71,7 +71,7 @@ HOMELAB_ECOSYSTEM_CATALOG: List[Dict[str, Any]] = [
     {"key": "nextcloud", "label": "Nextcloud Personal Cloud", "category": "storage_cloud", "port": 8082, "domain": "cloud.homelab", "aliases": ["nextcloud", "homelab_nextcloud", "homelab-nextcloud"], "prom_job": None},
     # Observability Stack
     {"key": "prometheus", "label": "Prometheus TSDB", "category": "observability", "port": 9090, "domain": "prometheus.homelab", "aliases": ["prometheus", "homelab_prometheus"], "prom_job": "prometheus"},
-    {"key": "grafana", "label": "Grafana Dashboards", "category": "observability", "port": 3000, "domain": "grafana.homelab", "aliases": ["grafana", "homelab_grafana"], "prom_job": None},
+    {"key": "nodered", "label": "Node-RED Dashboards & Flows", "category": "observability", "port": 1880, "domain": "nodered.homelab", "aliases": ["nodered", "homelab_nodered"], "prom_job": None},
     {"key": "cadvisor", "label": "cAdvisor Container Stats", "category": "observability", "port": 8081, "domain": "cadvisor.homelab", "aliases": ["cadvisor", "homelab_cadvisor"], "prom_job": "cadvisor"},
     {"key": "uptime-kuma", "label": "Uptime Kuma Monitor", "category": "observability", "port": 3001, "domain": "status.homelab", "aliases": ["uptime-kuma", "homelab_uptime_kuma", "uptime_kuma"], "prom_job": None},
     {"key": "node-exporter", "label": "Host Node Exporter", "category": "observability", "port": 9100, "domain": "node-exporter:9100", "aliases": ["node-exporter", "homelab_node_exporter", "node_exporter"], "prom_job": "node"},
@@ -87,7 +87,7 @@ HOMELAB_VOLUME_ROLES: Dict[str, Tuple[List[str], str]] = {
     "minio_data": (["minio", "homelab_minio", "silo"], "MinIO / Silo S3 Object Storage Buckets"),
     "nextcloud_data": (["nextcloud", "homelab_nextcloud"], "Nextcloud Personal Cloud User Files"),
     "prometheus_data": (["prometheus", "homelab_prometheus"], "Prometheus 15-Day Metrics TSDB"),
-    "grafana_data": (["grafana", "homelab_grafana"], "Grafana Dashboards & Provisioned State"),
+    "nodered_data": (["nodered", "homelab_nodered"], "Node-RED Dashboards, Flows & State"),
     "uptime_kuma_data": (["uptime-kuma", "homelab_uptime_kuma"], "Uptime Kuma Monitors & SQLite History"),
     "mosquitto_data": (["mosquitto", "homelab_mosquitto"], "Mosquitto MQTT Persistent Queue"),
     "psm_storage": (["psm-api", "psm-agent", "homelab_psm_api", "homelab_psm_agent"], "PSM Workspaces, Releases, Uploads & Backups"),
@@ -967,7 +967,7 @@ def get_storage_telemetry(
             ("vol-redis", "homelab_redis_data", ["homelab_redis"], "Redis 7 AOF Cache & Message Broker"),
             ("vol-minio", "homelab_minio_data", ["homelab_minio"], "MinIO / Silo S3 Object Storage Buckets"),
             ("vol-prom", "homelab_prometheus_data", ["homelab_prometheus"], "Prometheus 15-Day Metrics TSDB"),
-            ("vol-graf", "homelab_grafana_data", ["homelab_grafana"], "Grafana Dashboards & Provisioned State"),
+            ("vol-nodered", "homelab_nodered_data", ["nodered"], "Node-RED Dashboards, Flows & State"),
             ("vol-psm", "homelab_psm_storage", ["homelab_psm_api", "homelab_psm_agent"], "PSM Workspaces, Releases, Uploads & Backups"),
         ]
         for vid, vname, attached_c, vrole in default_homelab_vols:
@@ -1159,7 +1159,7 @@ def _build_ingress_and_container_flows(
         {"domain": "psm.homelab", "target": "psm-web:3005", "host_port": 3005, "kind": "core", "service": "PSM Console UI"},
         {"domain": "psm-api.homelab", "target": "psm-api:8000", "host_port": 8001, "kind": "core", "service": "PSM Control Plane API"},
         {"domain": "api.homelab", "target": "pap-api:8000", "host_port": 8000, "kind": "core", "service": "PAP Core Gateway"},
-        {"domain": "grafana.homelab", "target": "grafana:3000", "host_port": 3000, "kind": "core", "service": "Grafana Dashboard"},
+        {"domain": "nodered.homelab", "target": "nodered:1880", "host_port": 1880, "kind": "core", "service": "Node-RED Dashboards"},
         {"domain": "prometheus.homelab", "target": "prometheus:9090", "host_port": 9090, "kind": "core", "service": "Prometheus TSDB"},
         {"domain": "kuma.homelab", "target": "uptime-kuma:3001", "host_port": 3001, "kind": "core", "service": "Uptime Kuma"},
         {"domain": "nextcloud.homelab", "target": "nextcloud:80", "host_port": 8080, "kind": "core", "service": "Nextcloud Drive"},

@@ -13,8 +13,9 @@ from apps.api.app.models.entities import Container, Project
 CORE_RESERVED_PORTS: Dict[int, str] = {
     53: "CoreDNS (:53)",
     80: "Nginx Ingress Router (:80)",
+    1880: "Node-RED Dashboards (:1880)",
     1883: "Mosquitto MQTT (:1883)",
-    3000: "Grafana (:3000)",
+    3000: "Reserved System Port (:3000)",
     3001: "Uptime Kuma (:3001)",
     3005: "PSM Console Web (:3005)",
     3306: "MySQL 8.4 (:3306)",
@@ -247,7 +248,7 @@ def get_reserved_ports_map(
     """
     Build map of reserved/in-use host ports across projects, Docker containers, and core services.
     Live runtime container bindings override stale Project rows, and CORE_RESERVED_PORTS
-    always takes final precedence so core ports like 3000 (Grafana) are never masked.
+    always takes final precedence so core ports like 3000 (Reserved System Port) and 1880 (Node-RED) are never masked.
     """
     reserved: Dict[int, str] = {}
     sanitized_exclude = _normalize_container_slug(exclude_container_name)
@@ -285,7 +286,7 @@ def get_reserved_ports_map(
         for hp, label in _collect_docker_host_ports(exclude_container_name).items():
             reserved[hp] = label
 
-    # 4. Always enforce core homelab system ports on top (e.g. 3000 = Grafana)
+    # 4. Always enforce core homelab system ports on top (e.g. 1880 = Node-RED, 3000 = Reserved)
     reserved.update(CORE_RESERVED_PORTS)
     return reserved
 

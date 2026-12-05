@@ -142,11 +142,11 @@ def init_db():
                 Container(
                     server_id=local_server.id,
                     docker_id="f3c4d5e6f7a8",
-                    name="grafana",
-                    image="grafana/grafana:10.4.0",
+                    name="nodered",
+                    image="nodered/node-red:latest",
                     status="running",
                     state="running",
-                    ports=[{"internal": 3000, "external": 3001, "protocol": "tcp"}]
+                    ports=[{"internal": 1880, "external": 1880, "protocol": "tcp"}]
                 ),
                 Container(
                     server_id=local_server.id,

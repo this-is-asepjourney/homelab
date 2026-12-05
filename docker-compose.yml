@@ -245,12 +245,17 @@ services:
       MQTT_USERNAME: ${MQTT_USER:-useriot}
       MQTT_PASSWORD: ${MQTT_PASSWORD:-25022002}
       PAP_API_URL: http://pap-api:8000
+      PROMETHEUS_URL: http://prometheus:9090
       POSTGRES_HOST: postgres
       MYSQL_HOST: mysql
     volumes:
       - nodered_data:/data
+      - ./nodered/settings.js:/data/settings.js:ro
+      - ./nodered/flows.json:/data/flows.json
+      - ./nodered/dashboard:/data/dashboard:ro
     depends_on:
       - mosquitto
+      - prometheus
     healthcheck:
       test: ["CMD-SHELL", "node -e \"require('http').get('http://127.0.0.1:1880/', r => process.exit(r.statusCode < 500 ? 0 : 1)).on('error', () => process.exit(1))\""]
       interval: 30s
@@ -339,38 +344,6 @@ services:
     networks:
       - homelab
 
-  grafana:
-    image: grafana/grafana:latest
-    container_name: grafana
-    restart: unless-stopped
-    mem_limit: 640m
-    logging: *default-logging
-    depends_on:
-      - prometheus
-      - postgres
-      - mysql
-    environment:
-      TZ: ${TZ:-Asia/Jakarta}
-      GOMEMLIMIT: "512MiB"
-      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-fadb}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-wokeh123}
-      GF_USERS_ALLOW_SIGN_UP: "false"
-      GF_ANALYTICS_REPORTING_ENABLED: "false"
-      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
-      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
-      POSTGRES_USER: ${POSTGRES_USER:-fadb}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wokeh123}
-      MYSQL_USER: ${MYSQL_USER:-fadb}
-      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-wokeh123}
-      MYSQL_DATABASE: ${MYSQL_DATABASE:-fadb}
-    ports:
-      - "3000:3000"
-    volumes:
-      - grafana_data:/var/lib/grafana
-      - ./grafana/provisioning:/etc/grafana/provisioning:ro
-    networks:
-      - homelab
-
   uptime-kuma:
     image: louislam/uptime-kuma:1
     container_name: uptime-kuma
@@ -449,7 +422,6 @@ services:
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-admin12345}
       MINIO_BACKUP_BUCKET: backups
       PROMETHEUS_URL: http://prometheus:9090
-      OLLAMA_URL: http://ollama:11434
       MQTT_HOST: mosquitto
       MQTT_PORT: 1883
       MQTT_USERNAME: ${MQTT_USER:-useriot}
@@ -457,7 +429,7 @@ services:
       PSM_API_URL: http://psm-api:8000
       PAP_PSM_SERVICE_KEY: ${PAP_PSM_SERVICE_KEY:-pap_key_psm_control_plane_default_secret_key_2026}
       JWT_SECRET: ${JWT_SECRET:-super_secret_pap_jwt_signing_key_production_2026_homelab_core}
-      CORS_ORIGINS: "http://homelab,http://api.homelab,http://ai.homelab,http://ai.tailscale.homelab,http://eternal.homelab,http://absensi.homelab,http://eternal.tailscale.homelab,http://absensi.tailscale.homelab,http://psm.homelab,http://psm-api.homelab,http://minio.homelab,http://s3.homelab,http://nodered.homelab,http://nodered.tailscale.homelab,http://${SERVER_LAN_IP:-192.168.25.105}:1880,http://${SERVER_LAN_IP:-192.168.25.105}:3000,http://${SERVER_LAN_IP:-192.168.25.105}:3001,http://${SERVER_LAN_IP:-192.168.25.105}:3005,http://${SERVER_LAN_IP:-192.168.25.105}:8000,http://${SERVER_LAN_IP:-192.168.25.105}:8001,http://${SERVER_LAN_IP:-192.168.25.105}:8080,http://${SERVER_LAN_IP:-192.168.25.105}:8081,http://${SERVER_LAN_IP:-192.168.25.105}:9000,http://${SERVER_LAN_IP:-192.168.25.105}:9002,http://${SERVER_LAN_IP:-192.168.25.105}:11434,http://${SERVER_TS_IP:-100.78.113.53}:1880,http://${SERVER_TS_IP:-100.78.113.53}:3000,http://${SERVER_TS_IP:-100.78.113.53}:3001,http://${SERVER_TS_IP:-100.78.113.53}:3005,http://${SERVER_TS_IP:-100.78.113.53}:8000,http://${SERVER_TS_IP:-100.78.113.53}:8001,http://${SERVER_TS_IP:-100.78.113.53}:8080,http://${SERVER_TS_IP:-100.78.113.53}:8081,http://${SERVER_TS_IP:-100.78.113.53}:9000,http://${SERVER_TS_IP:-100.78.113.53}:9002,http://${SERVER_TS_IP:-100.78.113.53}:11434,http://localhost:1880,http://localhost:3000,http://localhost:3005,http://localhost:8000,http://localhost:8001,http://localhost:9000,http://localhost:9002,http://localhost:11434"
+      CORS_ORIGINS: "http://homelab,http://api.homelab,http://eternal.homelab,http://absensi.homelab,http://eternal.tailscale.homelab,http://absensi.tailscale.homelab,http://psm.homelab,http://psm-api.homelab,http://minio.homelab,http://s3.homelab,http://nodered.homelab,http://nodered.tailscale.homelab,http://${SERVER_LAN_IP:-192.168.25.105}:1880,http://${SERVER_LAN_IP:-192.168.25.105}:3000,http://${SERVER_LAN_IP:-192.168.25.105}:3001,http://${SERVER_LAN_IP:-192.168.25.105}:3005,http://${SERVER_LAN_IP:-192.168.25.105}:8000,http://${SERVER_LAN_IP:-192.168.25.105}:8001,http://${SERVER_LAN_IP:-192.168.25.105}:8080,http://${SERVER_LAN_IP:-192.168.25.105}:8081,http://${SERVER_LAN_IP:-192.168.25.105}:9000,http://${SERVER_LAN_IP:-192.168.25.105}:9002,http://${SERVER_TS_IP:-100.78.113.53}:1880,http://${SERVER_TS_IP:-100.78.113.53}:3000,http://${SERVER_TS_IP:-100.78.113.53}:3001,http://${SERVER_TS_IP:-100.78.113.53}:3005,http://${SERVER_TS_IP:-100.78.113.53}:8000,http://${SERVER_TS_IP:-100.78.113.53}:8001,http://${SERVER_TS_IP:-100.78.113.53}:8080,http://${SERVER_TS_IP:-100.78.113.53}:8081,http://${SERVER_TS_IP:-100.78.113.53}:9000,http://${SERVER_TS_IP:-100.78.113.53}:9002,http://localhost:1880,http://localhost:3000,http://localhost:3005,http://localhost:8000,http://localhost:8001,http://localhost:9000,http://localhost:9002"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
@@ -466,7 +438,7 @@ services:
       - ./prometheus:/app/prometheus:ro
       - ./mosquitto:/app/mosquitto:ro
       - ./telegraf:/app/telegraf:ro
-      - ./grafana/provisioning:/app/grafana/provisioning:ro
+      - ./nodered:/app/nodered:ro
       - ./docker-compose.yml:/app/homelab-compose.yml:ro
       - psm_storage:/opt/psm
     healthcheck:
@@ -624,40 +596,6 @@ services:
       - homelab
 
   # =============================================================================
-  # LOCAL OFFLINE AI (OLLAMA CPU — TUNED FOR i3-7100 2C/4T & 3.2GB RAM)
-  # =============================================================================
-  ollama:
-    image: ollama/ollama:latest
-    container_name: ollama
-    restart: unless-stopped
-    mem_limit: 1792m
-    cpu_shares: 512
-    oom_score_adj: 300
-    logging: *default-logging
-    environment:
-      TZ: ${TZ:-Asia/Jakarta}
-      OLLAMA_HOST: 0.0.0.0:11434
-      OLLAMA_KEEP_ALIVE: "15m"
-      OLLAMA_NUM_PARALLEL: "1"
-      OLLAMA_MAX_LOADED_MODELS: "1"
-      OLLAMA_MAX_QUEUE: "8"
-      OLLAMA_CONTEXT_LENGTH: "1024"
-      OLLAMA_NUM_THREADS: "2"
-      OLLAMA_ORIGINS: "*"
-    ports:
-      - "11434:11434"
-    volumes:
-      - ollama_data:/root/.ollama
-    healthcheck:
-      test: ["CMD", "ollama", "list"]
-      interval: 30s
-      timeout: 10s
-      retries: 5
-      start_period: 30s
-    networks:
-      - homelab
-
-  # =============================================================================
   # INGRESS ROUTER (PORT 80) & LOCAL DNS (PORT 53)
   # =============================================================================
   homelab-router:
@@ -710,11 +648,9 @@ volumes:
   minio_data:
   nextcloud_data:
   prometheus_data:
-  grafana_data:
   uptime_kuma_data:
   mosquitto_data:
   nodered_data:
-  ollama_data:
   psm_storage:
 
 networks:

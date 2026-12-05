@@ -32,8 +32,9 @@ def _make_memory_db():
     return db, user, server
 
 
-def test_core_reserved_ports_has_grafana_3000():
-    assert CORE_RESERVED_PORTS[3000] == "Grafana (:3000)"
+def test_core_reserved_ports_has_reserved_3000_and_nodered_1880():
+    assert CORE_RESERVED_PORTS[3000] == "Reserved System Port (:3000)"
+    assert CORE_RESERVED_PORTS[1880] == "Node-RED Dashboards (:1880)"
 
 
 def test_validate_rejects_3000_when_auto_fix_disabled():
@@ -47,7 +48,7 @@ def test_validate_rejects_3000_when_auto_fix_disabled():
             include_docker=False,
         )
     assert exc_info.value.status_code == 400
-    assert "Grafana (:3000)" in exc_info.value.detail
+    assert "Reserved System Port (:3000)" in exc_info.value.detail
     db.close()
 
 
@@ -79,9 +80,9 @@ def test_validate_auto_heals_legacy_3000_on_redeploy():
     db.add(legacy)
     db.commit()
 
-    # Core port 3000 must remain Grafana even with a legacy DB row storing 3000:3000
+    # Core port 3000 must remain reserved even with a legacy DB row storing 3000:3000
     reserved = get_reserved_ports_map(db, include_docker=False)
-    assert reserved[3000] == "Grafana (:3000)"
+    assert reserved[3000] == "Reserved System Port (:3000)"
 
     healed, notice = validate_or_allocate_port_mappings(
         db,
@@ -93,7 +94,7 @@ def test_validate_auto_heals_legacy_3000_on_redeploy():
         include_docker=False,
     )
     assert healed == "3100:3000"
-    assert notice is not None and "Grafana (:3000)" in notice
+    assert notice is not None and "Reserved System Port (:3000)" in notice
     db.close()
 
 

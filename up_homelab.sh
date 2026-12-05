@@ -199,9 +199,9 @@ done
 echo "[4/5] Memastikan PSM Agent, PSM Web Console, & Nextcloud aktif..."
 docker compose up -d psm-agent psm-web nextcloud
 
-# Tahap 5: Monitoring, Ingress Router, & Local DNS
-echo "[5/5] Memastikan Observability, Nginx Router, & CoreDNS aktif..."
-docker compose up -d --remove-orphans prometheus node-exporter rapl-exporter cadvisor grafana uptime-kuma homelab-router homelab-dns ollama
+# Tahap 5: Monitoring, Node-RED Dashboards, Ingress Router, & Local DNS
+echo "[5/5] Memastikan Observability, Node-RED, Nginx Router, & CoreDNS aktif..."
+docker compose up -d --remove-orphans prometheus node-exporter rapl-exporter cadvisor nodered uptime-kuma homelab-router homelab-dns
 
 echo ""
 echo "=========================================================="
@@ -217,7 +217,7 @@ for item in \
   "PSM Web (:3005)|http://127.0.0.1:3005" \
   "MinIO S3 (:9000)|http://127.0.0.1:9000/minio/health/live" \
   "Prometheus (:9090)|http://127.0.0.1:9090/-/healthy" \
-  "Grafana (:3000)|http://127.0.0.1:3000/api/health"; do
+  "Node-RED (:1880)|http://127.0.0.1:1880/api/dash/health"; do
   name="${item%%|*}"
   url="${item##*|}"
   code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 5 "$url" || echo "000")

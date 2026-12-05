@@ -100,7 +100,7 @@ class RequestContextAndSecurityMiddleware(BaseHTTPMiddleware):
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Cache-Control"] = "no-store"
 
-        # Allow iframe embedding across homelab dashboards (PSM :3005, Grafana :3000, Ingress :80)
+        # Allow iframe embedding across homelab dashboards (PSM :3005, Node-RED :1880, Ingress :80)
         response.headers["Content-Security-Policy"] = (
             "frame-ancestors 'self' * http: https: http://localhost:* http://127.0.0.1:* "
             "http://192.168.25.105:* http://100.78.113.53:* http://*.homelab http://*.tailscale.homelab http://*.fa.local"

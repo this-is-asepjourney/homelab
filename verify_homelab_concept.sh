@@ -166,7 +166,7 @@ fi
 # -----------------------------------------------------------------------------
 # PILAR 6: OBSERVABILITY & ETERNAL IoT PIPELINE
 # -----------------------------------------------------------------------------
-section "6. Observability (Prometheus, Grafana, cAdvisor, Uptime Kuma) & IoT"
+section "6. Observability (Prometheus, Node-RED Dashboards, cAdvisor, Uptime Kuma) & IoT"
 
 check_http "Prometheus TSDB (:9090/-/healthy)" "http://127.0.0.1:9090/-/healthy"
 UP_TARGETS=$(curl -s --max-time 4 "http://127.0.0.1:9090/api/v1/targets" 2>/dev/null | grep -o '"health":"up"' | wc -l | tr -d ' ')
@@ -176,7 +176,7 @@ else
   warn "Target Prometheus berstatus UP baru ${UP_TARGETS:-0} (cek http://prometheus.homelab)"
 fi
 
-check_http "Grafana Dashboards (:3000/api/health)" "http://127.0.0.1:3000/api/health"
+check_http "Node-RED Dashboards (:1880/api/dash/health)" "http://127.0.0.1:1880/api/dash/health"
 check_http "cAdvisor Container Metrics (:8081/healthz)" "http://127.0.0.1:8081/healthz"
 check_http "Uptime Kuma Monitor (:3001)" "http://127.0.0.1:3001"
 check_http "Telegraf IoT Metrics Exporter (:9273/metrics)" "http://127.0.0.1:9273/metrics"

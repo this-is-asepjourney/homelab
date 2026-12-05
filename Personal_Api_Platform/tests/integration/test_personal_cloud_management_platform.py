@@ -52,7 +52,7 @@ def test_unified_infra_overview_endpoint(client: TestClient, db_session: Session
     # 4. Homelab Services
     assert "services" in data
     services = data["services"]
-    for svc in ("grafana", "mqtt", "uptime_kuma", "nextcloud", "prometheus", "psm", "pap_core"):
+    for svc in ("nodered", "mqtt", "uptime_kuma", "nextcloud", "prometheus", "psm", "pap_core"):
         assert svc in services
 
     # Also test servers and services catalog endpoints
@@ -66,7 +66,7 @@ def test_unified_infra_overview_endpoint(client: TestClient, db_session: Session
     assert "pap-api" in svc_names
     assert "psm-api" in svc_names
     assert "nextcloud" in svc_names
-    assert "grafana" in svc_names
+    assert "nodered" in svc_names
 
 
 def test_deployment_orchestration_api(client: TestClient, db_session: Session, admin_headers: dict[str, str]):

@@ -334,7 +334,7 @@ export default function DashboardPage() {
           {[
             { name: 'PAP Main API', port: 8000, proto: 'http', path: '/docs', desc: 'Personal API Platform (Utama)', color: 'text-blue-500' },
             { name: 'IoT Heatpress Hub', port: 8088, proto: 'http', desc: 'Heatpress Fleet Dashboard', color: 'text-emerald-500' },
-            { name: 'Grafana', port: 3001, proto: 'http', desc: 'Metrics Dashboard', color: 'text-amber-500' },
+            { name: 'Node-RED Dashboards', port: 1880, proto: 'http', path: '/dashboard', desc: 'Metrics & IoT Hub', color: 'text-rose-500' },
             { name: 'Prometheus', port: 9001, proto: 'http', desc: 'Snap Time-series', color: 'text-orange-500' },
             { name: 'Nextcloud', port: 80, proto: 'http', desc: 'Self-hosted Cloud', color: 'text-blue-500' },
             { name: 'Mosquitto MQTT', port: 1883, proto: 'tcp', desc: 'IoT Broker', color: 'text-purple-500' },

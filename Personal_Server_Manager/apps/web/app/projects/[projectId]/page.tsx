@@ -52,8 +52,9 @@ import { DeployProjectModal } from '../../../components/deploy-project-modal';
 const RESERVED_SYSTEM_PORTS: Record<number, string> = {
   53: 'CoreDNS (:53)',
   80: 'Nginx Ingress Router (:80)',
+  1880: 'Node-RED Dashboards (:1880)',
   1883: 'Mosquitto MQTT (:1883)',
-  3000: 'Grafana (:3000)',
+  3000: 'Reserved System Port (:3000)',
   3001: 'Uptime Kuma (:3001)',
   3005: 'PSM Console Web (:3005)',
   3306: 'MySQL 8.4 (:3306)',

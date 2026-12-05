@@ -262,7 +262,7 @@ class TrafficBroadcaster:
         if "/mqtt" in p or "/devices" in p:
             return "mqtt"
         if "/metrics" in p:
-            return "grafana"
+            return "nodered"
         return None
 
     def _classify_tag(self, path: str, status: int) -> str:
@@ -304,7 +304,7 @@ class TrafficBroadcaster:
             "apps": "#34d399",        # Mint Apps
             "core": "#3b82f6",        # Royal blue PAP Core
             "psm": "#a78bfa",         # Purple PSM
-            "grafana": "#f43f5e",     # Rose Grafana
+            "nodered": "#f43f5e",     # Rose Node-RED Dashboards
             "prometheus": "#f59e0b",  # Amber Prometheus/RAPL
             "mysql": "#fbbf24",       # Gold MySQL
             "postgres": "#60a5fa",    # Blue PostgreSQL

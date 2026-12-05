@@ -44,8 +44,9 @@ interface DeployProjectModalProps {
 const RESERVED_SYSTEM_PORTS: Record<number, string> = {
   53: 'CoreDNS (:53)',
   80: 'Nginx Ingress Router (:80)',
+  1880: 'Node-RED Dashboards (:1880)',
   1883: 'Mosquitto MQTT (:1883)',
-  3000: 'Grafana (:3000)',
+  3000: 'Reserved System Port (:3000)',
   3001: 'Uptime Kuma (:3001)',
   3005: 'PSM Console Web (:3005)',
   3306: 'MySQL 8.4 (:3306)',
@@ -348,7 +349,7 @@ export function DeployProjectModal({
   const rawPortConflict = !isNaN(currentHpNum) ? reservedPorts[currentHpNum] : null;
   const isCoreSystemPort = !isNaN(currentHpNum) && Boolean(RESERVED_SYSTEM_PORTS[currentHpNum]);
   // If editing an existing project, only exempt ports actively owned by THIS project/container;
-  // core homelab ports (e.g. 3000 = Grafana) and ports held by other containers are NEVER exempt!
+  // core homelab ports (e.g. 1880 = Node-RED, 3000 = Reserved) and ports held by other containers are NEVER exempt!
   const isSelfProjectPort = Boolean(
     existingProject &&
     rawPortConflict &&

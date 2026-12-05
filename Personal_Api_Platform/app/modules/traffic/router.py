@@ -124,7 +124,7 @@ async def simulate_api_action(payload: SimulateRequest) -> Dict[str, Any]:
         asyncio.create_task(_delay_broadcast(0.28, "mqtt", "core", "MQTT_ATT", "#06b6d4", "Mosquitto :1883 -> PAP Core In-Process Consumer (:8000)"))
         asyncio.create_task(_delay_broadcast(0.55, "core", "attendance", "ABSENSI_UI", "#10b981", f"PAP Core -> Eternal Attendance (/eternal | {lan_ip}:8000/eternal | absensi.homelab)"))
         asyncio.create_task(_delay_broadcast(0.82, "attendance", "postgres", "PG_SESSION", "#60a5fa", "Attendance Engine -> PostgreSQL eternal_iot :5432 [work_attendance_sessions]"))
-        asyncio.create_task(_delay_broadcast(1.08, "postgres", "grafana", "GRAF_ATT", "#f43f5e", "PostgreSQL eternal_iot -> Grafana Eternal Dashboard (:3000/d/eternal-iot-main)"))
+        asyncio.create_task(_delay_broadcast(1.08, "postgres", "nodered", "NR_ATT", "#f43f5e", "PostgreSQL eternal_iot -> Node-RED Eternal Dashboard (:1880/dashboard/eternal)"))
 
     elif action == "nfc_tap":
         traffic_broadcaster.record_and_broadcast(
@@ -180,7 +180,7 @@ async def simulate_api_action(payload: SimulateRequest) -> Dict[str, Any]:
         )
         asyncio.create_task(_delay_broadcast(0.28, "mqtt", "prometheus", "TELEGRAF_PT", "#fbbf24", "Mosquitto :1883 -> Telegraf :9273 [pt_telemetry + pt_alert] -> Prometheus :9090"))
         asyncio.create_task(_delay_broadcast(0.56, "mqtt", "core", "PAP_IOT", "#38bdf8", "Mosquitto :1883 -> PAP Core IoT Consumer & Fleet Registry (:8000)"))
-        asyncio.create_task(_delay_broadcast(0.84, "prometheus", "grafana", "GRAF_PT", "#fb7185", "Prometheus :9090 -> Grafana PT Industrial IoT Dashboard (:3000/d/pt-mqtt-collector)"))
+        asyncio.create_task(_delay_broadcast(0.84, "prometheus", "nodered", "NR_PT", "#fb7185", "Prometheus :9090 -> Node-RED PT Industrial IoT Dashboard (:1880/dashboard/pt)"))
 
     elif action == "telemetry":
         traffic_broadcaster.record_and_broadcast(
@@ -200,7 +200,7 @@ async def simulate_api_action(payload: SimulateRequest) -> Dict[str, Any]:
         asyncio.create_task(_delay_broadcast(0.30, "mqtt", "core", "MQTT_SUB", "#06b6d4", "Mosquitto :1883 -> PAP Core MqttPgConsumer (In-Process Worker)"))
         asyncio.create_task(_delay_broadcast(0.60, "core", "postgres", "ETERNAL_PG", "#60a5fa", "Core -> PostgreSQL 16 :5432 [db=eternal_iot]"))
         asyncio.create_task(_delay_broadcast(0.75, "mqtt", "prometheus", "TELEGRAF", "#f59e0b", "Mosquitto -> Telegraf :9273 -> Prometheus :9090"))
-        asyncio.create_task(_delay_broadcast(1.00, "prometheus", "grafana", "PROM_QL", "#f43f5e", "Grafana :3000 <- PromQL + PostgreSQL eternal_iot"))
+        asyncio.create_task(_delay_broadcast(1.00, "prometheus", "nodered", "PROM_QL", "#f43f5e", "Node-RED :1880 <- PromQL + PostgreSQL eternal_iot"))
 
     elif action == "dns_ingress":
         traffic_broadcaster.record_and_broadcast(
@@ -284,13 +284,13 @@ async def simulate_api_action(payload: SimulateRequest) -> Dict[str, Any]:
             client_ip="prometheus",
             source="prometheus",
             target="core",
-            sub_target="grafana",
+            sub_target="nodered",
             tag="PROM_RAPL",
             color="#f59e0b",
             detail="Prometheus (:9090) <- Scrape /metrics (pap-api, psm-api, node-exporter, rapl-exporter :9112, cadvisor, telegraf)",
             simulated=True,
         )
-        asyncio.create_task(_delay_broadcast(0.35, "prometheus", "grafana", "GRAF_DASH", "#f43f5e", "Grafana (:3000) <- Monthly Power Budget + Server + Kuma (:3001) SLA"))
+        asyncio.create_task(_delay_broadcast(0.35, "prometheus", "nodered", "NR_DASH", "#f43f5e", "Node-RED (:1880/dashboard) <- Monthly Power Budget + Server + Kuma (:3001) SLA"))
         asyncio.create_task(_delay_broadcast(0.60, "router", "core", "PULSE_WS", "#34d399", "PAP Core Multiplexed WS -> Push cached system_pulse (<1ms RAM)"))
 
     elif action == "backup":

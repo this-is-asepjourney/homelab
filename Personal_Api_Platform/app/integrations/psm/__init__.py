@@ -37,7 +37,7 @@ class PsmAdapter:
         {"name": "minio", "image": "pgsty/silo:latest", "status": "running", "port": 9000},
         {"name": "nextcloud", "image": "nextcloud:stable", "status": "running", "port": 8080},
         {"name": "prometheus", "image": "prom/prometheus:latest", "status": "running", "port": 9090},
-        {"name": "grafana", "image": "grafana/grafana:latest", "status": "running", "port": 3000},
+        {"name": "nodered", "image": "nodered/node-red:latest", "status": "running", "port": 1880},
         {"name": "cadvisor", "image": "gcr.io/cadvisor/cadvisor:latest", "status": "running", "port": 8081},
         {"name": "uptime-kuma", "image": "louislam/uptime-kuma:1", "status": "running", "port": 3001},
         {"name": "mosquitto", "image": "eclipse-mosquitto:latest", "status": "running", "port": 1883},
