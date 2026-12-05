@@ -246,12 +246,13 @@ services:
       MQTT_PASSWORD: ${MQTT_PASSWORD:-25022002}
       PAP_API_URL: http://pap-api:8000
       PROMETHEUS_URL: http://prometheus:9090
+      FLOWS: /data/homelab-nodered/flows.json
       POSTGRES_HOST: postgres
       MYSQL_HOST: mysql
     volumes:
       - nodered_data:/data
       - ./nodered/settings.js:/data/settings.js:ro
-      - ./nodered/flows.json:/data/flows.json
+      - ./nodered:/data/homelab-nodered
       - ./nodered/dashboard:/data/dashboard:ro
     depends_on:
       - mosquitto

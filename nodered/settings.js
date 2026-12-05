@@ -9,8 +9,8 @@ const path = require('path');
 module.exports = {
     uiPort: process.env.PORT || 1880,
 
-    // Persist flows directly to /data/flows.json
-    flowFile: 'flows.json',
+    // Persist flows directly inside the mounted directory (avoids single-file bind-mount EBUSY on rename)
+    flowFile: '/data/homelab-nodered/flows.json',
     flowFilePretty: true,
 
     credentialSecret: process.env.NODERED_CREDENTIAL_SECRET || 'homelab-nodered-secret-2026',
