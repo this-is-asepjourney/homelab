@@ -5,6 +5,7 @@
 192.168.25.105 api.homelab
 192.168.25.105 eternal.homelab
 192.168.25.105 absensi.homelab
+192.168.25.105 ai.homelab
 192.168.25.105 psm.homelab
 192.168.25.105 psm-api.homelab
 192.168.25.105 nextcloud.homelab
@@ -23,6 +24,7 @@
 100.78.113.53 api.tailscale.homelab
 100.78.113.53 eternal.tailscale.homelab
 100.78.113.53 absensi.tailscale.homelab
+100.78.113.53 ai.tailscale.homelab
 100.78.113.53 psm.tailscale.homelab
 100.78.113.53 psm-api.tailscale.homelab
 100.78.113.53 nextcloud.tailscale.homelab

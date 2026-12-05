@@ -14,6 +14,7 @@ from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import RequestContextAndSecurityMiddleware
 from app.modules import import_all_models
+from app.modules.ai.router import ai_router
 from app.modules.audit.router import router as audit_router
 from app.modules.auth.router import router as auth_router
 from app.modules.automation.router import router as automation_router
@@ -162,6 +163,8 @@ def create_app() -> FastAPI:
     # ── Root Endpoints ─────────────────────────────────────────────────────────
     # System info, health, and prometheus metrics
     application.include_router(server_router)
+    # Local Offline AI Proxy (/api/ai/*)
+    application.include_router(ai_router)
     # IoT Dashboard direct compatibility routes (/api/devices/*, /api/health)
     application.include_router(compat_devices_router)
 
@@ -225,6 +228,13 @@ def create_app() -> FastAPI:
         if ui_file.exists():
             return HTMLResponse(content=ui_file.read_text(encoding="utf-8"))
         return HTMLResponse(content="<h1>Eternal Attendance UI Not Found</h1>", status_code=404)
+
+    @application.get("/ai", response_class=HTMLResponse, include_in_schema=False)
+    async def serve_local_ai_ui():
+        ui_file = Path(__file__).parent / "ui" / "ai.html"
+        if ui_file.exists():
+            return HTMLResponse(content=ui_file.read_text(encoding="utf-8"))
+        return HTMLResponse(content="<h1>Local AI UI Not Found</h1>", status_code=404)
 
     # ── Agent Setup Script ─────────────────────────────────────────────────────
     @application.get("/install-agent.sh", include_in_schema=False)

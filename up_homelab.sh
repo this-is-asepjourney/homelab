@@ -201,7 +201,7 @@ docker compose up -d psm-agent psm-web nextcloud
 
 # Tahap 5: Monitoring, Ingress Router, & Local DNS
 echo "[5/5] Memastikan Observability, Nginx Router, & CoreDNS aktif..."
-docker compose up -d --remove-orphans prometheus node-exporter rapl-exporter cadvisor grafana uptime-kuma homelab-router homelab-dns
+docker compose up -d --remove-orphans prometheus node-exporter rapl-exporter cadvisor grafana uptime-kuma homelab-router homelab-dns ollama
 
 echo ""
 echo "=========================================================="
