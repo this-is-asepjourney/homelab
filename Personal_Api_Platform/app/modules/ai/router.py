@@ -15,23 +15,30 @@ RECOMMENDED_MODELS: List[Dict[str, Any]] = [
     {
         "name": "qwen2.5:0.5b",
         "ram_est": "~400 MB",
-        "size_est": "~400 MB",
-        "tier": "Ultra Ringan",
-        "desc": "Paling cepat di CPU i3-7100, sangat hemat RAM & mendukung Bahasa Indonesia untuk chat ringan.",
+        "size_est": "~398 MB",
+        "tier": "Tercepat (CPU)",
+        "desc": "Paling ngebut di CPU i3-7100 (~20-35 tok/s), sangat hemat RAM & mendukung Bahasa Indonesia.",
+    },
+    {
+        "name": "smollm2:360m",
+        "ram_est": "~270 MB",
+        "size_est": "~271 MB",
+        "tier": "Ultra Instan",
+        "desc": "Model paling mini & paling cepat merespons (~30-45 tok/s) untuk tanya-jawab singkat Bahasa Inggris.",
     },
     {
         "name": "llama3.2:1b",
         "ram_est": "~850 MB",
         "size_est": "~1.3 GB",
         "tier": "Ringan",
-        "desc": "Model ringan Meta dengan respon cepat dan kualitas ringkasan/QA harian yang rapi.",
+        "desc": "Model ringan Meta dengan kualitas ringkasan/QA harian yang rapi (~10-16 tok/s di CPU).",
     },
     {
         "name": "qwen2.5:1.5b",
         "ram_est": "~1.1 GB",
         "size_est": "~986 MB",
-        "tier": "Rekomendasi",
-        "desc": "Keseimbangan terbaik kualitas penalaran, Bahasa Indonesia, & batas aman RAM 3.2 GB.",
+        "tier": "Seimbang",
+        "desc": "Kualitas penalaran & Bahasa Indonesia lebih pintar (~8-12 tok/s di i3-7100).",
     },
     {
         "name": "qwen2.5-coder:1.5b",
@@ -45,7 +52,7 @@ RECOMMENDED_MODELS: List[Dict[str, Any]] = [
         "ram_est": "~1.6 GB",
         "size_est": "~1.6 GB",
         "tier": "Maksimal",
-        "desc": "Batas aman maksimal untuk server 3.2 GB + zram (lebih lambat saat load pertama).",
+        "desc": "Batas aman maksimal untuk server 3.2 GB + zram (~5-8 tok/s, lebih lambat saat load pertama).",
     },
 ]
 
@@ -97,7 +104,7 @@ async def get_ai_status() -> Dict[str, Any]:
             "running": running,
             "recommended": RECOMMENDED_MODELS,
             "openai_base_url": "http://ai.homelab/v1",
-            "keep_alive": os.getenv("OLLAMA_KEEP_ALIVE", "2m"),
+            "keep_alive": os.getenv("OLLAMA_KEEP_ALIVE", "15m"),
             "error": error,
         },
     }
@@ -105,18 +112,25 @@ async def get_ai_status() -> Dict[str, Any]:
 
 @ai_router.post("/chat")
 async def stream_ai_chat(payload: Dict[str, Any]):
-    """Stream NDJSON chat completion responses from local Ollama engine."""
+    """Stream NDJSON chat completion responses from local Ollama engine (CPU-optimized)."""
     model = str((payload or {}).get("model") or "").strip()
-    messages = (payload or {}).get("messages") or []
+    raw_messages = (payload or {}).get("messages") or []
     if not model:
         raise HTTPException(status_code=400, detail="Model wajib dipilih.")
-    if not isinstance(messages, list) or not messages:
+    if not isinstance(raw_messages, list) or not raw_messages:
         raise HTTPException(status_code=400, detail="Messages tidak boleh kosong.")
 
+    # Keep system prompt + last 6 messages to avoid slow CPU prompt evaluation on long threads
+    sys_msgs = [m for m in raw_messages if isinstance(m, dict) and m.get("role") == "system"][:1]
+    conv_msgs = [m for m in raw_messages if isinstance(m, dict) and m.get("role") != "system"]
+    messages = sys_msgs + conv_msgs[-6:]
+
     temperature = float((payload or {}).get("temperature", 0.7))
-    num_ctx = int((payload or {}).get("num_ctx", 2048))
-    num_ctx = max(512, min(num_ctx, 4096))
-    keep_alive = str((payload or {}).get("keep_alive") or "2m")
+    num_ctx = max(512, min(int((payload or {}).get("num_ctx", 1024)), 4096))
+    num_thread = max(1, min(int((payload or {}).get("num_thread") or os.getenv("OLLAMA_NUM_THREADS", "2")), 8))
+    num_batch = max(32, min(int((payload or {}).get("num_batch", 256)), 512))
+    num_predict = max(64, min(int((payload or {}).get("num_predict", 384)), 2048))
+    keep_alive = str((payload or {}).get("keep_alive") or os.getenv("OLLAMA_KEEP_ALIVE", "15m"))
 
     req_body = {
         "model": model,
@@ -125,6 +139,9 @@ async def stream_ai_chat(payload: Dict[str, Any]):
         "keep_alive": keep_alive,
         "options": {
             "num_ctx": num_ctx,
+            "num_thread": num_thread,
+            "num_batch": num_batch,
+            "num_predict": num_predict,
             "temperature": temperature,
         },
     }

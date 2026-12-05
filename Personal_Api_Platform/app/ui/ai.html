@@ -217,7 +217,7 @@
       <div class="brand-icon">🤖</div>
       <div>
         <div class="brand-title">Homelab Local AI Studio</div>
-        <div class="brand-sub">100% Offline Ollama CPU &bull; Auto-Unload 2m Idle &bull; OpenAI-Compatible API</div>
+        <div class="brand-sub">100% Offline Ollama CPU &bull; Auto-Unload 15m Idle &bull; OpenAI-Compatible API</div>
       </div>
     </div>
     <div class="hdr-right">
@@ -273,24 +273,36 @@
           <select id="select-chat-model" class="form-control" style="min-width:190px; font-weight:600;"></select>
           <button class="btn btn-sm" onclick="toggleSettings()">⚙️ Pengaturan</button>
         </div>
-        <div style="font-size:0.74rem; color:var(--muted);" id="chat-perf-info">Siap &bull; Konteks 2048 token</div>
+        <div style="font-size:0.74rem; color:var(--muted);" id="chat-perf-info">Siap &bull; Konteks 1024 &bull; 2 thread CPU</div>
       </div>
 
       <div class="settings-drawer" id="settings-drawer">
-        <div style="flex:1; min-width:240px;">
+        <div style="flex:1; min-width:220px;">
           <div style="font-size:0.72rem; color:var(--muted); margin-bottom:4px;">System Prompt</div>
           <input type="text" id="opt-system-prompt" class="form-control" style="width:100%;" value="Kamu adalah asisten AI lokal yang ringkas, akurat, dan menjawab dalam Bahasa Indonesia kecuali diminta lain.">
         </div>
         <div>
           <div style="font-size:0.72rem; color:var(--muted); margin-bottom:4px;">Temperature</div>
-          <input type="number" id="opt-temperature" class="form-control" step="0.1" min="0" max="1.5" value="0.7" style="width:85px;">
+          <input type="number" id="opt-temperature" class="form-control" step="0.1" min="0" max="1.5" value="0.7" style="width:80px;">
         </div>
         <div>
           <div style="font-size:0.72rem; color:var(--muted); margin-bottom:4px;">Context (num_ctx)</div>
           <select id="opt-num-ctx" class="form-control">
-            <option value="1024">1024 (Paling Hemat RAM)</option>
-            <option value="2048" selected>2048 (Standar)</option>
-            <option value="4096">4096 (Panjang)</option>
+            <option value="1024" selected>1024 (Cepat &amp; Hemat RAM)</option>
+            <option value="2048">2048 (Standar)</option>
+            <option value="4096">4096 (Panjang/Lambat)</option>
+          </select>
+        </div>
+        <div>
+          <div style="font-size:0.72rem; color:var(--muted); margin-bottom:4px;">Maks Token</div>
+          <input type="number" id="opt-max-tokens" class="form-control" step="64" min="64" max="2048" value="384" style="width:85px;">
+        </div>
+        <div>
+          <div style="font-size:0.72rem; color:var(--muted); margin-bottom:4px;">CPU Threads</div>
+          <select id="opt-threads" class="form-control">
+            <option value="2" selected>2 (Physical Cores)</option>
+            <option value="3">3</option>
+            <option value="4">4 (All HT)</option>
           </select>
         </div>
       </div>
@@ -693,6 +705,12 @@ http://ollama:11434/v1</pre>
 
       const started = performance.now();
       let fullText = '';
+      const msgBox = document.getElementById('chat-messages');
+      const liveBody = msgBox && msgBox.lastElementChild ? msgBox.lastElementChild.querySelector('.msg-body') : null;
+      const liveMeta = msgBox && msgBox.lastElementChild ? msgBox.lastElementChild.querySelectorAll('.msg-meta span')[1] : null;
+      if (liveMeta) liveMeta.textContent = 'memuat model & memproses prompt...';
+      document.getElementById('chat-perf-info').textContent = `${model} • memproses prompt...`;
+
       try {
         const resp = await fetch('/api/ai/chat', {
           method: 'POST',
@@ -702,8 +720,10 @@ http://ollama:11434/v1</pre>
             model,
             messages: apiMessages,
             temperature: Number(document.getElementById('opt-temperature').value || 0.7),
-            num_ctx: Number(document.getElementById('opt-num-ctx').value || 2048),
-            keep_alive: '2m',
+            num_ctx: Number(document.getElementById('opt-num-ctx').value || 1024),
+            num_predict: Number(document.getElementById('opt-max-tokens').value || 384),
+            num_thread: Number(document.getElementById('opt-threads').value || 2),
+            keep_alive: '15m',
           }),
         });
         const reader = resp.body.getReader();
@@ -724,7 +744,12 @@ http://ollama:11434/v1</pre>
               if (obj.message && obj.message.content) {
                 fullText += obj.message.content;
                 assistantMsg.content = fullText;
-                renderMessages();
+                if (liveBody) {
+                  liveBody.innerHTML = renderMarkdown(fullText);
+                  msgBox.scrollTop = msgBox.scrollHeight;
+                } else {
+                  renderMessages();
+                }
               }
               if (obj.done && obj.eval_count && obj.eval_duration) {
                 const tps = (obj.eval_count / (obj.eval_duration / 1e9)).toFixed(1);
