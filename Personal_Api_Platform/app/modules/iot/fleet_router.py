@@ -988,12 +988,17 @@ def export_eternal_recap_csv(
 
 @compat_devices_router.post("/api/eternal/device/command")
 def eternal_device_command(payload: dict):
-    """Send remote command to ESP32 Eternal via MQTT or sync active NFC whitelist."""
+    """Send remote attendance command (Check-In/Check-Out sync + MQTT) or sync active NFC whitelist."""
     from app.modules.iot.nfc_service import NfcService
     from app.services.mqtt_influx_consumer import mqtt_influx_consumer
 
-    cmd = str((payload or {}).get("cmd") or "").strip().lower()
-    device_serial = str((payload or {}).get("device_serial") or "ETL-ESP32-001").strip()
+    data = payload or {}
+    cmd = str(data.get("cmd") or "").strip().lower()
+    device_serial = str(data.get("device_serial") or "ETL-ESP32-001").strip()
+    if not device_serial or device_serial.upper() == "ALL":
+        device_serial = "ETL-ESP32-001"
+    uid = str(data.get("uid") or "").strip() or None
+    source = str(data.get("source") or "pap-web").strip()
 
     if cmd == "sync_users":
         res = NfcService.sync_all_users_to_device(device_serial=device_serial)
@@ -1007,17 +1012,37 @@ def eternal_device_command(payload: dict):
     if cmd not in allowed_cmds:
         raise HTTPException(status_code=400, detail=f"Command '{cmd}' tidak dikenal")
 
+    att_res = NfcService.remote_attendance_action(
+        cmd=cmd,
+        device_serial=device_serial,
+        uid=uid,
+        source=source,
+    )
+
     pub = mqtt_influx_consumer.publish_command(
         "/Eternal/lock/cmd",
-        {"cmd": cmd, "device_serial": device_serial, "source": "pap-web"},
+        {
+            "cmd": att_res.get("effective_cmd") or cmd,
+            "device_serial": device_serial,
+            "uid": att_res.get("uid"),
+            "nama": att_res.get("nama"),
+            "role": att_res.get("role"),
+            "source": source,
+        },
     )
-    if not pub.get("ok"):
-        raise HTTPException(status_code=502, detail=f"Gagal publish MQTT: {pub.get('error', 'unknown')}")
+    mqtt_ok = bool(pub.get("ok"))
+    msg = att_res.get("message") or f"Perintah '{cmd}' diproses."
+    if mqtt_ok:
+        msg = f"{msg} (MQTT /Eternal/lock/cmd terkirim)"
 
     return {
         "status": "success",
-        "message": f"Perintah '{cmd}' berhasil dikirim ke /Eternal/lock/cmd",
-        "data": pub,
+        "message": msg,
+        "data": {
+            **att_res,
+            "mqtt_published": mqtt_ok,
+            "mqtt": pub,
+        },
     }
 
 

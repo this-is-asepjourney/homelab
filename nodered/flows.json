@@ -349,7 +349,7 @@
     "type": "function",
     "z": "tab_eternal",
     "name": "Query PAP Core Eternal + Live MQTT",
-    "func": "(async () => {\n    try {\n        const httpGetJson = global.get('httpGetJson');\n        if (typeof httpGetJson !== 'function') {\n            throw new Error('httpGetJson helper not loaded in settings.js functionGlobalContext');\n        }\n        const papBase = (env.get('PAP_API_URL') || 'http://pap-api:8000').replace(/\\/+$/, '');\n        const q = (msg.req && msg.req.query) ? msg.req.query : {};\n        const serial = String(q.device_serial || 'ETL-ESP32-001').trim();\n        const fromDate = q.from_date ? `&from_date=${encodeURIComponent(q.from_date)}` : '';\n        const toDate = q.to_date ? `&to_date=${encodeURIComponent(q.to_date)}` : '';\n        const search = q.search ? `&search=${encodeURIComponent(q.search)}` : '';\n\n        const [ovR, recR, logsR, usersR] = await Promise.allSettled([\n            httpGetJson(`${papBase}/api/eternal/overview?device_serial=${encodeURIComponent(serial)}`, 8000),\n            httpGetJson(`${papBase}/api/eternal/recap?device_serial=${encodeURIComponent(serial)}${fromDate}${toDate}${search}`, 8000),\n            httpGetJson(`${papBase}/api/nfc/logs?limit=50`, 8000),\n            httpGetJson(`${papBase}/api/nfc/users`, 8000)\n        ]);\n\n        const pick = (r, fallback) => (r.status === 'fulfilled' ? (r.value.data !== undefined ? r.value.data : r.value) : fallback);\n        const errors = [];\n        if (ovR.status === 'rejected') errors.push('overview: ' + (ovR.reason && ovR.reason.message || 'err'));\n        if (recR.status === 'rejected') errors.push('recap: ' + (recR.reason && recR.reason.message || 'err'));\n        if (logsR.status === 'rejected') errors.push('logs: ' + (logsR.reason && logsR.reason.message || 'err'));\n        if (usersR.status === 'rejected') errors.push('users: ' + (usersR.reason && usersR.reason.message || 'err'));\n\n        msg.statusCode = 200;\n        msg.headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' };\n        msg.payload = {\n            ok: true,\n            pap_reachable: errors.length < 4,\n            generated_at: new Date().toISOString(),\n            errors,\n            overview: pick(ovR, {}),\n            recap: pick(recR, {}),\n            access_logs: pick(logsR, []),\n            users: pick(usersR, []),\n            mqtt_live: global.get('eternal_mqtt_live') || { last_at: null, last_by_topic: {}, events: [] }\n        };\n        node.send(msg);\n        if (typeof done === 'function') done();\n    } catch (err) {\n        msg.statusCode = 500;\n        msg.headers = { 'Content-Type': 'application/json; charset=utf-8' };\n        msg.payload = { ok: false, pap_reachable: false, errors: [String(err && err.message ? err.message : err)], error: String(err && err.message ? err.message : err) };\n        node.send(msg);\n        if (typeof done === 'function') done();\n    }\n})();\nreturn null;",
+    "func": "(async () => {\n    try {\n        const httpGetJson = global.get('httpGetJson');\n        if (typeof httpGetJson !== 'function') {\n            throw new Error('httpGetJson helper not loaded in settings.js functionGlobalContext');\n        }\n        const papBase = (env.get('PAP_API_URL') || 'http://pap-api:8000').replace(/\\/+$/, '');\n        const q = (msg.req && msg.req.query) ? msg.req.query : {};\n        const serial = String(q.device_serial || 'ETL-ESP32-001').trim() || 'ETL-ESP32-001';\n        const ovSerial = serial.toUpperCase() === 'ALL' ? 'ETL-ESP32-001' : serial;\n        const fromDate = q.from_date ? `&from_date=${encodeURIComponent(q.from_date)}` : '';\n        const toDate = q.to_date ? `&to_date=${encodeURIComponent(q.to_date)}` : '';\n        const uidFilter = q.uid ? `&uid=${encodeURIComponent(q.uid)}` : '';\n        const search = q.search ? `&search=${encodeURIComponent(q.search)}` : '';\n\n        const [ovR, recR, logsR, usersR] = await Promise.allSettled([\n            httpGetJson(`${papBase}/api/eternal/overview?device_serial=${encodeURIComponent(ovSerial)}`, 8000),\n            httpGetJson(`${papBase}/api/eternal/recap?device_serial=${encodeURIComponent(serial)}${fromDate}${toDate}${uidFilter}${search}`, 8000),\n            httpGetJson(`${papBase}/api/nfc/logs?limit=50`, 8000),\n            httpGetJson(`${papBase}/api/nfc/users`, 8000)\n        ]);\n\n        const pick = (r, fallback) => (r.status === 'fulfilled' ? (r.value.data !== undefined ? r.value.data : r.value) : fallback);\n        const errors = [];\n        if (ovR.status === 'rejected') errors.push('overview: ' + (ovR.reason && ovR.reason.message || 'err'));\n        if (recR.status === 'rejected') errors.push('recap: ' + (recR.reason && recR.reason.message || 'err'));\n        if (logsR.status === 'rejected') errors.push('logs: ' + (logsR.reason && logsR.reason.message || 'err'));\n        if (usersR.status === 'rejected') errors.push('users: ' + (usersR.reason && usersR.reason.message || 'err'));\n\n        msg.statusCode = 200;\n        msg.headers = { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' };\n        msg.payload = {\n            ok: true,\n            pap_reachable: errors.length < 4,\n            generated_at: new Date().toISOString(),\n            errors,\n            overview: pick(ovR, {}),\n            recap: pick(recR, {}),\n            access_logs: pick(logsR, []),\n            users: pick(usersR, []),\n            mqtt_live: global.get('eternal_mqtt_live') || { last_at: null, last_by_topic: {}, events: [] }\n        };\n        node.send(msg);\n        if (typeof done === 'function') done();\n    } catch (err) {\n        msg.statusCode = 500;\n        msg.headers = { 'Content-Type': 'application/json; charset=utf-8' };\n        msg.payload = { ok: false, pap_reachable: false, errors: [String(err && err.message ? err.message : err)], error: String(err && err.message ? err.message : err) };\n        node.send(msg);\n        if (typeof done === 'function') done();\n    }\n})();\nreturn null;",
     "outputs": 1,
     "timeout": 15,
     "noerr": 0,
@@ -397,7 +397,7 @@
     "type": "function",
     "z": "tab_eternal",
     "name": "Forward ESP32 Command to PAP Core",
-    "func": "(async () => {\n    try {\n        const httpPostJson = global.get('httpPostJson');\n        if (typeof httpPostJson !== 'function') {\n            throw new Error('httpPostJson helper not loaded in settings.js functionGlobalContext');\n        }\n        const papBase = (env.get('PAP_API_URL') || 'http://pap-api:8000').replace(/\\/+$/, '');\n        let body = msg.payload;\n        if (typeof body === 'string') {\n            try { body = JSON.parse(body); } catch (_) { body = {}; }\n        }\n        const res = await httpPostJson(`${papBase}/api/eternal/device/command`, body || {}, 8000);\n        msg.statusCode = res.status || 200;\n        msg.headers = { 'Content-Type': 'application/json; charset=utf-8' };\n        msg.payload = res.data || {};\n        node.send(msg);\n        if (typeof done === 'function') done();\n    } catch (err) {\n        msg.statusCode = 502;\n        msg.headers = { 'Content-Type': 'application/json; charset=utf-8' };\n        msg.payload = { ok: false, error: String(err && err.message ? err.message : err) };\n        node.send(msg);\n        if (typeof done === 'function') done();\n    }\n})();\nreturn null;",
+    "func": "(async () => {\n    try {\n        const httpPostJson = global.get('httpPostJson');\n        if (typeof httpPostJson !== 'function') {\n            throw new Error('httpPostJson helper not loaded in settings.js functionGlobalContext');\n        }\n        const papBase = (env.get('PAP_API_URL') || 'http://pap-api:8000').replace(/\\/+$/, '');\n        let body = msg.payload;\n        if (typeof body === 'string') {\n            try { body = JSON.parse(body); } catch (_) { body = {}; }\n        }\n        const cmdPayload = Object.assign({ source: 'nodered-dashboard' }, body || {});\n        const res = await httpPostJson(`${papBase}/api/eternal/device/command`, cmdPayload, 8000);\n        msg.statusCode = res.status || 200;\n        msg.headers = { 'Content-Type': 'application/json; charset=utf-8' };\n        msg.payload = res.data || {};\n        node.send(msg);\n        if (typeof done === 'function') done();\n    } catch (err) {\n        msg.statusCode = 502;\n        msg.headers = { 'Content-Type': 'application/json; charset=utf-8' };\n        msg.payload = { ok: false, error: String(err && err.message ? err.message : err) };\n        node.send(msg);\n        if (typeof done === 'function') done();\n    }\n})();\nreturn null;",
     "outputs": 1,
     "timeout": 15,
     "noerr": 0,
@@ -421,6 +421,102 @@
     "headers": {},
     "x": 760,
     "y": 370,
+    "wires": []
+  },
+  {
+    "id": "in_api_et_sess_co",
+    "type": "http in",
+    "z": "tab_eternal",
+    "name": "POST /api/dash/eternal/sessions/:id/checkout",
+    "url": "/api/dash/eternal/sessions/:id/checkout",
+    "method": "post",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 220,
+    "y": 440,
+    "wires": [
+      [
+        "fn_eternal_session_checkout"
+      ]
+    ]
+  },
+  {
+    "id": "fn_eternal_session_checkout",
+    "type": "function",
+    "z": "tab_eternal",
+    "name": "Force Check-Out Eternal Session",
+    "func": "(async () => {\n    try {\n        const httpPostJson = global.get('httpPostJson');\n        if (typeof httpPostJson !== 'function') {\n            throw new Error('httpPostJson helper not loaded in settings.js functionGlobalContext');\n        }\n        const papBase = (env.get('PAP_API_URL') || 'http://pap-api:8000').replace(/\\/+$/, '');\n        const sid = (msg.req && msg.req.params && msg.req.params.id) ? String(msg.req.params.id).replace(/[^0-9]/g, '') : '';\n        if (!sid) {\n            msg.statusCode = 400;\n            msg.headers = { 'Content-Type': 'application/json; charset=utf-8' };\n            msg.payload = { ok: false, error: 'Session ID tidak valid' };\n            node.send(msg);\n            if (typeof done === 'function') done();\n            return;\n        }\n        const res = await httpPostJson(`${papBase}/api/eternal/sessions/${sid}/checkout`, {}, 8000);\n        msg.statusCode = res.status || 200;\n        msg.headers = { 'Content-Type': 'application/json; charset=utf-8' };\n        msg.payload = res.data || {};\n        node.send(msg);\n        if (typeof done === 'function') done();\n    } catch (err) {\n        msg.statusCode = 502;\n        msg.headers = { 'Content-Type': 'application/json; charset=utf-8' };\n        msg.payload = { ok: false, error: String(err && err.message ? err.message : err) };\n        node.send(msg);\n        if (typeof done === 'function') done();\n    }\n})();\nreturn null;",
+    "outputs": 1,
+    "timeout": 15,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 510,
+    "y": 440,
+    "wires": [
+      [
+        "out_api_et_sess_co"
+      ]
+    ]
+  },
+  {
+    "id": "out_api_et_sess_co",
+    "type": "http response",
+    "z": "tab_eternal",
+    "name": "JSON Response",
+    "statusCode": "",
+    "headers": {},
+    "x": 760,
+    "y": 440,
+    "wires": []
+  },
+  {
+    "id": "in_api_et_sess_del",
+    "type": "http in",
+    "z": "tab_eternal",
+    "name": "DELETE /api/dash/eternal/sessions/:id",
+    "url": "/api/dash/eternal/sessions/:id",
+    "method": "delete",
+    "upload": false,
+    "swaggerDoc": "",
+    "x": 200,
+    "y": 510,
+    "wires": [
+      [
+        "fn_eternal_session_delete"
+      ]
+    ]
+  },
+  {
+    "id": "fn_eternal_session_delete",
+    "type": "function",
+    "z": "tab_eternal",
+    "name": "Delete Eternal Session",
+    "func": "(async () => {\n    try {\n        const httpDeleteJson = global.get('httpDeleteJson');\n        if (typeof httpDeleteJson !== 'function') {\n            throw new Error('httpDeleteJson helper not loaded in settings.js functionGlobalContext');\n        }\n        const papBase = (env.get('PAP_API_URL') || 'http://pap-api:8000').replace(/\\/+$/, '');\n        const sid = (msg.req && msg.req.params && msg.req.params.id) ? String(msg.req.params.id).replace(/[^0-9]/g, '') : '';\n        if (!sid) {\n            msg.statusCode = 400;\n            msg.headers = { 'Content-Type': 'application/json; charset=utf-8' };\n            msg.payload = { ok: false, error: 'Session ID tidak valid' };\n            node.send(msg);\n            if (typeof done === 'function') done();\n            return;\n        }\n        const res = await httpDeleteJson(`${papBase}/api/eternal/sessions/${sid}`, 8000);\n        msg.statusCode = res.status || 200;\n        msg.headers = { 'Content-Type': 'application/json; charset=utf-8' };\n        msg.payload = res.data || {};\n        node.send(msg);\n        if (typeof done === 'function') done();\n    } catch (err) {\n        msg.statusCode = 502;\n        msg.headers = { 'Content-Type': 'application/json; charset=utf-8' };\n        msg.payload = { ok: false, error: String(err && err.message ? err.message : err) };\n        node.send(msg);\n        if (typeof done === 'function') done();\n    }\n})();\nreturn null;",
+    "outputs": 1,
+    "timeout": 15,
+    "noerr": 0,
+    "initialize": "",
+    "finalize": "",
+    "libs": [],
+    "x": 500,
+    "y": 510,
+    "wires": [
+      [
+        "out_api_et_sess_del"
+      ]
+    ]
+  },
+  {
+    "id": "out_api_et_sess_del",
+    "type": "http response",
+    "z": "tab_eternal",
+    "name": "JSON Response",
+    "statusCode": "",
+    "headers": {},
+    "x": 760,
+    "y": 510,
     "wires": []
   },
   {

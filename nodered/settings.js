@@ -90,6 +90,40 @@ function httpPostJson(targetUrl, payloadObj, timeoutMs = 8000) {
     });
 }
 
+/**
+ * Native Node.js HTTP/HTTPS JSON DELETE helper (safe inside Node-RED vm function sandbox).
+ */
+function httpDeleteJson(targetUrl, timeoutMs = 8000) {
+    return new Promise((resolve, reject) => {
+        let parsed;
+        try {
+            parsed = new URL(targetUrl);
+        } catch (err) {
+            return reject(new Error('Invalid URL: ' + targetUrl));
+        }
+        const transport = parsed.protocol === 'https:' ? https : http;
+        const req = transport.request(
+            parsed,
+            { method: 'DELETE', headers: { Accept: 'application/json' } },
+            (res) => {
+                let raw = '';
+                res.setEncoding('utf8');
+                res.on('data', (chunk) => { raw += chunk; });
+                res.on('end', () => {
+                    let parsedBody = {};
+                    try { parsedBody = raw ? JSON.parse(raw) : {}; } catch (_) { parsedBody = { raw }; }
+                    resolve({ status: res.statusCode || 200, data: parsedBody });
+                });
+            }
+        );
+        req.setTimeout(timeoutMs, () => {
+            req.destroy(new Error(`Request timeout (${timeoutMs}ms) for ${parsed.host}${parsed.pathname}`));
+        });
+        req.on('error', reject);
+        req.end();
+    });
+}
+
 module.exports = {
     uiPort: process.env.PORT || 1880,
 
@@ -107,6 +141,7 @@ module.exports = {
     functionGlobalContext: {
         httpGetJson: httpGetJson,
         httpPostJson: httpPostJson,
+        httpDeleteJson: httpDeleteJson,
         fetch: globalThis.fetch,
         AbortController: globalThis.AbortController,
         AbortSignal: globalThis.AbortSignal,

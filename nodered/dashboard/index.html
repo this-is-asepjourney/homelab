@@ -409,30 +409,57 @@
 
     <!-- ==================== TAB 2: ETERNAL IOT ==================== -->
     <section id="view-eternal" class="tab-view">
-      <div class="toolbar">
+      <div class="toolbar" style="margin-bottom:8px;">
         <div class="field">
           <label>Perangkat Eternal</label>
           <select id="et-serial" onchange="loadEternal()">
             <option value="ETL-ESP32-001">ETL-ESP32-001</option>
+            <option value="ALL">ALL — Semua Perangkat</option>
           </select>
         </div>
         <div class="field">
-          <label>Periode Rekap</label>
-          <select id="et-period" onchange="loadEternal()">
-            <option value="today">Hari Ini</option>
-            <option value="7d" selected>7 Hari Terakhir</option>
-            <option value="30d">30 Hari Terakhir</option>
+          <label>Periode Cepat</label>
+          <select id="et-period" onchange="applyEtPeriod(this.value, true)">
+            <option value="today">Hari Ini (WIB)</option>
+            <option value="7d">7 Hari Terakhir</option>
+            <option value="30d" selected>30 Hari Terakhir</option>
+            <option value="all">Semua Data</option>
           </select>
         </div>
-        <div class="field" style="min-width:170px;">
-          <label>Cari Pekerja / UID</label>
+        <div class="field" style="min-width:130px;">
+          <label>Dari (WIB)</label>
+          <input id="et-from" type="date" onchange="document.getElementById('et-period').value='custom'; loadEternal();" />
+        </div>
+        <div class="field" style="min-width:130px;">
+          <label>Sampai (WIB)</label>
+          <input id="et-to" type="date" onchange="document.getElementById('et-period').value='custom'; loadEternal();" />
+        </div>
+        <div class="field" style="min-width:145px;">
+          <label>Filter Karyawan</label>
+          <select id="et-uid-filter" onchange="loadEternal()">
+            <option value="">Semua Karyawan</option>
+          </select>
+        </div>
+        <div class="field" style="min-width:145px;">
+          <label>Cari Nama / UID</label>
           <input id="et-search" type="text" placeholder="Nama / UID..." onkeydown="if(event.key==='Enter')loadEternal()" />
         </div>
         <button class="btn btn-primary" onclick="loadEternal()">🔍 Terapkan</button>
-        <div style="flex:1;"></div>
-        <button class="btn btn-amber" onclick="sendEternalCmd('sync_users')">💳 Sync Whitelist ESP32</button>
+        <button class="btn" onclick="exportEternalCsv()">📥 Export CSV</button>
+      </div>
+
+      <div class="toolbar" style="padding:9px 14px; background:rgba(16,185,129,0.06); border-color:rgba(16,185,129,0.28);">
+        <div class="field" style="min-width:210px;">
+          <label>Karyawan (Remote Check-In / Out)</label>
+          <select id="et-remote-uid">
+            <option value="">-- Otomatis Karyawan Aktif Pertama --</option>
+          </select>
+        </div>
         <button class="btn btn-emerald" onclick="sendEternalCmd('checkin')">🟢 Remote Check-In</button>
         <button class="btn btn-rose" onclick="sendEternalCmd('checkout')">🔴 Remote Check-Out</button>
+        <button class="btn btn-amber" onclick="sendEternalCmd('sync_users')">💳 Sync Whitelist ESP32</button>
+        <div style="flex:1;"></div>
+        <span class="pill pill-blue" id="et-period-badge">30 Hari Terakhir</span>
         <a class="btn" id="et-crud-link" href="http://absensi.homelab" target="_blank">👥 Kelola Karyawan (PAP)</a>
       </div>
 
@@ -443,7 +470,7 @@
       <div class="grid-kpi-5" id="et-row2-kpis" style="margin-bottom:12px;"></div>
       <div class="grid-2" style="margin-bottom:12px;">
         <div class="card">
-          <div class="card-hd"><span class="card-title">Aktivitas Sesi Harian (Periode Terpilih)</span><span class="card-sub">Sesi &amp; Jam Kerja</span></div>
+          <div class="card-hd"><span class="card-title">Aktivitas Sesi Harian (Periode Terpilih)</span><span class="card-sub" id="et-daily-summary">Sesi &amp; Jam Kerja</span></div>
           <div id="chart-et-daily" class="chart-box"></div>
         </div>
         <div class="card">
@@ -671,16 +698,48 @@
       const papLink = document.getElementById('hdr-pap-link');
       const etCrud = document.getElementById('et-crud-link');
       if (h.endsWith('.tailscale.homelab')) {
+        STATE.papBaseUrl = 'http://api.tailscale.homelab';
         papLink.href = 'http://api.tailscale.homelab';
         etCrud.href = 'http://absensi.tailscale.homelab';
       } else if (h.endsWith('.homelab')) {
+        STATE.papBaseUrl = 'http://api.homelab';
         papLink.href = 'http://homelab';
         etCrud.href = 'http://absensi.homelab';
       } else {
         const ip = h || '192.168.25.105';
+        STATE.papBaseUrl = `http://${ip}:8000`;
         papLink.href = `http://${ip}:8000`;
         etCrud.href = `http://${ip}:8000/eternal`;
       }
+    }
+
+    function wibDateStr(offsetDays = 0) {
+      return new Date(Date.now() + 7 * 3600000 + offsetDays * 86400000).toISOString().slice(0, 10);
+    }
+
+    function applyEtPeriod(preset, triggerLoad = true) {
+      const fromEl = document.getElementById('et-from');
+      const toEl = document.getElementById('et-to');
+      const badge = document.getElementById('et-period-badge');
+      const endD = wibDateStr(0);
+      if (preset === 'today') {
+        fromEl.value = endD;
+        toEl.value = endD;
+        if (badge) badge.textContent = 'Hari Ini (' + endD + ')';
+      } else if (preset === '7d') {
+        fromEl.value = wibDateStr(-6);
+        toEl.value = endD;
+        if (badge) badge.textContent = '7 Hari Terakhir';
+      } else if (preset === 'all') {
+        fromEl.value = '2020-01-01';
+        toEl.value = endD;
+        if (badge) badge.textContent = 'Semua Data';
+      } else {
+        fromEl.value = wibDateStr(-29);
+        toEl.value = endD;
+        if (badge) badge.textContent = '30 Hari Terakhir';
+      }
+      if (triggerLoad) loadEternal();
     }
 
     function detectInitialTab() {
@@ -1160,16 +1219,33 @@
     }
 
     // ==================== TAB 2: ETERNAL IOT ====================
-    async function loadEternal() {
+    function buildEternalFilterParams() {
       const serial = document.getElementById('et-serial').value || 'ETL-ESP32-001';
-      const period = document.getElementById('et-period').value || '7d';
-      const search = document.getElementById('et-search').value.trim();
-      const now = new Date();
-      const endD = now.toISOString().slice(0, 10);
-      const startD = new Date(now.getTime() - (period === 'today' ? 0 : period === '30d' ? 29 : 6) * 86400000).toISOString().slice(0, 10);
+      const period = document.getElementById('et-period').value || '30d';
+      const fromEl = document.getElementById('et-from');
+      const toEl = document.getElementById('et-to');
+      if (!fromEl.value || !toEl.value) applyEtPeriod(period === 'custom' ? '30d' : period, false);
 
-      const qs = new URLSearchParams({ device_serial: serial, from_date: startD, to_date: endD });
+      const qs = new URLSearchParams({
+        device_serial: serial,
+        from_date: period === 'all' ? 'all' : (fromEl.value || wibDateStr(-29)),
+        to_date: toEl.value || wibDateStr(0)
+      });
+      const uidVal = document.getElementById('et-uid-filter')?.value || '';
+      const search = document.getElementById('et-search')?.value.trim() || '';
+      if (uidVal) qs.set('uid', uidVal);
       if (search) qs.set('search', search);
+      return qs;
+    }
+
+    function exportEternalCsv() {
+      const qs = buildEternalFilterParams();
+      const base = STATE.papBaseUrl || 'http://192.168.25.105:8000';
+      window.open(`${base}/api/eternal/recap/export.csv?${qs.toString()}`, '_blank');
+    }
+
+    async function loadEternal() {
+      const qs = buildEternalFilterParams();
       try {
         const res = await fetch('/api/dash/eternal?' + qs.toString());
         const d = await res.json();
@@ -1185,18 +1261,51 @@
     }
 
     async function sendEternalCmd(cmd) {
-      const serial = document.getElementById('et-serial').value || 'ETL-ESP32-001';
+      let serial = document.getElementById('et-serial').value || 'ETL-ESP32-001';
+      if (serial.toUpperCase() === 'ALL') serial = 'ETL-ESP32-001';
+      const selectedUid = document.getElementById('et-remote-uid')?.value || '';
+      const targetUid = (cmd === 'checkout' && STATE.etActiveUid) ? STATE.etActiveUid : selectedUid;
+
       try {
         const res = await fetch('/api/dash/eternal/command', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ cmd, device_serial: serial })
+          body: JSON.stringify({
+            cmd,
+            device_serial: serial,
+            uid: targetUid || undefined,
+            source: 'nodered-dashboard'
+          })
         });
         const d = await res.json();
-        showToast(d.message || d.detail || d.error || `Command '${cmd}' terkirim`);
-        setTimeout(loadEternal, 600);
+        showToast(d.message || d.detail || d.error || `Perintah '${cmd}' terkirim`);
+        await loadEternal();
       } catch (err) {
         showToast('Gagal kirim perintah: ' + err.message);
+      }
+    }
+
+    async function forceCheckoutEternal(sessionId) {
+      if (!confirm(`Tutup sesi kerja #${sessionId} secara manual (Check-Out)?`)) return;
+      try {
+        const res = await fetch(`/api/dash/eternal/sessions/${sessionId}/checkout`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        const d = await res.json();
+        showToast(d.message || d.detail || `Sesi #${sessionId} di-checkout.`);
+        await loadEternal();
+      } catch (err) {
+        showToast('Gagal check-out: ' + err.message);
+      }
+    }
+
+    async function deleteSessionEternal(sessionId) {
+      if (!confirm(`Hapus catatan sesi absensi #${sessionId}?`)) return;
+      try {
+        const res = await fetch(`/api/dash/eternal/sessions/${sessionId}`, { method: 'DELETE' });
+        const d = await res.json();
+        showToast(d.message || d.detail || `Sesi #${sessionId} dihapus.`);
+        await loadEternal();
+      } catch (err) {
+        showToast('Gagal hapus sesi: ' + err.message);
       }
     }
 
@@ -1206,18 +1315,36 @@
       const sum = ov.summary || {};
       const rec = d.recap || {};
       const recTot = rec.totals || {};
+      const users = Array.isArray(d.users) ? d.users : (d.users?.items || []);
 
-      // Populate device selector
+      // Populate device selector (+ ALL option)
       const sel = document.getElementById('et-serial');
       if (Array.isArray(ov.devices) && ov.devices.length) {
         const cur = sel.value;
-        sel.innerHTML = ov.devices.map(dv => `<option value="${esc(dv.device_serial)}" ${dv.device_serial === cur ? 'selected' : ''}>${esc(dv.device_serial)} — ${esc(dv.device_name || 'Eternal')}</option>`).join('');
+        sel.innerHTML = ov.devices.map(dv => `<option value="${esc(dv.device_serial)}" ${dv.device_serial === cur ? 'selected' : ''}>${esc(dv.device_serial)} — ${esc(dv.device_name || 'Eternal')}</option>`).join('') +
+          `<option value="ALL" ${cur === 'ALL' ? 'selected' : ''}>ALL — Semua Perangkat</option>`;
+      }
+
+      // Populate Employee filter & Remote Check-In selector
+      const uidFilterEl = document.getElementById('et-uid-filter');
+      if (uidFilterEl && users.length) {
+        const curUid = uidFilterEl.value;
+        uidFilterEl.innerHTML = '<option value="">Semua Karyawan</option>' +
+          users.map(u => `<option value="${esc(u.uid)}" ${u.uid === curUid ? 'selected' : ''}>${esc(u.nama)} (${esc(u.role || 'Operator')})</option>`).join('');
+      }
+      const remoteUidEl = document.getElementById('et-remote-uid');
+      if (remoteUidEl && users.length) {
+        const activeUsers = users.filter(u => Number(u.is_active ?? 1) === 1);
+        const curRem = remoteUidEl.value;
+        remoteUidEl.innerHTML = '<option value="">-- Otomatis Karyawan Aktif --</option>' +
+          activeUsers.map(u => `<option value="${esc(u.uid)}" ${u.uid === curRem ? 'selected' : ''}>${esc(u.nama)} (${esc(u.uid)})</option>`).join('');
       }
 
       const isOnline = !!dev.online;
       const isWorking = !!dev.is_working;
       STATE.eternalWorking = isWorking;
       STATE.eternalElapsedSec = Number(dev.live_elapsed_sec || 0);
+      STATE.etActiveUid = isWorking ? (dev.unlocked_by_uid || '') : '';
 
       document.getElementById('et-row1-kpis').innerHTML = `
         <div class="stat-card ${isOnline ? 'bg-good' : 'bg-bad'}">
@@ -1254,11 +1381,18 @@
         <div class="stat-card"><div class="stat-lbl">Pekerja Terdaftar</div><div class="stat-val" style="color:#38bdf8;">${sum.active_employees ?? 0} / ${sum.total_employees ?? 0}</div><div class="stat-foot">Whitelist NFC aktif</div></div>`;
 
       const daily = rec.daily_breakdown || [];
+      const dailySummaryEl = document.getElementById('et-daily-summary');
+      if (dailySummaryEl) {
+        dailySummaryEl.textContent = daily.length
+          ? `${daily.length} hari aktif • ${recTot.total_sessions || 0} sesi • ${recTot.total_work_hms || '00:00:00'}`
+          : 'Sesi & Jam Kerja';
+      }
       renderBarChart('chart-et-daily',
         daily.map(x => (x.date_wib || '').slice(5)),
         [
           { name: 'Total Sesi', values: daily.map(x => Number(x.sessions || 0)), color: '#10b981' },
-          { name: 'Selesai', values: daily.map(x => Number(x.completed || 0)), color: '#38bdf8' }
+          { name: 'Selesai', values: daily.map(x => Number(x.completed || 0)), color: '#38bdf8' },
+          { name: 'Jam Kerja (Jam)', values: daily.map(x => Number(((Number(x.work_sec || 0)) / 3600).toFixed(2))), color: '#a78bfa' }
         ],
         { emptyText: 'Belum ada sesi absensi pada periode ini.' }
       );
@@ -1276,14 +1410,23 @@
       const sessions = rec.sessions || [];
       document.getElementById('et-sess-count').textContent = `${sessions.length} sesi`;
       document.getElementById('tbl-et-sessions').innerHTML = sessions.length ? `
-        <table><thead><tr><th>Nama</th><th>Role</th><th>Status</th><th>Masuk</th><th>Pulang</th><th>Durasi</th><th>Suhu In/Out</th></tr></thead><tbody>
-        ${sessions.slice(0, 50).map(s => `<tr>
-          <td><b>${esc(s.nama)}</b></td><td>${esc(s.role)}</td>
-          <td><span class="pill ${s.status === 'WORKING' ? 'pill-ok' : 'pill-blue'}">${s.status === 'WORKING' ? 'BEKERJA' : 'SELESAI'}</span></td>
-          <td>${esc(s.check_in_wib || s.check_in_at)}</td><td>${esc(s.check_out_wib || s.check_out_at || '–')}</td>
-          <td><code>${esc(s.duration_hms || '00:00:00')}</code></td>
-          <td>${s.suhu_in != null ? Number(s.suhu_in).toFixed(1) : '–'}&deg;C / ${s.suhu_out != null ? Number(s.suhu_out).toFixed(1) : '–'}&deg;C</td>
-        </tr>`).join('')}</tbody></table>` : '<div class="empty-msg">Belum ada sesi absensi pada periode ini.</div>';
+        <table><thead><tr><th>Nama</th><th>UID / Role</th><th>Status</th><th>Masuk</th><th>Pulang</th><th>Durasi</th><th>Suhu In/Out</th><th>Trigger</th><th>Aksi</th></tr></thead><tbody>
+        ${sessions.slice(0, 50).map(s => {
+          const isW = s.status === 'WORKING';
+          return `<tr>
+            <td><b>${esc(s.nama)}</b></td>
+            <td><code>${esc(s.uid || '-')}</code> <small style="color:var(--dim);">${esc(s.role || '')}</small></td>
+            <td><span class="pill ${isW ? 'pill-ok' : 'pill-blue'}">${isW ? 'SEDANG BEKERJA' : 'SELESAI'}</span></td>
+            <td>${esc(s.check_in_wib || s.check_in_at)}</td><td>${esc(s.check_out_wib || s.check_out_at || '–')}</td>
+            <td><code>${esc(s.duration_hms || '00:00:00')}</code></td>
+            <td>${s.suhu_in != null ? Number(s.suhu_in).toFixed(1) : '–'}&deg;C / ${s.suhu_out != null ? Number(s.suhu_out).toFixed(1) : '–'}&deg;C</td>
+            <td><code>${esc(s.trigger_event || '-')}</code></td>
+            <td style="white-space:nowrap;">
+              ${isW ? `<button class="btn btn-amber" style="padding:3px 7px;font-size:11px;" onclick="forceCheckoutEternal(${s.id})">⏹️ Pulang</button>` : ''}
+              <button class="btn btn-rose" style="padding:3px 7px;font-size:11px;" onclick="deleteSessionEternal(${s.id})">🗑️</button>
+            </td>
+          </tr>`;
+        }).join('')}</tbody></table>` : '<div class="empty-msg">Belum ada sesi absensi pada periode ini.</div>';
 
       const logs = Array.isArray(d.access_logs) ? d.access_logs : (d.access_logs?.items || []);
       document.getElementById('tbl-et-logs').innerHTML = logs.length ? `
@@ -1309,13 +1452,20 @@
           <div class="stat-foot">Dilaporkan oleh ESP32</div>
         </div>`;
 
-      const hist = (ov.telemetry_history || []).slice().reverse();
+      const todayWib = wibDateStr(0);
+      const histPts = (ov.telemetry_history || [])
+        .map(h => {
+          const ts = parseTs(h.recorded_at || h.ts || (h.time_wib ? `${todayWib} ${h.time_wib}` : ''));
+          return { ts, t: Number(h.temperature_c), hi: Number(h.heat_index_c), hum: Number(h.humidity_pct) };
+        })
+        .filter(p => Number.isFinite(p.ts))
+        .sort((a, b) => a.ts - b.ts);
       renderLineChart('chart-et-temp', [
-        { name: 'Suhu (°C)', color: '#fb923c', points: hist.map(h => [parseTs(h.recorded_at || h.ts), Number(h.temperature_c)]).filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]) && p[1] > 0) },
-        { name: 'Heat Index (°C)', color: '#f43f5e', points: hist.map(h => [parseTs(h.recorded_at || h.ts), Number(h.heat_index_c)]).filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]) && p[1] > 0) }
+        { name: 'Suhu (°C)', color: '#fb923c', points: histPts.filter(p => Number.isFinite(p.t) && p.t > 0).map(p => [p.ts, p.t]) },
+        { name: 'Heat Index (°C)', color: '#f43f5e', points: histPts.filter(p => Number.isFinite(p.hi) && p.hi > 0).map(p => [p.ts, p.hi]) }
       ], { unit: '°C' });
       renderLineChart('chart-et-hum', [
-        { name: 'Kelembapan (%)', color: '#38bdf8', points: hist.map(h => [parseTs(h.recorded_at || h.ts), Number(h.humidity_pct)]).filter(p => Number.isFinite(p[0]) && Number.isFinite(p[1]) && p[1] > 0) }
+        { name: 'Kelembapan (%)', color: '#38bdf8', points: histPts.filter(p => Number.isFinite(p.hum) && p.hum > 0).map(p => [p.ts, p.hum]) }
       ], { min: 0, max: 100, unit: '%' });
 
       const devices = ov.devices || (dev.device_serial ? [dev] : []);
@@ -1496,6 +1646,7 @@
     // Boot
     initHostLinks();
     loadServerPrefs();
+    applyEtPeriod('30d', false);
     STATE.tickId = setInterval(() => {
       if (STATE.eternalWorking && STATE.tab === 'eternal') {
         STATE.eternalElapsedSec += 1;

@@ -6,7 +6,7 @@ Pipeline Arsitektur:
   Device IoT (ESP32) -> Mosquitto MQTT (:1883) -> Worker API PAP Core -> PostgreSQL (:5432) -> Dashboard Grafana
 """
 
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 import json
 import os
 from typing import Any, Dict, List, Optional
@@ -1164,6 +1164,7 @@ class NfcService:
                 cur.execute("""
                     SELECT temperature_c, humidity_pct, heat_index_c, wifi_rssi,
                            COALESCE(work_active, CASE WHEN is_locked = 0 THEN 1 ELSE 0 END) AS work_active,
+                           TO_CHAR(recorded_at AT TIME ZONE 'Asia/Jakarta', 'YYYY-MM-DD"T"HH24:MI:SS+07:00') AS recorded_at,
                            TO_CHAR(recorded_at AT TIME ZONE 'Asia/Jakarta', 'HH24:MI:SS') AS time_wib
                     FROM iot_telemetry_logs
                     WHERE device_serial = %s AND temperature_c > 0
@@ -1209,6 +1210,8 @@ class NfcService:
         def _parse_date(raw: Optional[str], fallback):
             if not raw:
                 return fallback
+            if raw.strip().lower() == "all":
+                return date(2020, 1, 1)
             try:
                 return datetime.strptime(raw.strip()[:10], "%Y-%m-%d").date()
             except ValueError:
@@ -1219,15 +1222,20 @@ class NfcService:
         if start_d > end_d:
             start_d, end_d = end_d, start_d
 
+        serial_filter = (
+            None
+            if not device_serial or device_serial.strip().upper() == "ALL"
+            else device_serial.strip()
+        )
         clean_uid = _clean_uid(uid) if uid else None
         q = str(search or "").strip()
         like_q = f"%{q}%" if q else None
 
         sess_conds = ["(s.check_in_at AT TIME ZONE 'Asia/Jakarta')::date BETWEEN %s AND %s"]
         sess_params: List[Any] = [start_d, end_d]
-        if device_serial:
+        if serial_filter:
             sess_conds.append("s.device_serial = %s")
-            sess_params.append(device_serial)
+            sess_params.append(serial_filter)
         if clean_uid:
             sess_conds.append("UPPER(s.uid) = %s")
             sess_params.append(clean_uid)
@@ -1283,11 +1291,11 @@ class NfcService:
                 period_sub_params: List[Any] = [start_d, end_d]
                 all_sub_conds = ["1=1"]
                 all_sub_params: List[Any] = []
-                if device_serial:
+                if serial_filter:
                     period_sub_conds.append("s.device_serial = %s")
-                    period_sub_params.append(device_serial)
+                    period_sub_params.append(serial_filter)
                     all_sub_conds.append("s.device_serial = %s")
-                    all_sub_params.append(device_serial)
+                    all_sub_params.append(serial_filter)
 
                 cur.execute(f"""
                     WITH period_agg AS (
@@ -1455,6 +1463,203 @@ class NfcService:
                 }
         finally:
             conn.close()
+
+    @staticmethod
+    def remote_attendance_action(
+        cmd: str,
+        device_serial: str = "ETL-ESP32-001",
+        uid: Optional[str] = None,
+        source: str = "pap-web",
+    ) -> Dict[str, Any]:
+        """Execute synchronized Remote Check-In / Check-Out against PostgreSQL attendance tables."""
+        norm_cmd = str(cmd or "").strip().lower()
+        serial = str(device_serial or "ETL-ESP32-001").strip() or "ETL-ESP32-001"
+        req_uid = _clean_uid(uid) if uid else ""
+        wib_now = datetime.now(timezone(timedelta(hours=7))).strftime("%Y-%m-%d %H:%M:%S WIB")
+
+        conn = get_eternal_pg_conn()
+        try:
+            _ensure_tables(conn)
+            with _get_cursor(conn) as cur:
+                cur.execute(
+                    """
+                    SELECT ip_address, temperature_c, humidity_pct
+                    FROM iot_devices
+                    WHERE device_serial = %s
+                    LIMIT 1;
+                    """,
+                    (serial,),
+                )
+                dev_row = dict(cur.fetchone() or {})
+                dev_ip = str(dev_row.get("ip_address") or "192.168.25.104")
+                temp_c = dev_row.get("temperature_c")
+                hum_pct = dev_row.get("humidity_pct")
+
+                # Inspect current WORKING session on this device
+                if req_uid:
+                    cur.execute(
+                        """
+                        SELECT id, uid, nama, username, role, check_in_wib,
+                               GREATEST(0, EXTRACT(EPOCH FROM (NOW() - check_in_at))::int) AS elapsed_sec
+                        FROM work_attendance_sessions
+                        WHERE device_serial = %s AND status = 'WORKING' AND UPPER(uid) = %s
+                        ORDER BY id DESC LIMIT 1;
+                        """,
+                        (serial, req_uid),
+                    )
+                    active_sess = cur.fetchone()
+                    if not active_sess:
+                        cur.execute(
+                            """
+                            SELECT id, uid, nama, username, role, check_in_wib,
+                                   GREATEST(0, EXTRACT(EPOCH FROM (NOW() - check_in_at))::int) AS elapsed_sec
+                            FROM work_attendance_sessions
+                            WHERE device_serial = %s AND status = 'WORKING'
+                            ORDER BY id DESC LIMIT 1;
+                            """,
+                            (serial,),
+                        )
+                        active_sess = cur.fetchone()
+                else:
+                    cur.execute(
+                        """
+                        SELECT id, uid, nama, username, role, check_in_wib,
+                               GREATEST(0, EXTRACT(EPOCH FROM (NOW() - check_in_at))::int) AS elapsed_sec
+                        FROM work_attendance_sessions
+                        WHERE device_serial = %s AND status = 'WORKING'
+                        ORDER BY id DESC LIMIT 1;
+                        """,
+                        (serial,),
+                    )
+                    active_sess = cur.fetchone()
+
+                if norm_cmd == "toggle":
+                    effective_cmd = "checkout" if active_sess else "checkin"
+                elif norm_cmd in ("checkin", "unlock", "on"):
+                    effective_cmd = "checkin"
+                elif norm_cmd in ("checkout", "lock", "off"):
+                    effective_cmd = "checkout"
+                else:
+                    raise ValueError(f"Perintah absensi '{cmd}' tidak didukung")
+
+                if effective_cmd == "checkin":
+                    emp = None
+                    if req_uid:
+                        cur.execute(
+                            "SELECT uid, nama, username, role FROM nfc_users WHERE UPPER(uid) = %s LIMIT 1;",
+                            (req_uid,),
+                        )
+                        emp = cur.fetchone()
+                    if not emp:
+                        cur.execute(
+                            "SELECT uid, nama, username, role FROM nfc_users WHERE is_active = 1 ORDER BY id ASC LIMIT 1;"
+                        )
+                        emp = cur.fetchone()
+
+                    target_uid = (emp or {}).get("uid") or req_uid or "REMOTE-ADMIN"
+                    target_nama = (emp or {}).get("nama") or "Administrator"
+                    target_user = (emp or {}).get("username") or "admin"
+                    target_role = (emp or {}).get("role") or "Admin"
+                else:
+                    if not active_sess:
+                        cur.execute(
+                            """
+                            UPDATE device_locks
+                            SET is_locked = 1,
+                                lock_status = 'STANDBY',
+                                work_status = 'STANDBY',
+                                work_elapsed_sec = 0,
+                                last_toggle_action = 'MQTT_REMOTE_CHECKOUT',
+                                updated_at = NOW()
+                            WHERE device_serial = %s;
+                            """,
+                            (serial,),
+                        )
+                        return {
+                            "effective_cmd": "checkout",
+                            "had_active_session": False,
+                            "uid": req_uid or None,
+                            "nama": None,
+                            "role": None,
+                            "work_status": "STANDBY",
+                            "action": "NO_ACTIVE_SESSION",
+                            "duration_sec": 0,
+                            "duration_hms": "00:00:00",
+                            "message": "Tidak ada sesi WORKING aktif saat ini — perangkat sudah STANDBY.",
+                        }
+
+                    target_uid = active_sess["uid"]
+                    target_nama = active_sess.get("nama") or "Pekerja"
+                    target_user = active_sess.get("username") or "worker"
+                    target_role = active_sess.get("role") or "Operator"
+                    check_in_wib_prev = active_sess.get("check_in_wib")
+                    elapsed_sec = int(active_sess.get("elapsed_sec") or 0)
+                    dur_hms = _format_hms(elapsed_sec)
+        finally:
+            conn.close()
+
+        if effective_cmd == "checkin":
+            tap_res = NfcService.record_tap_event({
+                "uid": target_uid,
+                "nama": target_nama,
+                "username": target_user,
+                "role": target_role,
+                "event": "MQTT_REMOTE_CHECKIN",
+                "action_type": "MQTT_REMOTE_CHECKIN",
+                "work_status": "WORKING",
+                "work_active": 1,
+                "check_in_time": wib_now,
+                "suhu": temp_c,
+                "humidity": hum_pct,
+                "device_serial": serial,
+                "device_ip": dev_ip,
+            })
+            return {
+                "effective_cmd": "checkin",
+                "had_active_session": True,
+                "uid": tap_res.get("uid") or target_uid,
+                "nama": tap_res.get("nama") or target_nama,
+                "role": tap_res.get("role") or target_role,
+                "work_status": "WORKING",
+                "action": "MQTT_REMOTE_CHECKIN",
+                "duration_sec": 0,
+                "duration_hms": "00:00:00",
+                "message": f"Remote Check-In berhasil untuk {target_nama} ({target_uid}).",
+            }
+
+        tap_res = NfcService.record_tap_event({
+            "uid": target_uid,
+            "nama": target_nama,
+            "username": target_user,
+            "role": target_role,
+            "event": "MQTT_REMOTE_CHECKOUT",
+            "action_type": "MQTT_REMOTE_CHECKOUT",
+            "work_status": "STANDBY",
+            "work_active": 0,
+            "check_in_time": check_in_wib_prev,
+            "check_out_time": wib_now,
+            "work_duration_sec": elapsed_sec,
+            "work_duration_hms": dur_hms,
+            "work_duration_detail": f"Remote Check-Out ({source})",
+            "suhu": temp_c,
+            "humidity": hum_pct,
+            "suhu_out": temp_c,
+            "humidity_out": hum_pct,
+            "device_serial": serial,
+            "device_ip": dev_ip,
+        })
+        return {
+            "effective_cmd": "checkout",
+            "had_active_session": True,
+            "uid": tap_res.get("uid") or target_uid,
+            "nama": tap_res.get("nama") or target_nama,
+            "role": tap_res.get("role") or target_role,
+            "work_status": "STANDBY",
+            "action": "MQTT_REMOTE_CHECKOUT",
+            "duration_sec": elapsed_sec,
+            "duration_hms": dur_hms,
+            "message": f"Remote Check-Out selesai untuk {target_nama} — durasi {dur_hms}.",
+        }
 
     @staticmethod
     def delete_session(session_id: int) -> bool:
