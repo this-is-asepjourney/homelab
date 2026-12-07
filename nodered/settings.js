@@ -160,6 +160,7 @@ function httpDeleteJson(targetUrl, timeoutMs = 8000) {
 }
 
 module.exports = {
+    uiHost: '0.0.0.0',
     uiPort: process.env.PORT || 1880,
 
     // Persist flows directly inside the mounted directory (avoids single-file bind-mount EBUSY on rename)
@@ -171,6 +172,12 @@ module.exports = {
     // Visual Flow Editor at root `/`, HTTP endpoints & `/dashboard` also at root `/`
     httpAdminRoot: '/',
     httpNodeRoot: '/',
+
+    // Allow cross-origin access across LAN, Tailscale IP (100.78.113.53), *.tailscale.homelab, and *.ts.net
+    httpNodeCors: {
+        origin: '*',
+        methods: 'GET,PUT,POST,DELETE,OPTIONS'
+    },
 
     // Expose native Node HTTP helpers & built-ins to Function nodes inside Node-RED's vm sandbox
     functionGlobalContext: {

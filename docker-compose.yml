@@ -238,9 +238,11 @@ services:
     cpu_shares: 512
     logging: *default-logging
     ports:
-      - "1880:1880"
+      - "0.0.0.0:1880:1880"
     environment:
       TZ: ${TZ:-Asia/Jakarta}
+      SERVER_LAN_IP: ${SERVER_LAN_IP:-192.168.25.105}
+      SERVER_TS_IP: ${SERVER_TS_IP:-100.78.113.53}
       NODE_OPTIONS: "--max-old-space-size=144"
       MQTT_BROKER_HOST: mosquitto
       MQTT_BROKER_PORT: "1883"

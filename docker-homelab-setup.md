@@ -14,6 +14,7 @@ Panduan lengkap dari nol sampai jalan di Ubuntu Server. Semua command siap copy-
 | Service | Port | Akses LAN | Akses Tailscale |
 |---|---|---|---|
 | Nextcloud | 8080 | http://192.168.25.105:8080 | http://100.78.113.53:8080 |
+| Node-RED | 1880 | http://192.168.25.105:1880 | http://100.78.113.53:1880 |
 | Grafana | 3000 | http://192.168.25.105:3000 | http://100.78.113.53:3000 |
 | Prometheus | 9090 | http://192.168.25.105:9090 | http://100.78.113.53:9090 |
 | MySQL | 3306 | 192.168.25.105:3306 | 100.78.113.53:3306 |
