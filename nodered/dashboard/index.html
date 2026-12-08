@@ -1805,8 +1805,9 @@
         const res = await fetch(`/api/dash/pt?machine=${encodeURIComponent(m)}&range=${encodeURIComponent(r)}`);
         const d = await res.json();
         STATE.lastPtData = d;
-        const ok = d.ok !== false && d.prom_reachable !== false;
-        updateSyncPill(ok, 'Prometheus + PT MQTT');
+        const ok = d.ok !== false && (d.prom_reachable !== false || (d.machines && d.machines.length > 0));
+        const srcTag = d.data_source === 'mqtt_live_fallback' ? 'PT MQTT Live' : 'Prometheus + PT MQTT';
+        updateSyncPill(ok, srcTag);
         showDiagBanner(ok ? 'Sebagian metrik PT bermasalah' : 'Prometheus PT tidak terjangkau dari Node-RED', d.errors || (d.error ? [d.error] : []));
         renderPt(d);
       } catch (err) {
@@ -1836,18 +1837,30 @@
         <div class="stat-card"><div class="stat-lbl">Total Output</div><div class="stat-val" style="color:#a78bfa;">${fmtNum(k.sum_cycle, 0)}</div><div class="stat-foot">SUM_CYCLE</div></div>
         <div class="stat-card ${(k.active_alerts || 0) > 0 ? 'bg-bad' : 'bg-good'}"><div class="stat-lbl">Alert Konflik</div><div class="stat-val">${k.active_alerts ?? 0}</div><div class="stat-foot">MAC / MCID Duplikat</div></div>`;
 
-      const firstMach = machines[0] || {};
+      const tempMachines = machines.filter(m => (m.temp_pv != null && m.temp_pv > 0) || (m.temp_sv != null && m.temp_sv > 0));
+      const primaryTempMach = tempMachines[0] || machines[0] || {};
       const avgUtil = machines.filter(m => m.utilization_pct !== null).length
         ? machines.reduce((a, m) => a + (m.utilization_pct || 0), 0) / machines.filter(m => m.utilization_pct !== null).length
         : null;
-      const avgPv = machines.filter(m => m.temp_pv !== null).length
-        ? machines.reduce((a, m) => a + (m.temp_pv || 0), 0) / machines.filter(m => m.temp_pv !== null).length
+      const avgPv = tempMachines.length
+        ? tempMachines.reduce((a, m) => a + (m.temp_pv || 0), 0) / tempMachines.length
         : null;
 
+      const hasCurCycle = machines.some(m => (m.cur_cycle || 0) > 0);
+      const hasSumCycle = machines.some(m => (m.sum_cycle || 0) > 0);
+      const outputTitle = hasCurCycle
+        ? 'Share Output per Mesin (CUR_CYCLE)'
+        : (hasSumCycle ? 'Share Total Output (SUM_CYCLE)' : 'Share Aktivitas Pesan MQTT');
+      const outputSlices = machines.map((m, i) => ({
+        label: m.machine_id,
+        value: hasCurCycle ? (m.cur_cycle || 0) : (hasSumCycle ? (m.sum_cycle || 0) : (m.messages_total || 0)),
+        color: PALETTE[i % PALETTE.length]
+      }));
+
       document.getElementById('pt-row2-visuals').innerHTML = `
-        ${renderRadialGauge(firstMach.temp_pv ?? avgPv, 0, 250, 'Suhu Aktual PV (' + (firstMach.machine_id || 'Avg') + ')', '°C', [[0,'#38bdf8'],[40,'#10b981'],[175,'#f59e0b'],[210,'#f43f5e']])}
-        ${renderRadialGauge(firstMach.utilization_pct ?? avgUtil, 0, 100, 'Utilisasi Mesin (%)', '%', [[0,'#f43f5e'],[30,'#f59e0b'],[60,'#10b981']])}
-        ${renderDonut('Share Output per Mesin (CUR_CYCLE)', machines.map((m, i) => ({ label: m.machine_id, value: m.cur_cycle, color: PALETTE[i % PALETTE.length] })), v => fmtNum(v, 0))}
+        ${renderRadialGauge(primaryTempMach.temp_pv != null && (primaryTempMach.temp_pv > 0 || primaryTempMach.temp_sv > 0) ? primaryTempMach.temp_pv : avgPv, 0, 250, 'Suhu Aktual PV (' + (primaryTempMach.machine_id || 'Avg') + (primaryTempMach.temp_sv ? ' / SV ' + primaryTempMach.temp_sv + '°C' : '') + ')', '°C', [[0,'#38bdf8'],[40,'#10b981'],[175,'#f59e0b'],[210,'#f43f5e']])}
+        ${renderRadialGauge(avgUtil, 0, 100, 'Utilisasi Mesin (%)', '%', [[0,'#f43f5e'],[30,'#f59e0b'],[60,'#10b981']])}
+        ${renderDonut(outputTitle, outputSlices, v => fmtNum(v, 0))}
         ${renderDonut('Komposisi Runtime (Active vs Standby)', [
           { label: 'Active Press', value: k.active_runtime_sec || 0, color: '#10b981' },
           { label: 'Standby / Idle', value: k.standby_runtime_sec || 0, color: '#38bdf8' }
@@ -1870,20 +1883,26 @@
 
       document.getElementById('pt-mach-count').textContent = `${machines.length} mesin unik`;
       document.getElementById('tbl-pt-machines').innerHTML = machines.length ? `
-        <table><thead><tr><th>Mesin</th><th>Status</th><th>Model</th><th>IP Address</th><th>Output Hari Ini</th><th>Total Output</th><th>Suhu PV</th><th>Target SV</th><th>Alert</th></tr></thead><tbody>
+        <table><thead><tr><th>Mesin</th><th>Status</th><th>Model / Supplier</th><th>IP Address</th><th>Output Hari Ini</th><th>Total Output</th><th>Suhu PV / SV</th><th>Pesan</th><th>Last Topic</th><th>Last Seen</th><th>Alert</th></tr></thead><tbody>
         ${machines.map(m => {
           const alCls = m.alert_level >= 2 ? 'pill-bad' : (m.alert_level === 1 ? 'pill-warn' : 'pill-ok');
           const alTxt = m.alert_level >= 2 ? 'CRITICAL' : (m.alert_level === 1 ? 'WARNING' : 'OK');
+          const hasTemp = (m.temp_pv != null && m.temp_pv > 0) || (m.temp_sv != null && m.temp_sv > 0);
+          const tempStr = hasTemp ? `${fmtNum(m.temp_pv, 1, '°C')} / ${fmtNum(m.temp_sv, 0, '°C')}` : '–';
+          const ageStr = m.last_seen_age_sec != null ? `${fmtDur(m.last_seen_age_sec)} lalu` : '–';
           return `<tr>
             <td><b>${esc(m.machine_id)}</b></td>
             <td><span class="pill ${m.online >= 1 ? 'pill-ok' : 'pill-bad'}">${m.online >= 1 ? 'ONLINE' : 'OFFLINE'}</span></td>
-            <td>${esc(m.model)}</td><td><code>${esc(m.ip)}</code></td>
+            <td>${esc(m.model)}${m.supplier && m.supplier !== '-' ? ` <span style="color:var(--muted);font-size:11px;">(${esc(m.supplier)})</span>` : ''}</td>
+            <td><code>${esc(m.ip)}</code></td>
             <td>${fmtNum(m.cur_cycle, 0)}</td><td>${fmtNum(m.sum_cycle, 0)}</td>
-            <td>${m.temp_pv != null ? fmtNum(m.temp_pv, 1, '°C') : '–'}</td>
-            <td>${m.temp_sv != null ? fmtNum(m.temp_sv, 0, '°C') : '–'}</td>
+            <td>${tempStr}</td>
+            <td>${m.messages_total != null ? fmtNum(m.messages_total, 0) : '–'}</td>
+            <td><code style="font-size:11px;">${esc(m.last_topic || '-')}</code></td>
+            <td style="color:var(--muted);font-size:11px;">${ageStr}</td>
             <td><span class="pill ${alCls}">${alTxt}</span></td>
           </tr>`;
-        }).join('')}</tbody></table>` : '<div class="empty-msg">Belum ada mesin PT terdaftar di Prometheus.</div>';
+        }).join('')}</tbody></table>` : '<div class="empty-msg">Belum ada mesin PT terdaftar.</div>';
 
       const alerts = d.alerts || [];
       document.getElementById('pt-alert-count').textContent = `${alerts.length} alert`;
@@ -1905,12 +1924,14 @@
       renderHorizontalBars('pt-runtime-bars', rtRows, v => fmtDur(v));
 
       document.getElementById('tbl-pt-detail').innerHTML = machines.length ? `
-        <table><thead><tr><th>Mesin</th><th>MAC</th><th>Firmware</th><th>Utilisasi</th><th>Handling</th><th>STI</th><th>TRI</th><th>DLY</th></tr></thead><tbody>
+        <table><thead><tr><th>Mesin</th><th>MAC</th><th>Firmware</th><th>Proc ID</th><th>Utilisasi</th><th>Handling</th><th>Cycle</th><th>STI/TRI/DLY</th></tr></thead><tbody>
         ${machines.map(m => `<tr>
           <td><b>${esc(m.machine_id)}</b></td><td><code>${esc(m.mac)}</code></td><td>${esc(m.firmware)}</td>
+          <td><code>${esc(m.process_id || '-')}</code></td>
           <td>${m.utilization_pct != null ? fmtNum(m.utilization_pct, 1, '%') : '–'}</td>
           <td>${m.handling_time_sec != null ? fmtNum(m.handling_time_sec, 0, 's') : '–'}</td>
-          <td>${m.teach_sti ?? '–'}</td><td>${m.teach_tri ?? '–'}</td><td>${m.teach_dly ?? '–'}</td>
+          <td>${m.cycle_data_ms != null ? fmtNum(m.cycle_data_ms, 0, 'ms') : '–'}</td>
+          <td><code>${m.teach_sti ?? '–'}/${m.teach_tri ?? '–'}/${m.teach_dly ?? '–'}</code></td>
         </tr>`).join('')}</tbody></table>` : '<div class="empty-msg">Belum ada parameter teaching.</div>';
 
       const colPill = document.getElementById('pt-col-pill');
