@@ -214,7 +214,7 @@ services:
     image: telegraf:1.29
     container_name: telegraf
     restart: unless-stopped
-    mem_limit: 96m
+    mem_limit: 144m
     logging: *default-logging
     ports:
       - "9273:9273"
