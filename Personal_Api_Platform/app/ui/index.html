@@ -268,18 +268,29 @@
     .topology-svg-wrapper {
       position: relative;
       width: 100%;
-      height: 540px;
+      height: 620px;
       border-radius: 14px;
-      background-color: #050a15;
+      background-color: #060b16;
       background-image:
-        radial-gradient(circle at 50% 47%, rgba(59, 130, 246, 0.15) 0%, rgba(16, 185, 129, 0.05) 36%, transparent 72%),
-        radial-gradient(rgba(148, 163, 184, 0.15) 1px, transparent 1px);
-      background-size: 100% 100%, 22px 22px;
+        radial-gradient(circle at 50% 18%, rgba(56, 189, 248, 0.1) 0%, transparent 45%),
+        radial-gradient(circle at 50% 78%, rgba(129, 140, 248, 0.08) 0%, transparent 50%),
+        radial-gradient(rgba(148, 163, 184, 0.14) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 24px 24px;
       border: 1px solid rgba(96, 165, 250, 0.22);
       box-shadow:
         inset 0 0 60px rgba(2, 6, 23, 0.8),
         0 8px 28px rgba(0, 0, 0, 0.4);
       overflow: hidden;
+    }
+    .topology-secure-chip {
+      font-size: 0.67rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      padding: 0.18rem 0.56rem;
+      border-radius: 9999px;
+      background: rgba(16, 185, 129, 0.14);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.34);
     }
     .topology-legend-bar {
       position: absolute;
@@ -728,7 +739,8 @@
           <div>
             <div style="display: flex; align-items: center; gap: 0.55rem; flex-wrap: wrap;">
               <span class="topology-title-main">⚡ Peta Arsitektur Homelab Central Engine</span>
-              <span class="topology-ver-chip">v3.1 LIVE FLOW</span>
+              <span class="topology-ver-chip">v4.0 LOGICAL ARCHITECTURE</span>
+              <span class="topology-secure-chip">● TAILSCALE SECURE</span>
               <span id="stream-status-pill" class="stream-pill">
                 <span class="badge-dot pulse-dot pulse-dot-red"></span>
                 <span id="stream-status-text">LIVE STREAM</span>
@@ -736,7 +748,7 @@
               <span class="badge badge-cyan" id="transport-eff-badge" title="On-demand 0-FPS idle canvas + Multiplexed WS push">⚡ Zero-Idle Multiplex</span>
             </div>
             <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem;">
-              Hover node untuk menyorot jalur trafik &bull; Klik node untuk inspeksi IP LAN/Tailscale. Aliran semut menampilkan lalu lintas aktif lintas layanan secara realtime.
+              Arsitektur berlapis 4-tier (Edge &rarr; Compute &rarr; IoT Pipeline &rarr; Data &amp; Observability) tanpa SPOF. Hover node untuk sorot jalur &bull; Klik node untuk inspeksi IP LAN/Tailscale.
             </div>
           </div>
           <div style="display: flex; gap: 0.55rem; align-items: center; flex-wrap: wrap;">
@@ -755,277 +767,357 @@
 
         <div class="topology-svg-wrapper" id="topology-stage">
           <canvas id="topology-canvas"></canvas>
-          <svg id="topology-svg" viewBox="0 0 1040 520" xmlns="http://www.w3.org/2000/svg">
+          <svg id="topology-svg" viewBox="0 0 1120 620" xmlns="http://www.w3.org/2000/svg">
             <defs>
-              <radialGradient id="coreGrad" cx="35%" cy="30%" r="72%">
-                <stop offset="0%" stop-color="#38bdf8"/>
-                <stop offset="48%" stop-color="#2563eb"/>
-                <stop offset="100%" stop-color="#1e3a8a"/>
-              </radialGradient>
-              <radialGradient id="coreAuraGrad" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stop-color="#3b82f6" stop-opacity="0.45"/>
-                <stop offset="65%" stop-color="#06b6d4" stop-opacity="0.14"/>
-                <stop offset="100%" stop-color="#06b6d4" stop-opacity="0"/>
-              </radialGradient>
               <linearGradient id="nodeGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#172542" stop-opacity="0.96"/>
-                <stop offset="100%" stop-color="#0a1224" stop-opacity="0.95"/>
+                <stop offset="0%" stop-color="#142038" stop-opacity="0.96"/>
+                <stop offset="100%" stop-color="#0a1222" stop-opacity="0.96"/>
+              </linearGradient>
+              <linearGradient id="coreCardGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#163057" stop-opacity="0.98"/>
+                <stop offset="100%" stop-color="#0b1830" stop-opacity="0.98"/>
               </linearGradient>
               <linearGradient id="attGrad" x1="0%" y1="0%" x2="100%" y2="100%">
                 <stop offset="0%" stop-color="#0d2f2b" stop-opacity="0.96"/>
                 <stop offset="100%" stop-color="#091627" stop-opacity="0.96"/>
+              </linearGradient>
+              <linearGradient id="tierEdgeBg" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.09"/>
+                <stop offset="100%" stop-color="#06b6d4" stop-opacity="0.04"/>
+              </linearGradient>
+              <linearGradient id="tierComputeBg" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#10b981" stop-opacity="0.09"/>
+                <stop offset="100%" stop-color="#14b8a6" stop-opacity="0.04"/>
+              </linearGradient>
+              <linearGradient id="tierIotBg" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#6366f1" stop-opacity="0.10"/>
+                <stop offset="100%" stop-color="#8b5cf6" stop-opacity="0.04"/>
+              </linearGradient>
+              <linearGradient id="tierDataBg" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.09"/>
+                <stop offset="100%" stop-color="#ea580c" stop-opacity="0.04"/>
               </linearGradient>
               <linearGradient id="cardSheen" x1="0%" y1="0%" x2="100%" y2="0%">
                 <stop offset="0%" stop-color="#ffffff" stop-opacity="0"/>
                 <stop offset="50%" stop-color="#ffffff" stop-opacity="0.22"/>
                 <stop offset="100%" stop-color="#ffffff" stop-opacity="0"/>
               </linearGradient>
-              <filter id="glowCore" x="-35%" y="-35%" width="170%" height="170%">
-                <feGaussianBlur stdDeviation="11" result="blur"/>
-                <feComposite in="SourceGraphic" in2="blur" operator="over"/>
-              </filter>
-              <filter id="softNodeShadow" x="-12%" y="-18%" width="124%" height="140%">
-                <feDropShadow dx="0" dy="6" stdDeviation="6" flood-color="#020617" flood-opacity="0.65"/>
+              <filter id="softNodeShadow" x="-10%" y="-16%" width="120%" height="136%">
+                <feDropShadow dx="0" dy="5" stdDeviation="5" flood-color="#020617" flood-opacity="0.6"/>
               </filter>
             </defs>
 
-            <!-- LAYER 1: BASE CONNECTION TRACKS (SUBTLE GLASS RAILS) -->
+            <!-- ═══ 4-TIER LOGICAL ARCHITECTURE CONTAINERS ═══ -->
+            <!-- TIER 1: EDGE & INGRESS LAYER -->
+            <rect x="24" y="22" width="1072" height="106" rx="14" fill="url(#tierEdgeBg)" stroke="rgba(56, 189, 248, 0.34)" stroke-width="1.2"/>
+            <rect x="42" y="11" width="164" height="22" rx="6" fill="#0b2239" stroke="rgba(56, 189, 248, 0.55)" stroke-width="1"/>
+            <text x="124" y="25.5" text-anchor="middle" fill="#7dd3fc" font-size="9.5" font-weight="800" letter-spacing="0.6">EDGE &amp; INGRESS LAYER</text>
+
+            <!-- TIER 2: COMPUTE & APPLICATIONS LAYER -->
+            <rect x="24" y="164" width="1072" height="106" rx="14" fill="url(#tierComputeBg)" stroke="rgba(16, 185, 129, 0.34)" stroke-width="1.2"/>
+            <rect x="42" y="153" width="212" height="22" rx="6" fill="#092924" stroke="rgba(16, 185, 129, 0.55)" stroke-width="1"/>
+            <text x="148" y="167.5" text-anchor="middle" fill="#6ee7b7" font-size="9.5" font-weight="800" letter-spacing="0.6">COMPUTE &amp; APPLICATIONS LAYER</text>
+
+            <!-- TIER 3: IoT & MESSAGING PIPELINE -->
+            <rect x="24" y="306" width="1072" height="106" rx="14" fill="url(#tierIotBg)" stroke="rgba(129, 140, 248, 0.36)" stroke-width="1.2"/>
+            <rect x="42" y="295" width="188" height="22" rx="6" fill="#17193c" stroke="rgba(129, 140, 248, 0.58)" stroke-width="1"/>
+            <text x="136" y="309.5" text-anchor="middle" fill="#a5b4fc" font-size="9.5" font-weight="800" letter-spacing="0.6">IoT &amp; MESSAGING PIPELINE</text>
+
+            <!-- TIER 4: DATA & OBSERVABILITY LAYER -->
+            <rect x="24" y="448" width="1072" height="114" rx="14" fill="url(#tierDataBg)" stroke="rgba(245, 158, 11, 0.36)" stroke-width="1.2"/>
+            <rect x="42" y="437" width="204" height="22" rx="6" fill="#2b1b0e" stroke="rgba(245, 158, 11, 0.55)" stroke-width="1"/>
+            <text x="144" y="451.5" text-anchor="middle" fill="#fcd34d" font-size="9.5" font-weight="800" letter-spacing="0.6">DATA &amp; OBSERVABILITY LAYER</text>
+
+            <!-- LAYER 1: ORTHOGONAL BASE TRACKS (ZERO SPAGHETTI CROSSING) -->
             <g id="svg-tracks">
-              <!-- Ingress Router (:80/:53) routes -->
-              <path class="topo-track" data-nodes="router core" d="M 520,76 L 520,190" stroke="#38bdf8" />
-              <path class="topo-track" data-nodes="router attendance" d="M 425,50 Q 275,60 232,186" stroke="#34d399" />
-              <path class="topo-track" data-nodes="router apps" d="M 425,50 Q 260,120 232,296" stroke="#34d399" />
-              <path class="topo-track" data-nodes="router psm" d="M 615,50 Q 765,50 808,86" stroke="#a78bfa" />
-              <path class="topo-track" data-nodes="router nodered" d="M 615,50 Q 810,180 808,416" stroke="#fb7185" />
+              <!-- Tier 1 horizontal -->
+              <path class="topo-track" data-nodes="vpn router" d="M 274,78 L 304,78" stroke="#38bdf8" />
+              <path class="topo-track" data-nodes="router dns" d="M 540,78 L 570,78" stroke="#38bdf8" />
+              <path class="topo-track" data-nodes="dns tailscale" d="M 806,78 L 836,78" stroke="#38bdf8" />
 
-              <!-- PAP Core (:8000) left-side connections -->
-              <path class="topo-track" data-nodes="core esp32" d="M 520,245 Q 340,130 232,86" stroke="#38bdf8" />
-              <path class="topo-track" data-nodes="core attendance" d="M 520,245 Q 340,210 232,196" stroke="#10b981" />
-              <path class="topo-track" data-nodes="core apps" d="M 520,245 Q 340,290 232,306" stroke="#34d399" />
-              <path class="topo-track" data-nodes="core minio" d="M 520,245 Q 340,365 232,416" stroke="#22d3ee" />
+              <!-- Corridor 1->2 (y=146): Edge Ingress -> Compute Apps -->
+              <path class="topo-track" data-nodes="router core" d="M 422,110 L 422,146 L 156,146 L 156,190" stroke="#38bdf8" />
+              <path class="topo-track" data-nodes="router psm" d="M 422,110 L 422,190" stroke="#a78bfa" />
+              <path class="topo-track" data-nodes="router attendance" d="M 422,110 L 422,146 L 688,146 L 688,190" stroke="#34d399" />
+              <path class="topo-track" data-nodes="router apps" d="M 422,110 L 422,146 L 954,146 L 954,190" stroke="#34d399" />
+              <path class="topo-track" data-nodes="tailscale apps" d="M 954,110 L 954,190" stroke="#38bdf8" />
 
-              <!-- PAP Core (:8000) right-side connections -->
-              <path class="topo-track" data-nodes="core psm" d="M 520,245 Q 700,130 808,86" stroke="#a78bfa" />
-              <path class="topo-track" data-nodes="core mqtt" d="M 520,245 Q 700,210 808,196" stroke="#22d3ee" />
-              <path class="topo-track" data-nodes="core prometheus" d="M 520,245 Q 700,290 808,306" stroke="#fbbf24" />
-              <path class="topo-track" data-nodes="core nodered" d="M 520,245 Q 700,365 808,416" stroke="#fb7185" />
+              <!-- Tier 2 horizontal coordination (PAP Core <-> PSM <-> Attendance) -->
+              <path class="topo-track" data-nodes="core psm" d="M 274,220 L 304,220" stroke="#a78bfa" />
+              <path class="topo-track" data-nodes="core attendance" d="M 274,220 L 570,220" stroke="#34d399" />
 
-              <!-- PAP Core & Attendance to Databases -->
-              <path class="topo-track" data-nodes="core mysql" d="M 520,245 Q 440,375 385,424" stroke="#fbbf24" />
-              <path class="topo-track" data-nodes="core postgres" d="M 520,245 Q 600,375 655,424" stroke="#60a5fa" />
-              <path class="topo-track" data-nodes="attendance postgres" d="M 232,212 Q 430,395 575,452" stroke="#10b981" />
+              <!-- Corridor 2->3 (y=288): Compute <-> IoT Pipeline (Decoupled) -->
+              <path class="topo-track" data-nodes="core mqtt" d="M 156,252 L 156,288 L 422,288 L 422,332" stroke="#22d3ee" />
+              <path class="topo-track" data-nodes="esp32 attendance" d="M 156,332 L 156,288 L 688,288 L 688,252" stroke="#34d399" />
+              <path class="topo-track" data-nodes="core nodered" d="M 156,252 L 156,288 L 954,288 L 954,332" stroke="#fb7185" />
 
-              <!-- Cross-layer pipelines -->
-              <path class="topo-track" data-nodes="esp32 attendance" d="M 148,115 L 148,167" stroke="#34d399" />
-              <path class="topo-track" data-nodes="esp32 mqtt" d="M 232,80 Q 520,95 808,190" stroke="#22d3ee" />
-              <path class="topo-track" data-nodes="mqtt prometheus" d="M 892,224 L 892,278" stroke="#fbbf24" />
-              <path class="topo-track" data-nodes="mqtt nodered" d="M 976,196 Q 1022,306 976,416" stroke="#22d3ee" />
-              <path class="topo-track" data-nodes="prometheus nodered" d="M 892,334 L 892,388" stroke="#fb7185" />
-              <path class="topo-track" data-nodes="postgres nodered" d="M 735,452 Q 815,465 840,444" stroke="#60a5fa" />
+              <!-- Tier 3 horizontal decoupled IoT Data Plane (Anti-SPOF!) -->
+              <path class="topo-track" data-nodes="esp32 mqtt" d="M 274,362 L 304,362" stroke="#22d3ee" />
+              <path class="topo-track" data-nodes="mqtt telegraf" d="M 540,362 L 570,362" stroke="#818cf8" />
+              <path class="topo-track" data-nodes="telegraf nodered" d="M 806,362 L 836,362" stroke="#fb7185" />
+              <path class="topo-track" data-nodes="mqtt nodered" d="M 422,394 L 422,424 L 954,424 L 954,394" stroke="#22d3ee" />
+
+              <!-- Corridor 3->4 (y=432): Data & Observability Layer -->
+              <path class="topo-track" data-nodes="core postgres" d="M 120,252 L 120,478" stroke="#60a5fa" />
+              <path class="topo-track" data-nodes="core mysql" d="M 156,252 L 156,432 L 296,432 L 296,478" stroke="#fbbf24" />
+              <path class="topo-track" data-nodes="core redis" d="M 422,394 L 422,432 L 472,432 L 472,478" stroke="#fb7185" />
+              <path class="topo-track" data-nodes="core minio" d="M 422,394 L 422,432 L 648,432 L 648,478" stroke="#22d3ee" />
+              <path class="topo-track" data-nodes="telegraf prometheus" d="M 688,394 L 688,432 L 824,432 L 824,478" stroke="#fbbf24" />
+              <path class="topo-track" data-nodes="prometheus nodered" d="M 824,478 L 824,432 L 954,432 L 954,394" stroke="#fb7185" />
+              <path class="topo-track" data-nodes="nodered kuma" d="M 954,394 L 954,432 L 1000,432 L 1000,478" stroke="#34d399" />
             </g>
 
-            <!-- LAYER 2: ANIMATED MARCHING-ANTS TRAFFIC FLOW (12-Node Homelab v3.1) -->
+            <!-- LAYER 2: ANIMATED MARCHING-ANTS ORTHOGONAL TRAFFIC FLOW (v4.0) -->
             <g id="svg-paths">
-              <!-- Ingress Router (:80/:53) routes -->
-              <path class="topo-ant ant-fast" data-nodes="router core" d="M 520,76 L 520,190" stroke="#38bdf8" />
-              <path class="topo-ant" data-nodes="router attendance" d="M 425,50 Q 275,60 232,186" stroke="#34d399" />
-              <path class="topo-ant ant-slow" data-nodes="router apps" d="M 425,50 Q 260,120 232,296" stroke="#34d399" />
-              <path class="topo-ant ant-slow" data-nodes="router psm" d="M 615,50 Q 765,50 808,86" stroke="#c084fc" />
-              <path class="topo-ant ant-slow" data-nodes="router nodered" d="M 615,50 Q 810,180 808,416" stroke="#fb7185" />
+              <!-- Tier 1: Edge Ingress -->
+              <path class="topo-ant ant-fast" data-nodes="vpn router" d="M 274,78 L 304,78" stroke="#38bdf8" />
+              <path class="topo-ant" data-nodes="router dns" d="M 540,78 L 570,78" stroke="#38bdf8" />
+              <path class="topo-ant ant-slow" data-nodes="dns tailscale" d="M 806,78 L 836,78" stroke="#38bdf8" />
 
-              <!-- PAP Core (:8000) left-side connections -->
-              <path class="topo-ant ant-rev" data-nodes="core esp32" d="M 520,245 Q 340,130 232,86" stroke="#38bdf8" />
-              <path class="topo-ant ant-fast ant-rev" data-nodes="core attendance" d="M 520,245 Q 340,210 232,196" stroke="#34d399" />
-              <path class="topo-ant ant-rev ant-slow" data-nodes="core apps" d="M 520,245 Q 340,290 232,306" stroke="#34d399" />
-              <path class="topo-ant" data-nodes="core minio" d="M 520,245 Q 340,365 232,416" stroke="#22d3ee" />
+              <!-- Corridor 1->2: Edge -> Compute -->
+              <path class="topo-ant ant-fast" data-nodes="router core" d="M 422,110 L 422,146 L 156,146 L 156,190" stroke="#38bdf8" />
+              <path class="topo-ant ant-slow" data-nodes="router psm" d="M 422,110 L 422,190" stroke="#c084fc" />
+              <path class="topo-ant" data-nodes="router attendance" d="M 422,110 L 422,146 L 688,146 L 688,190" stroke="#34d399" />
+              <path class="topo-ant ant-slow" data-nodes="router apps" d="M 422,110 L 422,146 L 954,146 L 954,190" stroke="#34d399" />
+              <path class="topo-ant" data-nodes="tailscale apps" d="M 954,110 L 954,190" stroke="#38bdf8" />
 
-              <!-- PAP Core (:8000) right-side connections -->
-              <path class="topo-ant ant-slow" data-nodes="core psm" d="M 520,245 Q 700,130 808,86" stroke="#c084fc" />
-              <path class="topo-ant ant-fast ant-rev" data-nodes="core mqtt" d="M 520,245 Q 700,210 808,196" stroke="#22d3ee" />
-              <path class="topo-ant" data-nodes="core prometheus" d="M 520,245 Q 700,290 808,306" stroke="#fbbf24" />
-              <path class="topo-ant ant-slow" data-nodes="core nodered" d="M 520,245 Q 700,365 808,416" stroke="#fb7185" />
+              <!-- Tier 2: Compute coordination -->
+              <path class="topo-ant ant-slow" data-nodes="core psm" d="M 274,220 L 304,220" stroke="#c084fc" />
+              <path class="topo-ant" data-nodes="core attendance" d="M 274,220 L 570,220" stroke="#34d399" />
 
-              <!-- PAP Core & Attendance to Databases -->
-              <path class="topo-ant" data-nodes="core mysql" d="M 520,245 Q 440,375 385,424" stroke="#fbbf24" />
-              <path class="topo-ant ant-fast" data-nodes="core postgres" d="M 520,245 Q 600,375 655,424" stroke="#60a5fa" />
-              <path class="topo-ant" data-nodes="attendance postgres" d="M 232,212 Q 430,395 575,452" stroke="#10b981" />
+              <!-- Corridor 2->3: Compute <-> IoT -->
+              <path class="topo-ant ant-rev" data-nodes="core mqtt" d="M 156,252 L 156,288 L 422,288 L 422,332" stroke="#22d3ee" />
+              <path class="topo-ant ant-fast" data-nodes="esp32 attendance" d="M 156,332 L 156,288 L 688,288 L 688,252" stroke="#34d399" />
+              <path class="topo-ant ant-slow" data-nodes="core nodered" d="M 156,252 L 156,288 L 954,288 L 954,332" stroke="#fb7185" />
 
-              <!-- Cross-layer pipelines (ESP32 -> Attendance, ESP32 -> MQTT -> Prom -> Node-RED, PG -> Node-RED) -->
-              <path class="topo-ant ant-fast" data-nodes="esp32 attendance" d="M 148,115 L 148,167" stroke="#34d399" />
-              <path class="topo-ant ant-fast" data-nodes="esp32 mqtt" d="M 232,80 Q 520,95 808,190" stroke="#22d3ee" />
-              <path class="topo-ant ant-fast" data-nodes="mqtt prometheus" d="M 892,224 L 892,278" stroke="#fbbf24" />
-              <path class="topo-ant ant-fast" data-nodes="mqtt nodered" d="M 976,196 Q 1022,306 976,416" stroke="#22d3ee" />
-              <path class="topo-ant ant-fast" data-nodes="prometheus nodered" d="M 892,334 L 892,388" stroke="#fb7185" />
-              <path class="topo-ant" data-nodes="postgres nodered" d="M 735,452 Q 815,465 840,444" stroke="#60a5fa" />
+              <!-- Tier 3: Direct IoT Pipeline (No SPOF through Core!) -->
+              <path class="topo-ant ant-fast" data-nodes="esp32 mqtt" d="M 274,362 L 304,362" stroke="#22d3ee" />
+              <path class="topo-ant ant-fast" data-nodes="mqtt telegraf" d="M 540,362 L 570,362" stroke="#818cf8" />
+              <path class="topo-ant ant-fast" data-nodes="telegraf nodered" d="M 806,362 L 836,362" stroke="#fb7185" />
+              <path class="topo-ant ant-fast" data-nodes="mqtt nodered" d="M 422,394 L 422,424 L 954,424 L 954,394" stroke="#22d3ee" />
+
+              <!-- Corridor 3->4: Data & Observability -->
+              <path class="topo-ant ant-fast" data-nodes="core postgres" d="M 120,252 L 120,478" stroke="#60a5fa" />
+              <path class="topo-ant ant-slow" data-nodes="core mysql" d="M 156,252 L 156,432 L 296,432 L 296,478" stroke="#fbbf24" />
+              <path class="topo-ant ant-slow" data-nodes="core redis" d="M 422,394 L 422,432 L 472,432 L 472,478" stroke="#fb7185" />
+              <path class="topo-ant" data-nodes="core minio" d="M 422,394 L 422,432 L 648,432 L 648,478" stroke="#22d3ee" />
+              <path class="topo-ant ant-fast" data-nodes="telegraf prometheus" d="M 688,394 L 688,432 L 824,432 L 824,478" stroke="#fbbf24" />
+              <path class="topo-ant ant-fast" data-nodes="prometheus nodered" d="M 824,478 L 824,432 L 954,432 L 954,394" stroke="#fb7185" />
+              <path class="topo-ant ant-slow" data-nodes="nodered kuma" d="M 954,394 L 954,432 L 1000,432 L 1000,478" stroke="#34d399" />
             </g>
 
-            <!-- 0. ROUTER & DNS (:80 & :53) -->
-            <g id="node-router" class="topo-node" data-node="router" onclick="inspectNode('router')" transform="translate(520, 50)" filter="url(#softNodeShadow)">
-              <rect class="node-card-bg" x="-98" y="-26" width="196" height="52" rx="12" fill="url(#nodeGrad)" stroke="rgba(56, 189, 248, 0.55)" stroke-width="1.6"/>
-              <line x1="-84" y1="-25.2" x2="84" y2="-25.2" stroke="url(#cardSheen)" stroke-width="1.2"/>
-              <rect x="-98" y="-15" width="3.5" height="30" rx="1.8" fill="#38bdf8"/>
-              <rect x="-86" y="-14" width="24" height="24" rx="7" fill="rgba(56, 189, 248, 0.14)" stroke="rgba(56, 189, 248, 0.28)" stroke-width="0.9"/>
-              <circle id="dot-router" cx="85" cy="-14" r="4" fill="#10b981"/>
-              <text x="-74" y="2" text-anchor="middle" font-size="13">🚪</text>
-              <text x="-55" y="-5" fill="#7dd3fc" font-size="10.4" font-weight="800">Ingress :80 &amp; DNS :53</text>
-              <text x="-55" y="7" fill="#cbd5e1" font-size="7.7">Nginx VHost &bull; CoreDNS (PAP DNS)</text>
-              <text x="-55" y="18" fill="#64748b" font-size="7.0" font-family="monospace">*.homelab &bull; *.tailscale.homelab</text>
+            <!-- ═══ TIER 1 NODES: EDGE & INGRESS (y=78) ═══ -->
+            <g id="node-vpn" class="topo-node" data-node="vpn" onclick="inspectNode('vpn')" transform="translate(156, 78)" filter="url(#softNodeShadow)">
+              <rect class="node-card-bg" x="-118" y="-32" width="236" height="64" rx="11" fill="url(#nodeGrad)" stroke="rgba(56, 189, 248, 0.45)" stroke-width="1.5"/>
+              <line x1="-102" y1="-31.2" x2="102" y2="-31.2" stroke="url(#cardSheen)" stroke-width="1.1"/>
+              <rect x="-106" y="-14" width="28" height="28" rx="8" fill="rgba(56, 189, 248, 0.14)" stroke="rgba(56, 189, 248, 0.3)" stroke-width="0.9"/>
+              <text x="-92" y="5" text-anchor="middle" font-size="14">☁️</text>
+              <text x="-70" y="-4" fill="#e2e8f0" font-size="10.4" font-weight="800">Internet / Tailscale VPN</text>
+              <text x="-70" y="10" fill="#94a3b8" font-size="7.8">Remote Access &amp; Mesh VPN</text>
+              <circle id="dot-vpn" cx="105" cy="-19" r="3.8" fill="#10b981"/>
             </g>
 
-            <!-- 1. PAP CORE CENTRAL ENGINE (:8000) -->
-            <g id="node-core" class="topo-node" data-node="core" onclick="inspectNode('core')" transform="translate(520, 245)">
-              <circle class="core-halo-ring" r="82" fill="url(#coreAuraGrad)"/>
-              <circle class="core-orbit-ring" r="70" fill="none" stroke="rgba(56, 189, 248, 0.35)" stroke-width="1.3" stroke-dasharray="6 9"/>
-              <circle class="core-orbit-ring inner" r="62" fill="none" stroke="rgba(52, 211, 153, 0.35)" stroke-width="1.1" stroke-dasharray="2 8"/>
-              <circle r="56" fill="#1e3a8a" opacity="0.35" filter="url(#glowCore)"/>
-              <circle class="node-card-bg" r="54" fill="url(#coreGrad)" stroke="#7dd3fc" stroke-width="2.4"/>
-              <circle r="48" fill="none" stroke="rgba(255,255,255,0.16)" stroke-width="0.9"/>
-              <circle id="dot-core" cx="38" cy="-35" r="4.8" fill="#34d399" stroke="#061224" stroke-width="1.5"/>
-              <text y="-15" text-anchor="middle" font-size="21">🛡️</text>
-              <text y="6" text-anchor="middle" fill="#ffffff" font-size="11.8" font-weight="800" letter-spacing="0.3">PAP CORE API</text>
-              <text y="20" text-anchor="middle" fill="#dbeafe" font-size="8" font-family="monospace" id="svg-core-ip">192.168.25.105:8000</text>
-              <text y="33" text-anchor="middle" fill="#6ee7b7" font-size="7.1" font-weight="800" letter-spacing="0.35">● GATEWAY &amp; HUB</text>
+            <g id="node-router" class="topo-node" data-node="router" onclick="inspectNode('router')" transform="translate(422, 78)" filter="url(#softNodeShadow)">
+              <rect class="node-card-bg" x="-118" y="-32" width="236" height="64" rx="11" fill="url(#nodeGrad)" stroke="rgba(56, 189, 248, 0.55)" stroke-width="1.6"/>
+              <line x1="-102" y1="-31.2" x2="102" y2="-31.2" stroke="url(#cardSheen)" stroke-width="1.1"/>
+              <rect x="-106" y="-14" width="28" height="28" rx="8" fill="rgba(56, 189, 248, 0.16)" stroke="rgba(56, 189, 248, 0.35)" stroke-width="0.9"/>
+              <text x="-92" y="5" text-anchor="middle" font-size="14">🚪</text>
+              <text x="-70" y="-4" fill="#7dd3fc" font-size="10.4" font-weight="800">Nginx Reverse Proxy</text>
+              <text x="-70" y="10" fill="#94a3b8" font-size="7.6">TLS Ready &bull; VHosts *.homelab</text>
+              <rect x="46" y="-22" width="60" height="16" rx="5" fill="rgba(56, 189, 248, 0.14)" stroke="rgba(56, 189, 248, 0.35)" stroke-width="0.8"/>
+              <text x="76" y="-11.5" text-anchor="middle" fill="#7dd3fc" font-size="7.2" font-weight="700" font-family="monospace">:80 / :443</text>
+              <circle id="dot-router" cx="105" cy="18" r="3.8" fill="#10b981"/>
             </g>
 
-            <!-- 2. IOT FLEET & PT MQTT COLLECTOR -->
-            <g id="node-esp32" class="topo-node" data-node="esp32" onclick="inspectNode('esp32')" transform="translate(148, 86)" filter="url(#softNodeShadow)">
-              <rect class="node-card-bg" x="-84" y="-29" width="168" height="58" rx="12" fill="url(#nodeGrad)" stroke="rgba(56, 189, 248, 0.52)" stroke-width="1.6"/>
-              <line x1="-70" y1="-28.2" x2="70" y2="-28.2" stroke="url(#cardSheen)" stroke-width="1.2"/>
-              <rect x="-84" y="-17" width="3.5" height="34" rx="1.8" fill="#38bdf8"/>
-              <rect x="-73" y="-15" width="24" height="24" rx="7" fill="rgba(56, 189, 248, 0.14)" stroke="rgba(56, 189, 248, 0.28)" stroke-width="0.9"/>
-              <circle id="dot-esp32" cx="71" cy="-17" r="4" fill="#10b981"/>
-              <text x="-61" y="1" text-anchor="middle" font-size="13">🏭</text>
-              <text x="-43" y="-8" fill="#7dd3fc" font-size="10.0" font-weight="800">IoT Fleet &amp; PT Bridge</text>
-              <text x="-43" y="5" fill="#cbd5e1" font-size="7.5" id="svg-esp32-sub">ESP32 NFC &bull; PT Collector</text>
-              <text x="-43" y="17" fill="#64748b" font-size="7.0" font-family="monospace">LHZ-034H &bull; MAC Reg &bull; MQTT</text>
+            <g id="node-dns" class="topo-node" data-node="dns" onclick="inspectNode('dns')" transform="translate(688, 78)" filter="url(#softNodeShadow)">
+              <rect class="node-card-bg" x="-118" y="-32" width="236" height="64" rx="11" fill="url(#nodeGrad)" stroke="rgba(56, 189, 248, 0.48)" stroke-width="1.5"/>
+              <line x1="-102" y1="-31.2" x2="102" y2="-31.2" stroke="url(#cardSheen)" stroke-width="1.1"/>
+              <rect x="-106" y="-14" width="28" height="28" rx="8" fill="rgba(56, 189, 248, 0.14)" stroke="rgba(56, 189, 248, 0.3)" stroke-width="0.9"/>
+              <text x="-92" y="5" text-anchor="middle" font-size="14">🌐</text>
+              <text x="-70" y="-4" fill="#7dd3fc" font-size="10.4" font-weight="800">CoreDNS</text>
+              <text x="-70" y="10" fill="#94a3b8" font-size="7.7">Internal DNS / PAP DNS</text>
+              <rect x="54" y="-22" width="52" height="16" rx="5" fill="rgba(56, 189, 248, 0.14)" stroke="rgba(56, 189, 248, 0.35)" stroke-width="0.8"/>
+              <text x="80" y="-11.5" text-anchor="middle" fill="#7dd3fc" font-size="7.2" font-weight="700" font-family="monospace">Port 53</text>
+              <circle id="dot-dns" cx="105" cy="18" r="3.8" fill="#10b981"/>
             </g>
 
-            <!-- 3. ETERNAL ATTENDANCE (DEDICATED PAP CORE MODULE) -->
-            <g id="node-attendance" class="topo-node" data-node="attendance" onclick="inspectNode('attendance')" transform="translate(148, 196)" filter="url(#softNodeShadow)">
-              <rect class="node-card-bg" x="-84" y="-29" width="168" height="58" rx="12" fill="url(#attGrad)" stroke="rgba(16, 185, 129, 0.65)" stroke-width="1.8"/>
-              <line x1="-70" y1="-28.2" x2="70" y2="-28.2" stroke="url(#cardSheen)" stroke-width="1.2"/>
-              <rect x="-84" y="-17" width="3.5" height="34" rx="1.8" fill="#10b981"/>
-              <rect x="-73" y="-15" width="24" height="24" rx="7" fill="rgba(16, 185, 129, 0.18)" stroke="rgba(52, 211, 153, 0.35)" stroke-width="0.9"/>
-              <circle id="dot-attendance" cx="71" cy="-17" r="4" fill="#10b981"/>
-              <text x="-61" y="1" text-anchor="middle" font-size="13">🕒</text>
-              <text x="-43" y="-8" fill="#6ee7b7" font-size="10.1" font-weight="800">Eternal Attendance</text>
-              <text x="-43" y="5" fill="#cbd5e1" font-size="7.6" id="svg-att-sub">Absensi Kerja &amp; Rekap NFC</text>
-              <text x="-43" y="17" fill="#34d399" font-size="7.1" font-family="monospace">PAP :8000/eternal &bull; absensi</text>
+            <g id="node-tailscale" class="topo-node" data-node="tailscale" onclick="inspectNode('tailscale')" transform="translate(954, 78)" filter="url(#softNodeShadow)">
+              <rect class="node-card-bg" x="-118" y="-32" width="236" height="64" rx="11" fill="url(#nodeGrad)" stroke="rgba(56, 189, 248, 0.48)" stroke-width="1.5"/>
+              <line x1="-102" y1="-31.2" x2="102" y2="-31.2" stroke="url(#cardSheen)" stroke-width="1.1"/>
+              <rect x="-106" y="-14" width="28" height="28" rx="8" fill="rgba(56, 189, 248, 0.14)" stroke="rgba(56, 189, 248, 0.3)" stroke-width="0.9"/>
+              <text x="-92" y="5" text-anchor="middle" font-size="14">🔐</text>
+              <text x="-70" y="-4" fill="#e2e8f0" font-size="10.4" font-weight="800">Tailscale Ingress</text>
+              <text x="-70" y="10" fill="#94a3b8" font-size="7.6">100.78.113.53 &bull; Access Control</text>
+              <circle id="dot-tailscale" cx="105" cy="-19" r="3.8" fill="#10b981"/>
             </g>
 
-            <!-- 4. DEPLOYED APPS & NEXTCLOUD -->
-            <g id="node-apps" class="topo-node" data-node="apps" onclick="inspectNode('apps')" transform="translate(148, 306)" filter="url(#softNodeShadow)">
-              <rect class="node-card-bg" x="-84" y="-29" width="168" height="58" rx="12" fill="url(#nodeGrad)" stroke="rgba(52, 211, 153, 0.5)" stroke-width="1.6"/>
-              <line x1="-70" y1="-28.2" x2="70" y2="-28.2" stroke="url(#cardSheen)" stroke-width="1.2"/>
-              <rect x="-84" y="-17" width="3.5" height="34" rx="1.8" fill="#34d399"/>
-              <rect x="-73" y="-15" width="24" height="24" rx="7" fill="rgba(52, 211, 153, 0.14)" stroke="rgba(52, 211, 153, 0.28)" stroke-width="0.9"/>
-              <circle id="dot-apps" cx="71" cy="-17" r="4" fill="#10b981"/>
-              <text x="-61" y="1" text-anchor="middle" font-size="13">🧩</text>
-              <text x="-43" y="-8" fill="#6ee7b7" font-size="10.1" font-weight="800">Apps &amp; Nextcloud</text>
-              <text x="-43" y="5" fill="#cbd5e1" font-size="7.5" id="svg-apps-sub">Nextcloud &bull; PSM VHost Apps</text>
-              <text x="-43" y="17" fill="#64748b" font-size="7.1" font-family="monospace">Nextcloud :8080 &bull; *.homelab</text>
+            <!-- ═══ TIER 2 NODES: COMPUTE & APPLICATIONS (y=220) ═══ -->
+            <g id="node-core" class="topo-node" data-node="core" onclick="inspectNode('core')" transform="translate(156, 220)" filter="url(#softNodeShadow)">
+              <rect class="node-card-bg" x="-118" y="-32" width="236" height="64" rx="11" fill="url(#coreCardGrad)" stroke="rgba(56, 189, 248, 0.72)" stroke-width="1.8"/>
+              <line x1="-102" y1="-31.2" x2="102" y2="-31.2" stroke="url(#cardSheen)" stroke-width="1.2"/>
+              <rect x="-106" y="-14" width="28" height="28" rx="8" fill="rgba(59, 130, 246, 0.22)" stroke="rgba(96, 165, 250, 0.45)" stroke-width="0.9"/>
+              <text x="-92" y="5" text-anchor="middle" font-size="14">🛡️</text>
+              <text x="-70" y="-5" fill="#ffffff" font-size="10.4" font-weight="800">PAP Core API Gateway</text>
+              <text x="-70" y="7" fill="#93c5fd" font-size="7.4" font-family="monospace" id="svg-core-ip">192.168.25.105:8000</text>
+              <text x="-70" y="19" fill="#6ee7b7" font-size="7.0" font-weight="700">Control Plane &bull; Auth &bull; Backup</text>
+              <rect x="52" y="-22" width="54" height="16" rx="5" fill="rgba(16, 185, 129, 0.16)" stroke="rgba(52, 211, 153, 0.4)" stroke-width="0.8"/>
+              <text x="79" y="-11.5" text-anchor="middle" fill="#6ee7b7" font-size="7.1" font-weight="700" font-family="monospace">Port 8000</text>
+              <circle id="dot-core" cx="105" cy="18" r="4" fill="#34d399"/>
             </g>
 
-            <!-- 5. MINIO S3 & REDIS -->
-            <g id="node-minio" class="topo-node" data-node="minio" onclick="inspectNode('minio')" transform="translate(148, 416)" filter="url(#softNodeShadow)">
-              <rect class="node-card-bg" x="-84" y="-29" width="168" height="58" rx="12" fill="url(#nodeGrad)" stroke="rgba(34, 211, 238, 0.52)" stroke-width="1.6"/>
-              <line x1="-70" y1="-28.2" x2="70" y2="-28.2" stroke="url(#cardSheen)" stroke-width="1.2"/>
-              <rect x="-84" y="-17" width="3.5" height="34" rx="1.8" fill="#22d3ee"/>
-              <rect x="-73" y="-15" width="24" height="24" rx="7" fill="rgba(34, 211, 238, 0.14)" stroke="rgba(34, 211, 238, 0.28)" stroke-width="0.9"/>
-              <circle id="dot-minio" cx="71" cy="-17" r="4" fill="#10b981"/>
-              <text x="-61" y="1" text-anchor="middle" font-size="13">☁️</text>
-              <text x="-43" y="-8" fill="#67e8f9" font-size="10.1" font-weight="800">MinIO Silo &amp; Redis 7</text>
-              <text x="-43" y="5" fill="#cbd5e1" font-size="7.5">S3 Backup Vault + Cache</text>
-              <text x="-43" y="17" fill="#64748b" font-size="7.0" font-family="monospace">S3 :9000/:9002 &bull; Redis :6379</text>
+            <g id="node-psm" class="topo-node" data-node="psm" onclick="inspectNode('psm')" transform="translate(422, 220)" filter="url(#softNodeShadow)">
+              <rect class="node-card-bg" x="-118" y="-32" width="236" height="64" rx="11" fill="url(#nodeGrad)" stroke="rgba(167, 139, 250, 0.55)" stroke-width="1.5"/>
+              <line x1="-102" y1="-31.2" x2="102" y2="-31.2" stroke="url(#cardSheen)" stroke-width="1.1"/>
+              <rect x="-106" y="-14" width="28" height="28" rx="8" fill="rgba(167, 139, 250, 0.16)" stroke="rgba(167, 139, 250, 0.35)" stroke-width="0.9"/>
+              <text x="-92" y="5" text-anchor="middle" font-size="14">🎛️</text>
+              <text x="-70" y="-4" fill="#c4b5fd" font-size="10.4" font-weight="800">PSM Control Plane</text>
+              <text x="-70" y="10" fill="#94a3b8" font-size="7.5">Web :3005 &bull; API :8001 &bull; Agent</text>
+              <rect x="52" y="-22" width="54" height="16" rx="5" fill="rgba(16, 185, 129, 0.14)" stroke="rgba(52, 211, 153, 0.35)" stroke-width="0.8"/>
+              <text x="79" y="-11.5" text-anchor="middle" fill="#6ee7b7" font-size="7.1" font-weight="700" font-family="monospace">Port 3005</text>
+              <circle id="dot-psm" cx="105" cy="18" r="3.8" fill="#10b981"/>
             </g>
 
-            <!-- 6. PSM CONTROL PLANE -->
-            <g id="node-psm" class="topo-node" data-node="psm" onclick="inspectNode('psm')" transform="translate(892, 86)" filter="url(#softNodeShadow)">
-              <rect class="node-card-bg" x="-84" y="-29" width="168" height="58" rx="12" fill="url(#nodeGrad)" stroke="rgba(167, 139, 250, 0.55)" stroke-width="1.6"/>
-              <line x1="-70" y1="-28.2" x2="70" y2="-28.2" stroke="url(#cardSheen)" stroke-width="1.2"/>
-              <rect x="-84" y="-17" width="3.5" height="34" rx="1.8" fill="#a78bfa"/>
-              <rect x="-73" y="-15" width="24" height="24" rx="7" fill="rgba(167, 139, 250, 0.14)" stroke="rgba(167, 139, 250, 0.28)" stroke-width="0.9"/>
-              <circle id="dot-psm" cx="71" cy="-17" r="4" fill="#10b981"/>
-              <text x="-61" y="1" text-anchor="middle" font-size="13">🎛️</text>
-              <text x="-43" y="-8" fill="#c4b5fd" font-size="10.1" font-weight="800">PSM Control Plane</text>
-              <text x="-43" y="5" fill="#cbd5e1" font-size="7.5">Web :3005 &bull; API :8001 &bull; Agent</text>
-              <text x="-43" y="17" fill="#64748b" font-size="7.0" font-family="monospace">PAP_API_KEY &bull; build.slice</text>
+            <g id="node-attendance" class="topo-node" data-node="attendance" onclick="inspectNode('attendance')" transform="translate(688, 220)" filter="url(#softNodeShadow)">
+              <rect class="node-card-bg" x="-118" y="-32" width="236" height="64" rx="11" fill="url(#attGrad)" stroke="rgba(16, 185, 129, 0.62)" stroke-width="1.6"/>
+              <line x1="-102" y1="-31.2" x2="102" y2="-31.2" stroke="url(#cardSheen)" stroke-width="1.1"/>
+              <rect x="-106" y="-14" width="28" height="28" rx="8" fill="rgba(16, 185, 129, 0.18)" stroke="rgba(52, 211, 153, 0.38)" stroke-width="0.9"/>
+              <text x="-92" y="5" text-anchor="middle" font-size="14">🕒</text>
+              <text x="-70" y="-4" fill="#6ee7b7" font-size="10.4" font-weight="800">Eternal Attendance</text>
+              <text x="-70" y="10" fill="#cbd5e1" font-size="7.6" id="svg-att-sub">Absensi Kerja &amp; Rekap NFC</text>
+              <rect x="46" y="-22" width="60" height="16" rx="5" fill="rgba(16, 185, 129, 0.16)" stroke="rgba(52, 211, 153, 0.4)" stroke-width="0.8"/>
+              <text x="76" y="-11.5" text-anchor="middle" fill="#6ee7b7" font-size="7.0" font-weight="700" font-family="monospace">/eternal</text>
+              <circle id="dot-attendance" cx="105" cy="18" r="3.8" fill="#10b981"/>
             </g>
 
-            <!-- 7. MOSQUITTO + TELEGRAF -->
-            <g id="node-mqtt" class="topo-node" data-node="mqtt" onclick="inspectNode('mqtt')" transform="translate(892, 196)" filter="url(#softNodeShadow)">
-              <rect class="node-card-bg" x="-84" y="-28" width="168" height="56" rx="12" fill="url(#nodeGrad)" stroke="rgba(6, 182, 212, 0.55)" stroke-width="1.6"/>
-              <line x1="-70" y1="-27.2" x2="70" y2="-27.2" stroke="url(#cardSheen)" stroke-width="1.2"/>
-              <rect x="-84" y="-16" width="3.5" height="32" rx="1.8" fill="#06b6d4"/>
-              <rect x="-73" y="-14" width="24" height="24" rx="7" fill="rgba(6, 182, 212, 0.14)" stroke="rgba(6, 182, 212, 0.28)" stroke-width="0.9"/>
-              <circle id="dot-mqtt" cx="71" cy="-16" r="4" fill="#10b981"/>
-              <text x="-61" y="2" text-anchor="middle" font-size="13">📡</text>
-              <text x="-43" y="-7" fill="#67e8f9" font-size="9.8" font-weight="800">Mosquitto &amp; Telegraf</text>
-              <text x="-43" y="6" fill="#cbd5e1" font-size="7.4">Eternal &bull; company/pt/# &bull; LWT</text>
-              <text x="-43" y="17" fill="#64748b" font-size="7.0" font-family="monospace">MQTT :1883 &bull; Prom :9273</text>
+            <g id="node-apps" class="topo-node" data-node="apps" onclick="inspectNode('apps')" transform="translate(954, 220)" filter="url(#softNodeShadow)">
+              <rect class="node-card-bg" x="-118" y="-32" width="236" height="64" rx="11" fill="url(#nodeGrad)" stroke="rgba(52, 211, 153, 0.5)" stroke-width="1.5"/>
+              <line x1="-102" y1="-31.2" x2="102" y2="-31.2" stroke="url(#cardSheen)" stroke-width="1.1"/>
+              <rect x="-106" y="-14" width="28" height="28" rx="8" fill="rgba(52, 211, 153, 0.14)" stroke="rgba(52, 211, 153, 0.3)" stroke-width="0.9"/>
+              <text x="-92" y="5" text-anchor="middle" font-size="14">🧩</text>
+              <text x="-70" y="-4" fill="#6ee7b7" font-size="10.4" font-weight="800">Nextcloud &amp; Apps</text>
+              <text x="-70" y="10" fill="#94a3b8" font-size="7.6" id="svg-apps-sub">Nextcloud &bull; PSM VHost Apps</text>
+              <rect x="52" y="-22" width="54" height="16" rx="5" fill="rgba(16, 185, 129, 0.14)" stroke="rgba(52, 211, 153, 0.35)" stroke-width="0.8"/>
+              <text x="79" y="-11.5" text-anchor="middle" fill="#6ee7b7" font-size="7.1" font-weight="700" font-family="monospace">Port 8080</text>
+              <circle id="dot-apps" cx="105" cy="18" r="3.8" fill="#10b981"/>
             </g>
 
-            <!-- 8. PROMETHEUS + KUMA + CADVISOR + RAPL -->
-            <g id="node-prometheus" class="topo-node" data-node="prometheus" onclick="inspectNode('prometheus')" transform="translate(892, 306)" filter="url(#softNodeShadow)">
-              <rect class="node-card-bg" x="-84" y="-28" width="168" height="56" rx="12" fill="url(#nodeGrad)" stroke="rgba(245, 158, 11, 0.55)" stroke-width="1.6"/>
-              <line x1="-70" y1="-27.2" x2="70" y2="-27.2" stroke="url(#cardSheen)" stroke-width="1.2"/>
-              <rect x="-84" y="-16" width="3.5" height="32" rx="1.8" fill="#f59e0b"/>
-              <rect x="-73" y="-14" width="24" height="24" rx="7" fill="rgba(245, 158, 11, 0.14)" stroke="rgba(245, 158, 11, 0.28)" stroke-width="0.9"/>
-              <circle id="dot-prometheus" cx="71" cy="-16" r="4" fill="#10b981"/>
-              <text x="-61" y="2" text-anchor="middle" font-size="13">📈</text>
-              <text x="-43" y="-7" fill="#fcd34d" font-size="9.8" font-weight="800">Prom, Kuma &amp; Exporters</text>
-              <text x="-43" y="6" fill="#cbd5e1" font-size="7.3">Node + RAPL + cAdv + PAP /metrics</text>
-              <text x="-43" y="17" fill="#64748b" font-size="7" font-family="monospace">:9090 &bull; :3001 &bull; :8081 &bull; :9112</text>
+            <!-- ═══ TIER 3 NODES: IoT & MESSAGING PIPELINE (y=362) ═══ -->
+            <g id="node-esp32" class="topo-node" data-node="esp32" onclick="inspectNode('esp32')" transform="translate(156, 362)" filter="url(#softNodeShadow)">
+              <rect class="node-card-bg" x="-118" y="-32" width="236" height="64" rx="11" fill="url(#nodeGrad)" stroke="rgba(129, 140, 248, 0.55)" stroke-width="1.5"/>
+              <line x1="-102" y1="-31.2" x2="102" y2="-31.2" stroke="url(#cardSheen)" stroke-width="1.1"/>
+              <rect x="-106" y="-14" width="28" height="28" rx="8" fill="rgba(129, 140, 248, 0.16)" stroke="rgba(129, 140, 248, 0.35)" stroke-width="0.9"/>
+              <text x="-92" y="5" text-anchor="middle" font-size="14">🏭</text>
+              <text x="-70" y="-4" fill="#c7d2fe" font-size="10.2" font-weight="800">IoT Fleet &amp; PT Bridge</text>
+              <text x="-70" y="10" fill="#94a3b8" font-size="7.5" id="svg-esp32-sub">ESP32 NFC &bull; PT Collector</text>
+              <rect x="46" y="-22" width="60" height="16" rx="5" fill="rgba(129, 140, 248, 0.16)" stroke="rgba(129, 140, 248, 0.38)" stroke-width="0.8"/>
+              <text x="76" y="-11.5" text-anchor="middle" fill="#a5b4fc" font-size="7.0" font-weight="700" font-family="monospace">MAC Reg</text>
+              <circle id="dot-esp32" cx="105" cy="18" r="3.8" fill="#10b981"/>
             </g>
 
-            <!-- 9. NODE-RED DASHBOARDS -->
-            <g id="node-nodered" class="topo-node" data-node="nodered" onclick="inspectNode('nodered')" transform="translate(892, 416)" filter="url(#softNodeShadow)">
-              <rect class="node-card-bg" x="-84" y="-28" width="168" height="56" rx="12" fill="url(#nodeGrad)" stroke="rgba(244, 63, 94, 0.55)" stroke-width="1.6"/>
-              <line x1="-70" y1="-27.2" x2="70" y2="-27.2" stroke="url(#cardSheen)" stroke-width="1.2"/>
-              <rect x="-84" y="-16" width="3.5" height="32" rx="1.8" fill="#f43f5e"/>
-              <rect x="-73" y="-14" width="24" height="24" rx="7" fill="rgba(244, 63, 94, 0.14)" stroke="rgba(244, 63, 94, 0.28)" stroke-width="0.9"/>
-              <circle id="dot-nodered" cx="71" cy="-16" r="4" fill="#10b981"/>
-              <text x="-61" y="2" text-anchor="middle" font-size="13">🔴</text>
-              <text x="-43" y="-7" fill="#fda4af" font-size="10.1" font-weight="800">Node-RED Hub</text>
-              <text x="-43" y="6" fill="#cbd5e1" font-size="7.4">Server &bull; Eternal &bull; PT IoT</text>
-              <text x="-43" y="17" fill="#64748b" font-size="7.0" font-family="monospace">Port :1880 &bull; /dashboard</text>
+            <g id="node-mqtt" class="topo-node" data-node="mqtt" onclick="inspectNode('mqtt')" transform="translate(422, 362)" filter="url(#softNodeShadow)">
+              <rect class="node-card-bg" x="-118" y="-32" width="236" height="64" rx="11" fill="url(#nodeGrad)" stroke="rgba(34, 211, 238, 0.55)" stroke-width="1.6"/>
+              <line x1="-102" y1="-31.2" x2="102" y2="-31.2" stroke="url(#cardSheen)" stroke-width="1.1"/>
+              <rect x="-106" y="-14" width="28" height="28" rx="8" fill="rgba(34, 211, 238, 0.16)" stroke="rgba(34, 211, 238, 0.35)" stroke-width="0.9"/>
+              <text x="-92" y="5" text-anchor="middle" font-size="14">📡</text>
+              <text x="-70" y="-4" fill="#67e8f9" font-size="10.2" font-weight="800">Mosquitto MQTT Broker</text>
+              <text x="-70" y="10" fill="#94a3b8" font-size="7.5">Direct Event Broker (No SPOF)</text>
+              <rect x="52" y="-22" width="54" height="16" rx="5" fill="rgba(129, 140, 248, 0.16)" stroke="rgba(129, 140, 248, 0.38)" stroke-width="0.8"/>
+              <text x="79" y="-11.5" text-anchor="middle" fill="#a5b4fc" font-size="7.1" font-weight="700" font-family="monospace">Port 1883</text>
+              <circle id="dot-mqtt" cx="105" cy="18" r="3.8" fill="#10b981"/>
             </g>
 
-            <!-- 10. MYSQL 8.4 -->
-            <g id="node-mysql" class="topo-node" data-node="mysql" onclick="inspectNode('mysql')" transform="translate(385, 452)" filter="url(#softNodeShadow)">
-              <rect class="node-card-bg" x="-74" y="-28" width="148" height="56" rx="11" fill="url(#nodeGrad)" stroke="rgba(245, 158, 11, 0.52)" stroke-width="1.6"/>
-              <line x1="-60" y1="-27.2" x2="60" y2="-27.2" stroke="url(#cardSheen)" stroke-width="1.2"/>
-              <rect x="-74" y="-16" width="3.5" height="32" rx="1.8" fill="#f59e0b"/>
-              <rect x="-64" y="-14" width="22" height="22" rx="6" fill="rgba(245, 158, 11, 0.14)" stroke="rgba(245, 158, 11, 0.28)" stroke-width="0.9"/>
-              <circle id="dot-mysql" cx="61" cy="-16" r="3.8" fill="#10b981"/>
-              <text x="-53" y="1" text-anchor="middle" font-size="12.5">🐬</text>
-              <text x="-36" y="-7" fill="#fcd34d" font-size="9.9" font-weight="800">MySQL 8.4</text>
-              <text x="-36" y="6" fill="#cbd5e1" font-size="7.3">fadb &bull; stock_umkm &bull; S3</text>
-              <text x="-36" y="17" fill="#64748b" font-size="7.1" font-family="monospace">Port :3306 (PAP DB)</text>
+            <g id="node-telegraf" class="topo-node" data-node="telegraf" onclick="inspectNode('telegraf')" transform="translate(688, 362)" filter="url(#softNodeShadow)">
+              <rect class="node-card-bg" x="-118" y="-32" width="236" height="64" rx="11" fill="url(#nodeGrad)" stroke="rgba(129, 140, 248, 0.52)" stroke-width="1.5"/>
+              <line x1="-102" y1="-31.2" x2="102" y2="-31.2" stroke="url(#cardSheen)" stroke-width="1.1"/>
+              <rect x="-106" y="-14" width="28" height="28" rx="8" fill="rgba(129, 140, 248, 0.16)" stroke="rgba(129, 140, 248, 0.35)" stroke-width="0.9"/>
+              <text x="-92" y="5" text-anchor="middle" font-size="14">⚙️</text>
+              <text x="-70" y="-4" fill="#c7d2fe" font-size="10.4" font-weight="800">Telegraf</text>
+              <text x="-70" y="10" fill="#94a3b8" font-size="7.5">MQTT-Only Collector (No Dup)</text>
+              <rect x="52" y="-22" width="54" height="16" rx="5" fill="rgba(129, 140, 248, 0.16)" stroke="rgba(129, 140, 248, 0.38)" stroke-width="0.8"/>
+              <text x="79" y="-11.5" text-anchor="middle" fill="#a5b4fc" font-size="7.1" font-weight="700" font-family="monospace">Port 9273</text>
+              <circle id="dot-telegraf" cx="105" cy="18" r="3.8" fill="#10b981"/>
             </g>
 
-            <!-- 11. POSTGRESQL 16 -->
-            <g id="node-postgres" class="topo-node" data-node="postgres" onclick="inspectNode('postgres')" transform="translate(655, 452)" filter="url(#softNodeShadow)">
-              <rect class="node-card-bg" x="-80" y="-28" width="160" height="56" rx="11" fill="url(#nodeGrad)" stroke="rgba(56, 189, 248, 0.52)" stroke-width="1.6"/>
-              <line x1="-66" y1="-27.2" x2="66" y2="-27.2" stroke="url(#cardSheen)" stroke-width="1.2"/>
-              <rect x="-80" y="-16" width="3.5" height="32" rx="1.8" fill="#38bdf8"/>
-              <rect x="-69" y="-14" width="22" height="22" rx="6" fill="rgba(56, 189, 248, 0.14)" stroke="rgba(56, 189, 248, 0.28)" stroke-width="0.9"/>
-              <circle id="dot-postgres" cx="67" cy="-16" r="3.8" fill="#10b981"/>
-              <text x="-58" y="1" text-anchor="middle" font-size="12.5">🐘</text>
-              <text x="-40" y="-7" fill="#7dd3fc" font-size="9.9" font-weight="800">PostgreSQL 16</text>
-              <text x="-40" y="6" fill="#cbd5e1" font-size="7.1">pap_core &bull; psm &bull; eternal_iot &bull; nc</text>
-              <text x="-40" y="17" fill="#64748b" font-size="7.1" font-family="monospace">Port :5432 (Core DB)</text>
+            <g id="node-nodered" class="topo-node" data-node="nodered" onclick="inspectNode('nodered')" transform="translate(954, 362)" filter="url(#softNodeShadow)">
+              <rect class="node-card-bg" x="-118" y="-32" width="236" height="64" rx="11" fill="url(#nodeGrad)" stroke="rgba(244, 63, 94, 0.58)" stroke-width="1.6"/>
+              <line x1="-102" y1="-31.2" x2="102" y2="-31.2" stroke="url(#cardSheen)" stroke-width="1.1"/>
+              <rect x="-106" y="-14" width="28" height="28" rx="8" fill="rgba(244, 63, 94, 0.16)" stroke="rgba(244, 63, 94, 0.35)" stroke-width="0.9"/>
+              <text x="-92" y="5" text-anchor="middle" font-size="14">🔴</text>
+              <text x="-70" y="-4" fill="#fda4af" font-size="10.4" font-weight="800">Node-RED Hub</text>
+              <text x="-70" y="10" fill="#94a3b8" font-size="7.5">Dashboards &bull; Server/Eternal/PT</text>
+              <rect x="52" y="-22" width="54" height="16" rx="5" fill="rgba(244, 63, 94, 0.16)" stroke="rgba(244, 63, 94, 0.38)" stroke-width="0.8"/>
+              <text x="79" y="-11.5" text-anchor="middle" fill="#fda4af" font-size="7.1" font-weight="700" font-family="monospace">Port 1880</text>
+              <circle id="dot-nodered" cx="105" cy="18" r="3.8" fill="#10b981"/>
+            </g>
+
+            <!-- ═══ TIER 4 NODES: DATA & OBSERVABILITY (y=510) ═══ -->
+            <g id="node-postgres" class="topo-node" data-node="postgres" onclick="inspectNode('postgres')" transform="translate(120, 510)" filter="url(#softNodeShadow)">
+              <rect class="node-card-bg" x="-82" y="-32" width="164" height="64" rx="11" fill="url(#nodeGrad)" stroke="rgba(56, 189, 248, 0.5)" stroke-width="1.5"/>
+              <line x1="-68" y1="-31.2" x2="68" y2="-31.2" stroke="url(#cardSheen)" stroke-width="1.1"/>
+              <text x="-68" y="-3" font-size="14">🐘</text>
+              <text x="-46" y="-5" fill="#7dd3fc" font-size="9.6" font-weight="800">PostgreSQL 16</text>
+              <text x="-46" y="7" fill="#94a3b8" font-size="7.1">pap &bull; psm &bull; iot &bull; nc</text>
+              <text x="-46" y="19" fill="#f59e0b" font-size="7.0" font-family="monospace">Port 5432</text>
+              <circle id="dot-postgres" cx="70" cy="-19" r="3.6" fill="#10b981"/>
+            </g>
+
+            <g id="node-mysql" class="topo-node" data-node="mysql" onclick="inspectNode('mysql')" transform="translate(296, 510)" filter="url(#softNodeShadow)">
+              <rect class="node-card-bg" x="-82" y="-32" width="164" height="64" rx="11" fill="url(#nodeGrad)" stroke="rgba(245, 158, 11, 0.5)" stroke-width="1.5"/>
+              <line x1="-68" y1="-31.2" x2="68" y2="-31.2" stroke="url(#cardSheen)" stroke-width="1.1"/>
+              <text x="-68" y="-3" font-size="14">🐬</text>
+              <text x="-46" y="-5" fill="#fcd34d" font-size="9.6" font-weight="800">MySQL 8.4</text>
+              <text x="-46" y="7" fill="#94a3b8" font-size="7.1">fadb &bull; stock_umkm</text>
+              <text x="-46" y="19" fill="#f59e0b" font-size="7.0" font-family="monospace">Port 3306</text>
+              <circle id="dot-mysql" cx="70" cy="-19" r="3.6" fill="#10b981"/>
+            </g>
+
+            <g id="node-redis" class="topo-node" data-node="redis" onclick="inspectNode('redis')" transform="translate(472, 510)" filter="url(#softNodeShadow)">
+              <rect class="node-card-bg" x="-82" y="-32" width="164" height="64" rx="11" fill="url(#nodeGrad)" stroke="rgba(244, 63, 94, 0.48)" stroke-width="1.5"/>
+              <line x1="-68" y1="-31.2" x2="68" y2="-31.2" stroke="url(#cardSheen)" stroke-width="1.1"/>
+              <text x="-68" y="-3" font-size="14">⚡</text>
+              <text x="-46" y="-5" fill="#fda4af" font-size="9.6" font-weight="800">Redis 7 Cache</text>
+              <text x="-46" y="7" fill="#94a3b8" font-size="7.1">Session &amp; Cache</text>
+              <text x="-46" y="19" fill="#f59e0b" font-size="7.0" font-family="monospace">Port 6379</text>
+              <circle id="dot-redis" cx="70" cy="-19" r="3.6" fill="#10b981"/>
+            </g>
+
+            <g id="node-minio" class="topo-node" data-node="minio" onclick="inspectNode('minio')" transform="translate(648, 510)" filter="url(#softNodeShadow)">
+              <rect class="node-card-bg" x="-82" y="-32" width="164" height="64" rx="11" fill="url(#nodeGrad)" stroke="rgba(34, 211, 238, 0.48)" stroke-width="1.5"/>
+              <line x1="-68" y1="-31.2" x2="68" y2="-31.2" stroke="url(#cardSheen)" stroke-width="1.1"/>
+              <text x="-68" y="-3" font-size="14">🪣</text>
+              <text x="-46" y="-5" fill="#67e8f9" font-size="9.6" font-weight="800">MinIO S3 Vault</text>
+              <text x="-46" y="7" fill="#94a3b8" font-size="7.1">S3 Storage &bull; Backups</text>
+              <text x="-46" y="19" fill="#f59e0b" font-size="7.0" font-family="monospace">Port 9000/9002</text>
+              <circle id="dot-minio" cx="70" cy="-19" r="3.6" fill="#10b981"/>
+            </g>
+
+            <g id="node-prometheus" class="topo-node" data-node="prometheus" onclick="inspectNode('prometheus')" transform="translate(824, 510)" filter="url(#softNodeShadow)">
+              <rect class="node-card-bg" x="-82" y="-32" width="164" height="64" rx="11" fill="url(#nodeGrad)" stroke="rgba(245, 158, 11, 0.55)" stroke-width="1.5"/>
+              <line x1="-68" y1="-31.2" x2="68" y2="-31.2" stroke="url(#cardSheen)" stroke-width="1.1"/>
+              <text x="-68" y="-3" font-size="14">📈</text>
+              <text x="-46" y="-5" fill="#fcd34d" font-size="9.6" font-weight="800">Prometheus</text>
+              <text x="-46" y="7" fill="#94a3b8" font-size="7.0">Node &bull; RAPL &bull; cAdv</text>
+              <text x="-46" y="19" fill="#f59e0b" font-size="7.0" font-family="monospace">Port 9090</text>
+              <circle id="dot-prometheus" cx="70" cy="-19" r="3.6" fill="#10b981"/>
+            </g>
+
+            <g id="node-kuma" class="topo-node" data-node="kuma" onclick="inspectNode('kuma')" transform="translate(1000, 510)" filter="url(#softNodeShadow)">
+              <rect class="node-card-bg" x="-82" y="-32" width="164" height="64" rx="11" fill="url(#nodeGrad)" stroke="rgba(16, 185, 129, 0.5)" stroke-width="1.5"/>
+              <line x1="-68" y1="-31.2" x2="68" y2="-31.2" stroke="url(#cardSheen)" stroke-width="1.1"/>
+              <text x="-68" y="-3" font-size="14">🟢</text>
+              <text x="-46" y="-5" fill="#6ee7b7" font-size="9.6" font-weight="800">Uptime Kuma</text>
+              <text x="-46" y="7" fill="#94a3b8" font-size="7.1">SLA &amp; Status Monitor</text>
+              <text x="-46" y="19" fill="#f59e0b" font-size="7.0" font-family="monospace">Port 3001</text>
+              <circle id="dot-kuma" cx="70" cy="-19" r="3.6" fill="#10b981"/>
             </g>
           </svg>
 
-          <!-- GLASS LEGEND OVERLAY -->
+          <!-- GLASS LEGEND OVERLAY (4-TIER) -->
           <div class="topology-legend-bar">
-            <span class="topo-legend-item"><span class="topo-legend-dot" style="color:#38bdf8;background:#38bdf8;"></span>Ingress/Core</span>
-            <span class="topo-legend-item"><span class="topo-legend-dot" style="color:#34d399;background:#34d399;"></span>Attendance/Apps</span>
-            <span class="topo-legend-item"><span class="topo-legend-dot" style="color:#22d3ee;background:#22d3ee;"></span>IoT MQTT/S3</span>
-            <span class="topo-legend-item"><span class="topo-legend-dot" style="color:#c084fc;background:#c084fc;"></span>PSM</span>
-            <span class="topo-legend-item"><span class="topo-legend-dot" style="color:#fbbf24;background:#fbbf24;"></span>Prom/MySQL</span>
-            <span class="topo-legend-item"><span class="topo-legend-dot" style="color:#fb7185;background:#fb7185;"></span>Node-RED</span>
+            <span class="topo-legend-item"><span class="topo-legend-dot" style="color:#38bdf8;background:#38bdf8;"></span>Edge &amp; Ingress</span>
+            <span class="topo-legend-item"><span class="topo-legend-dot" style="color:#10b981;background:#10b981;"></span>Compute &amp; Apps</span>
+            <span class="topo-legend-item"><span class="topo-legend-dot" style="color:#818cf8;background:#818cf8;"></span>IoT &amp; Messaging</span>
+            <span class="topo-legend-item"><span class="topo-legend-dot" style="color:#f59e0b;background:#f59e0b;"></span>Data &amp; Observability</span>
           </div>
         </div>
 
@@ -1928,18 +2020,24 @@
       const dbs = p.databases || {};
       const iot = p.iot_pipeline || {};
       const nodeHealth = {
+        vpn: true,
+        tailscale: true,
+        router: items.homelab_router === 'healthy',
+        dns: items.homelab_dns === 'healthy',
         core: true,
         attendance: items.eternal_attendance === 'healthy' || dbs.postgresql === 'healthy',
-        router: items.homelab_router === 'healthy' || items.homelab_dns === 'healthy',
-        esp32: iot.connected || iot.tracked_devices_count > 0,
         apps: items.nextcloud === 'healthy' || (p.dns_ingress?.project_routes_count || 0) > 0,
-        minio: items.minio === 'healthy' || dbs.redis === 'healthy',
         psm: items.psm === 'healthy' || items.psm_web === 'healthy',
-        mqtt: items.mqtt === 'healthy' || items.telegraf === 'healthy' || items.nodered === 'healthy',
-        prometheus: items.prometheus === 'healthy' || items.uptime_kuma === 'healthy' || items.rapl_exporter === 'healthy',
+        esp32: iot.connected || iot.tracked_devices_count > 0,
+        mqtt: items.mqtt === 'healthy',
+        telegraf: items.telegraf === 'healthy',
         nodered: items.nodered === 'healthy',
-        mysql: dbs.mysql === 'healthy',
         postgres: dbs.postgresql === 'healthy',
+        mysql: dbs.mysql === 'healthy',
+        redis: dbs.redis === 'healthy',
+        minio: items.minio === 'healthy',
+        prometheus: items.prometheus === 'healthy' || items.rapl_exporter === 'healthy',
+        kuma: items.uptime_kuma === 'healthy',
       };
       Object.entries(nodeHealth).forEach(([k, ok]) => {
         const dot = document.getElementById(`dot-${k}`);
@@ -2128,130 +2226,177 @@
     let lastFrameTime = performance.now();
 
     const NODES = {
+      vpn: {
+        x: 156, y: 78, elId: 'node-vpn', svc: null,
+        title: 'Internet / Tailscale Mesh VPN',
+        desc: 'Akses remote terenkripsi WireGuard (Tailscale) tanpa port-forwarding router publik.',
+        installed: ['Tailscale Daemon (tailscale0)', 'WireGuard Mesh Tunnel'],
+        pap_services_used: ['Zero-Trust Remote Entry', 'Direct LAN & Tailscale Routing'],
+      },
       router: {
-        x: 520, y: 50, elId: 'node-router', svc: 'homelab-router',
-        title: 'Nginx Ingress :80 & CoreDNS :53',
-        desc: 'Reverse proxy virtual host (*.homelab & *.tailscale.homelab) dan DNS lokal yang dikelola otomatis oleh modul PAP Core DNS Manager.',
-        installed: ['homelab_router (nginx:alpine :80)', 'homelab_dns (coredns :53)'],
-        pap_services_used: ['DNS & VHost Manager (/api/v1/dns)', 'Auto-Reload ./router & ./dns volume', 'Maintenance Mode 503'],
+        x: 422, y: 78, elId: 'node-router', svc: 'homelab-router',
+        title: 'Nginx Reverse Proxy (:80 / :443)',
+        desc: 'Reverse proxy virtual host (*.homelab & *.tailscale.homelab) siap terminasi TLS lokal dan dikelola otomatis oleh PAP Core DNS Manager.',
+        installed: ['homelab_router (nginx:alpine :80 / :443 TLS-ready)'],
+        pap_services_used: ['DNS & VHost Manager (/api/v1/dns)', 'Auto-Reload ./router volume', 'Maintenance Mode 503'],
+      },
+      dns: {
+        x: 688, y: 78, elId: 'node-dns', svc: 'homelab-dns',
+        title: 'CoreDNS Internal Resolver (:53)',
+        desc: 'Local DNS server yang me-resolve *.homelab ke IP LAN dan *.tailscale.homelab ke IP Tailscale secara otomatis.',
+        installed: ['homelab_dns (coredns :53/udp & :53/tcp)'],
+        pap_services_used: ['PAP DNS Sync (/api/v1/dns)', 'Auto-Reload homelab.hosts (5s)'],
+      },
+      tailscale: {
+        x: 954, y: 78, elId: 'node-tailscale', svc: null,
+        title: 'Tailscale Ingress (100.78.113.53)',
+        desc: 'Endpoint Tailscale server rumah untuk akses aman dari HP/laptop/PC PT (Node-RED :1880, PAP :8000, Mosquitto :1883, SSH).',
+        installed: ['Tailscale Node fa (100.78.113.53)', 'UFW tailscale0 Policy'],
+        pap_services_used: ['PT MQTT Collector Bridge', 'Remote Dashboard & Admin Access'],
       },
       core: {
-        x: 520, y: 245, elId: 'node-core', svc: 'pap-api',
-        title: 'PAP Core Central Engine (:8000)',
-        desc: 'Gateway pusat terpadu untuk Auth/RBAC, Eternal Attendance (/eternal), DNS Manager, Backup Disaster Recovery, Database Center, Project Registry, IoT MQTT->PG Consumer, dan Multiplex WS/SSE.',
-        installed: ['pap-api (FastAPI :8000)', 'In-Process MQTT->PostgreSQL Consumer', 'Sub-5ms Hub Cache & Traffic Broadcaster'],
+        x: 156, y: 220, elId: 'node-core', svc: 'pap-api',
+        title: 'PAP Core API Gateway (:8000)',
+        desc: 'Control Plane pusat untuk Auth/RBAC, Eternal Attendance (/eternal), DNS Manager, Backup Disaster Recovery, Database Center, dan Multiplex WS/SSE — terpisah dari data plane IoT agar tidak menjadi SPOF.',
+        installed: ['pap-api (FastAPI :8000)', 'In-Process Eternal MQTT->PG Consumer', 'Sub-5ms Hub Cache & Traffic Broadcaster'],
         pap_services_used: ['Central API Gateway', 'Auth/RBAC & API Keys', 'Unified Backup Engine', 'Prometheus /metrics'],
       },
-      esp32: {
-        x: 148, y: 86, elId: 'node-esp32', svc: null,
-        title: 'IoT Fleet (ESP32 NFC) & PT MQTT Collector',
-        desc: 'Perangkat ESP32 Eternal Attendance (ETL-ESP32-001) & mesin produksi PT (LHZ-034H, HPM 55) yang dijembatani oleh pt-mqtt-collector (MAC-anchored SQLite Registry + Conflict Alerts) via Tailscale ke Mosquitto server rumah.',
-        installed: ['ETL-ESP32-001 (NFC & Attendance)', 'pt-mqtt-collector (PC PT -> Tailscale MQTT Bridge)', 'SQLite MAC Registry & Duplicate/Conflict Alert'],
-        pap_services_used: ['IoT Device & NFC API (/api/nfc/*, /api/devices/*)', 'MQTT->PG Consumer (eternal_iot)', 'Fleet Telemetry Registry'],
+      psm: {
+        x: 422, y: 220, elId: 'node-psm', svc: 'psm-web',
+        title: 'Personal Server Manager (:3005 / :8001)',
+        desc: 'Control plane deployment & container management (psm-web, psm-api, psm-agent dengan isolasi cgroups v2 homelab-build.slice).',
+        installed: ['psm-web (:3005)', 'psm-api (:8001)', 'psm-agent (homelab-build.slice QoS)'],
+        pap_services_used: ['PAP_API_URL + PAP_API_KEY', 'Project & Deployment Sync', 'Auto VHost DNS & S3 Wiring'],
       },
       attendance: {
-        x: 148, y: 196, elId: 'node-attendance', svc: 'eternal-attendance',
+        x: 688, y: 220, elId: 'node-attendance', svc: 'eternal-attendance',
         title: 'Eternal Work Attendance & NFC Manager (:8000/eternal)',
-        desc: 'Modul absensi jam kerja karyawan, whitelist kartu NFC, & kontrol ESP32 yang langsung di-host oleh PAP Core via LAN, Tailscale, & absensi.homelab.',
+        desc: 'Modul absensi jam kerja karyawan, whitelist kartu NFC, & kontrol ESP32 via LAN, Tailscale, & absensi.homelab.',
         installed: ['PAP Core UI (/eternal & /attendance)', 'NfcService & Work Attendance Sessions'],
         pap_services_used: ['Hosted di PAP Core :8000', 'PostgreSQL eternal_iot', 'Nginx VHost absensi.homelab'],
       },
       apps: {
-        x: 148, y: 306, elId: 'node-apps', svc: 'nextcloud',
-        title: 'Deployed Homelab Apps & Nextcloud (:8080)',
-        desc: 'Nextcloud (:8080, PG nextcloud + Redis 7) dan aplikasi-aplikasi terdeploy via PSM (*.homelab) yang memakai layanan terpusat PAP Core.',
+        x: 954, y: 220, elId: 'node-apps', svc: 'nextcloud',
+        title: 'Nextcloud (:8080) & Deployed VHost Apps',
+        desc: 'Nextcloud (PG nextcloud + Redis 7) serta aplikasi terdeploy via PSM (*.homelab).',
         installed: ['nextcloud:stable (:8080)', 'PSM Deployed VHost Apps (*.homelab)'],
-        pap_services_used: ['PAP DNS/VHost Auto-Register', 'MinIO S3 Storage & Backup', 'Database Registry (PG16 / MySQL 8.4)'],
+        pap_services_used: ['PAP DNS/VHost Auto-Register', 'MinIO S3 Storage & Backup', 'Database Registry'],
       },
-      minio: {
-        x: 148, y: 416, elId: 'node-minio', svc: 'minio',
-        title: 'MinIO Silo S3 (:9000/:9002) & Redis 7 (:6379)',
-        desc: 'Object storage S3 (bucket: images, stock-umkm, homelab-storage, backups) & Redis 7 cache/session yang digunakan oleh PAP Core Backup Engine, Nextcloud, dan aplikasi homelab.',
-        installed: ['minio (pgsty/silo :9000 API / :9002 Console)', 'minio-init (4 default buckets)', 'redis:7-alpine (:6379)'],
-        pap_services_used: ['PAP Unified S3 Backup Vault (s3://backups/pap/)', 'PAP Integrations Health Probe', 'Nextcloud & App Cache'],
-      },
-      psm: {
-        x: 892, y: 86, elId: 'node-psm', svc: 'psm-web',
-        title: 'Personal Server Manager (:3005 / :8001)',
-        desc: 'Control plane deployment & container management (psm-web, psm-api, psm-agent dengan cgroups v2 homelab-build.slice) yang terintegrasi langsung dengan PAP Core via PAP_API_URL & PAP_API_KEY.',
-        installed: ['psm-web (:3005)', 'psm-api (:8001)', 'psm-agent (homelab-build.slice QoS)'],
-        pap_services_used: ['PAP_API_URL (http://pap-api:8000) + PAP_API_KEY', 'Project & Deployment Sync', 'Auto VHost DNS & S3 Wiring'],
+      esp32: {
+        x: 156, y: 362, elId: 'node-esp32', svc: null,
+        title: 'IoT Fleet (ESP32 NFC) & PT MQTT Collector',
+        desc: 'ESP32 Eternal Attendance & mesin produksi PT (LHZ-034H, HPM-340, HEXADAYA) via pt-mqtt-collector (SQLite MAC Registry + Conflict Alerts).',
+        installed: ['ETL-ESP32-001 (NFC & Attendance)', 'pt-mqtt-collector (PC PT -> Tailscale MQTT Bridge)', 'SQLite MAC Registry & Conflict Alert'],
+        pap_services_used: ['Direct MQTT Data Plane (No SPOF)', 'IoT Device & NFC API (/api/nfc/*)'],
       },
       mqtt: {
-        x: 892, y: 196, elId: 'node-mqtt', svc: 'mosquitto',
-        title: 'Mosquitto (:1883) & Telegraf (:9273)',
-        desc: 'Broker MQTT terpusat untuk ESP32 Eternal (/SysCtrl, /Eternal/#) & PT MQTT Collector (company/pt/# + pt_alert), di-scrape oleh Telegraf 1.29 ke Prometheus dan diteruskan langsung ke Node-RED Hub.',
-        installed: ['eclipse-mosquitto (:1883)', 'telegraf:1.29 (:9273)'],
-        pap_services_used: ['PAP Core In-Process MQTT Consumer', 'Node-RED Live MQTT Subscribers'],
+        x: 422, y: 362, elId: 'node-mqtt', svc: 'mosquitto',
+        title: 'Mosquitto MQTT Broker (:1883)',
+        desc: 'Event broker langsung untuk ESP32 Eternal & PT MQTT Collector (company/pt/# + pt_alert). Berjalan independen meski PAP Core restart.',
+        installed: ['eclipse-mosquitto (:1883)'],
+        pap_services_used: ['Direct Event Broker -> Telegraf & Node-RED', 'PAP Core Optional Consumer'],
       },
-      prometheus: {
-        x: 892, y: 306, elId: 'node-prometheus', svc: 'prometheus',
-        title: 'Prometheus (:9090), Kuma (:3001) & Exporters',
-        desc: 'Mesin observability terpusat yang menarik metrik dari pap-api (/metrics), telegraf (:9273), node-exporter (:9100), rapl-exporter (:9112), cadvisor (:8081), plus monitor SLA Uptime Kuma (:3001).',
-        installed: ['prometheus (:9090)', 'uptime-kuma (:3001)', 'cadvisor (:8081)', 'node-exporter (:9100)', 'rapl-exporter (:9112)'],
-        pap_services_used: ['Scrape PAP Core /metrics', 'PAP Monitoring & Central Pulse Aggregation'],
+      telegraf: {
+        x: 688, y: 362, elId: 'node-telegraf', svc: 'telegraf',
+        title: 'Telegraf IoT Metrics Collector (:9273)',
+        desc: 'Khusus ingestion MQTT (sysctrl, pt_collector, pt_machine, pt_telemetry, pt_alert) ke Prometheus — bebas duplikasi system metrics.',
+        installed: ['telegraf:1.29 (:9273 MQTT-only inputs)'],
+        pap_services_used: ['Dedicated IoT Pipeline (No Host/Docker Duplication)'],
       },
       nodered: {
-        x: 892, y: 416, elId: 'node-nodered', svc: 'nodered',
+        x: 954, y: 362, elId: 'node-nodered', svc: 'nodered',
         title: 'Node-RED Observability & IoT Hub (:1880)',
-        desc: 'Pusat dashboard observability & IoT (pengganti Grafana): /dashboard/server (RAPL & Anggaran PLN), /dashboard/eternal (Absensi Kerja & Live MQTT), /dashboard/pt (Produksi PT), serta Flow Editor visual di /.',
-        installed: ['nodered/node-red (:1880)', '/dashboard/server', '/dashboard/eternal', '/dashboard/pt', 'Flow Editor (/)'],
-        pap_services_used: ['NODERED_URL (http://nodered:1880)', 'Nginx VHost nodered.homelab', 'PAP Core + Prometheus + Mosquitto'],
-      },
-      mysql: {
-        x: 385, y: 452, elId: 'node-mysql', svc: 'mysql',
-        title: 'MySQL 8.4 (:3306)',
-        desc: 'Database relasional aplikasi (fadb, stock_umkm) yang terdaftar di PAP Core Database Center dan dibackup otomatis oleh PAP Backup Engine ke MinIO S3.',
-        installed: ['mysql:8.4 (:3306, InnoDB 192M tuned)'],
-        pap_services_used: ['PAP Database Registry & Health Check', 'PAP Automated mysqldump -> MinIO S3'],
+        desc: 'Dashboard ringan (<192MB RAM): /dashboard/server (RAPL & PLN), /dashboard/eternal, /dashboard/pt (live MQTT ring-buffer + Prometheus), serta Flow Editor.',
+        installed: ['nodered/node-red (:1880)', '/dashboard/server', '/dashboard/eternal', '/dashboard/pt'],
+        pap_services_used: ['Direct Mosquitto + Prometheus', 'Nginx VHost nodered.homelab & Tailscale :1880'],
       },
       postgres: {
-        x: 655, y: 452, elId: 'node-postgres', svc: 'postgresql',
+        x: 120, y: 510, elId: 'node-postgres', svc: 'postgresql',
         title: 'PostgreSQL 16 (:5432)',
-        desc: 'Database utama platform zero-duplication untuk pap_core, psm, eternal_iot, dan nextcloud — dikelola & dibackup otomatis oleh PAP Core.',
+        desc: 'Database utama platform untuk pap_core, psm, eternal_iot, dan nextcloud — target konsolidasi RDBMS utama.',
         installed: ['postgres:16-alpine (:5432)', 'DBs: pap_core, psm, eternal_iot, nextcloud'],
-        pap_services_used: ['PAP Core Primary DB', 'PAP MQTT->PG Consumer (eternal_iot)', 'PAP Automated pg_dump -> MinIO S3'],
+        pap_services_used: ['PAP Core Primary DB', 'Automated pg_dump -> MinIO S3'],
+      },
+      mysql: {
+        x: 296, y: 510, elId: 'node-mysql', svc: 'mysql',
+        title: 'MySQL 8.4 (:3306)',
+        desc: 'Database aplikasi legacy (fadb, stock_umkm) dengan InnoDB 192M tuned; kandidat konsolidasi ke PostgreSQL 16 jika tidak ada ketergantungan sintaks MySQL.',
+        installed: ['mysql:8.4 (:3306)'],
+        pap_services_used: ['PAP Database Registry', 'Automated mysqldump -> MinIO S3'],
+      },
+      redis: {
+        x: 472, y: 510, elId: 'node-redis', svc: 'redis',
+        title: 'Redis 7 Cache (:6379)',
+        desc: 'In-memory session, lock & cache store (128MB allkeys-lru) untuk Nextcloud dan layanan homelab.',
+        installed: ['redis:7-alpine (:6379)'],
+        pap_services_used: ['Nextcloud & App Cache', 'PAP Infra Health Probe'],
+      },
+      minio: {
+        x: 648, y: 510, elId: 'node-minio', svc: 'minio',
+        title: 'MinIO Silo S3 Vault (:9000 / :9002)',
+        desc: 'Object storage S3 (bucket: images, stock-umkm, homelab-storage, backups) untuk backup terpusat & aset aplikasi.',
+        installed: ['minio (pgsty/silo :9000 API / :9002 Console)', 'minio-init (4 default buckets)'],
+        pap_services_used: ['PAP Unified S3 Backup Vault (s3://backups/pap/)'],
+      },
+      prometheus: {
+        x: 824, y: 510, elId: 'node-prometheus', svc: 'prometheus',
+        title: 'Prometheus TSDB (:9090) & Exporters',
+        desc: 'Scrape langsung ke node-exporter (:9100), rapl-exporter (:9112), cadvisor (:8081), telegraf (:9273), pap-api, dan psm-api.',
+        installed: ['prometheus (:9090)', 'node-exporter (:9100)', 'rapl-exporter (:9112)', 'cadvisor (:8081)'],
+        pap_services_used: ['Direct Exporter Scraping (No SPOF)', 'Node-RED PromQL Backend'],
+      },
+      kuma: {
+        x: 1000, y: 510, elId: 'node-kuma', svc: 'uptime-kuma',
+        title: 'Uptime Kuma (:3001)',
+        desc: 'Monitoring ketersediaan SLA, HTTP/TCP ping, dan notifikasi downtime langsung ke tiap layanan.',
+        installed: ['uptime-kuma:1 (:3001)'],
+        pap_services_used: ['Nginx VHost kuma.homelab', 'Independent SLA Probing'],
       },
     };
 
     const CABLE_ROUTES = {
-      'router-core':          { p0: NODES.router,     cp: { x: 520, y: 145 }, p1: NODES.core },
-      'core-router':          { p0: NODES.core,       cp: { x: 520, y: 145 }, p1: NODES.router },
-      'router-attendance':    { p0: NODES.router,     cp: { x: 275, y: 60 },  p1: NODES.attendance },
-      'attendance-router':    { p0: NODES.attendance, cp: { x: 275, y: 60 },  p1: NODES.router },
-      'router-apps':          { p0: NODES.router,     cp: { x: 260, y: 120 }, p1: NODES.apps },
-      'router-psm':           { p0: NODES.router,     cp: { x: 765, y: 50 },  p1: NODES.psm },
-      'router-nodered':       { p0: NODES.router,     cp: { x: 810, y: 180 }, p1: NODES.nodered },
-      'core-esp32':           { p0: NODES.core,       cp: { x: 340, y: 130 }, p1: NODES.esp32 },
-      'esp32-core':           { p0: NODES.esp32,      cp: { x: 340, y: 130 }, p1: NODES.core },
-      'core-attendance':      { p0: NODES.core,       cp: { x: 340, y: 210 }, p1: NODES.attendance },
-      'attendance-core':      { p0: NODES.attendance, cp: { x: 340, y: 210 }, p1: NODES.core },
-      'esp32-attendance':     { p0: NODES.esp32,      cp: { x: 148, y: 141 }, p1: NODES.attendance },
-      'attendance-esp32':     { p0: NODES.attendance, cp: { x: 148, y: 141 }, p1: NODES.esp32 },
-      'attendance-postgres':  { p0: NODES.attendance, cp: { x: 430, y: 395 }, p1: NODES.postgres },
-      'postgres-attendance':  { p0: NODES.postgres,   cp: { x: 430, y: 395 }, p1: NODES.attendance },
-      'core-apps':            { p0: NODES.core,       cp: { x: 340, y: 290 }, p1: NODES.apps },
-      'apps-core':            { p0: NODES.apps,       cp: { x: 340, y: 290 }, p1: NODES.core },
-      'core-minio':           { p0: NODES.core,       cp: { x: 340, y: 365 }, p1: NODES.minio },
-      'minio-core':           { p0: NODES.minio,      cp: { x: 340, y: 365 }, p1: NODES.core },
-      'core-psm':             { p0: NODES.core,       cp: { x: 700, y: 130 }, p1: NODES.psm },
-      'psm-core':             { p0: NODES.psm,        cp: { x: 700, y: 130 }, p1: NODES.core },
-      'core-mqtt':            { p0: NODES.core,       cp: { x: 700, y: 210 }, p1: NODES.mqtt },
-      'mqtt-core':            { p0: NODES.mqtt,       cp: { x: 700, y: 210 }, p1: NODES.core },
-      'core-prometheus':      { p0: NODES.core,       cp: { x: 700, y: 290 }, p1: NODES.prometheus },
-      'prometheus-core':      { p0: NODES.prometheus, cp: { x: 700, y: 290 }, p1: NODES.core },
-      'core-nodered':         { p0: NODES.core,       cp: { x: 700, y: 365 }, p1: NODES.nodered },
-      'nodered-core':         { p0: NODES.nodered,    cp: { x: 700, y: 365 }, p1: NODES.core },
-      'core-mysql':           { p0: NODES.core,       cp: { x: 440, y: 375 }, p1: NODES.mysql },
-      'mysql-core':           { p0: NODES.mysql,      cp: { x: 440, y: 375 }, p1: NODES.core },
-      'core-postgres':        { p0: NODES.core,       cp: { x: 600, y: 375 }, p1: NODES.postgres },
-      'postgres-core':        { p0: NODES.postgres,   cp: { x: 600, y: 375 }, p1: NODES.core },
-      'esp32-mqtt':           { p0: NODES.esp32,      cp: { x: 520, y: 95 },  p1: NODES.mqtt },
-      'mqtt-prometheus':      { p0: NODES.mqtt,       cp: { x: 892, y: 251 },  p1: NODES.prometheus },
-      'mqtt-nodered':         { p0: { x: 976, y: 196 }, cp: { x: 1022, y: 306 }, p1: { x: 976, y: 416 } },
-      'prometheus-nodered':   { p0: NODES.prometheus, cp: { x: 892, y: 361 },  p1: NODES.nodered },
-      'postgres-nodered':     { p0: NODES.postgres,   cp: { x: 815, y: 465 }, p1: NODES.nodered },
-      'mysql-nodered':        { p0: NODES.mysql,      cp: { x: 640, y: 495 }, p1: NODES.nodered },
+      'vpn-router':           { p0: NODES.vpn,        cp: { x: 289, y: 78 },  p1: NODES.router },
+      'router-dns':           { p0: NODES.router,     cp: { x: 555, y: 78 },  p1: NODES.dns },
+      'router-core':          { p0: NODES.router,     cp: { x: 289, y: 146 }, p1: NODES.core },
+      'core-router':          { p0: NODES.core,       cp: { x: 289, y: 146 }, p1: NODES.router },
+      'router-psm':           { p0: NODES.router,     cp: { x: 422, y: 146 }, p1: NODES.psm },
+      'router-attendance':    { p0: NODES.router,     cp: { x: 555, y: 146 }, p1: NODES.attendance },
+      'attendance-router':    { p0: NODES.attendance, cp: { x: 555, y: 146 }, p1: NODES.router },
+      'router-apps':          { p0: NODES.router,     cp: { x: 688, y: 146 }, p1: NODES.apps },
+      'router-nodered':       { p0: NODES.router,     cp: { x: 688, y: 220 }, p1: NODES.nodered },
+      'core-psm':             { p0: NODES.core,       cp: { x: 289, y: 220 }, p1: NODES.psm },
+      'psm-core':             { p0: NODES.psm,        cp: { x: 289, y: 220 }, p1: NODES.core },
+      'core-attendance':      { p0: NODES.core,       cp: { x: 422, y: 220 }, p1: NODES.attendance },
+      'attendance-core':      { p0: NODES.attendance, cp: { x: 422, y: 220 }, p1: NODES.core },
+      'core-apps':            { p0: NODES.core,       cp: { x: 555, y: 220 }, p1: NODES.apps },
+      'apps-core':            { p0: NODES.apps,       cp: { x: 555, y: 220 }, p1: NODES.core },
+      'core-esp32':           { p0: NODES.core,       cp: { x: 156, y: 288 }, p1: NODES.esp32 },
+      'esp32-core':           { p0: NODES.esp32,      cp: { x: 156, y: 288 }, p1: NODES.core },
+      'esp32-attendance':     { p0: NODES.esp32,      cp: { x: 422, y: 288 }, p1: NODES.attendance },
+      'attendance-esp32':     { p0: NODES.attendance, cp: { x: 422, y: 288 }, p1: NODES.esp32 },
+      'esp32-mqtt':           { p0: NODES.esp32,      cp: { x: 289, y: 362 }, p1: NODES.mqtt },
+      'mqtt-telegraf':        { p0: NODES.mqtt,       cp: { x: 555, y: 362 }, p1: NODES.telegraf },
+      'telegraf-nodered':     { p0: NODES.telegraf,   cp: { x: 821, y: 362 }, p1: NODES.nodered },
+      'mqtt-nodered':         { p0: NODES.mqtt,       cp: { x: 688, y: 424 }, p1: NODES.nodered },
+      'mqtt-prometheus':      { p0: NODES.mqtt,       cp: { x: 688, y: 432 }, p1: NODES.prometheus },
+      'telegraf-prometheus':  { p0: NODES.telegraf,   cp: { x: 756, y: 432 }, p1: NODES.prometheus },
+      'prometheus-nodered':   { p0: NODES.prometheus, cp: { x: 889, y: 432 }, p1: NODES.nodered },
+      'core-mqtt':            { p0: NODES.core,       cp: { x: 289, y: 288 }, p1: NODES.mqtt },
+      'mqtt-core':            { p0: NODES.mqtt,       cp: { x: 289, y: 288 }, p1: NODES.core },
+      'core-nodered':         { p0: NODES.core,       cp: { x: 555, y: 288 }, p1: NODES.nodered },
+      'nodered-core':         { p0: NODES.nodered,    cp: { x: 555, y: 288 }, p1: NODES.core },
+      'core-postgres':        { p0: NODES.core,       cp: { x: 120, y: 365 }, p1: NODES.postgres },
+      'postgres-core':        { p0: NODES.postgres,   cp: { x: 120, y: 365 }, p1: NODES.core },
+      'attendance-postgres':  { p0: NODES.attendance, cp: { x: 404, y: 432 }, p1: NODES.postgres },
+      'postgres-attendance':  { p0: NODES.postgres,   cp: { x: 404, y: 432 }, p1: NODES.attendance },
+      'core-mysql':           { p0: NODES.core,       cp: { x: 226, y: 432 }, p1: NODES.mysql },
+      'mysql-core':           { p0: NODES.mysql,      cp: { x: 226, y: 432 }, p1: NODES.core },
+      'core-minio':           { p0: NODES.core,       cp: { x: 402, y: 432 }, p1: NODES.minio },
+      'minio-core':           { p0: NODES.minio,      cp: { x: 402, y: 432 }, p1: NODES.core },
+      'core-prometheus':      { p0: NODES.core,       cp: { x: 490, y: 432 }, p1: NODES.prometheus },
+      'prometheus-core':      { p0: NODES.prometheus, cp: { x: 490, y: 432 }, p1: NODES.core },
+      'postgres-nodered':     { p0: NODES.postgres,   cp: { x: 537, y: 432 }, p1: NODES.nodered },
+      'mysql-nodered':        { p0: NODES.mysql,      cp: { x: 625, y: 432 }, p1: NODES.nodered },
     };
 
     function inspectNode(key) {
@@ -2451,8 +2596,8 @@
         const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
         lastFrameTime = now;
         const rect = canvas.getBoundingClientRect();
-        const sx = rect.width / 1040;
-        const sy = rect.height / 520;
+        const sx = rect.width / 1120;
+        const sy = rect.height / 620;
         ctx.clearRect(0, 0, rect.width, rect.height);
         ripples = ripples.filter(r => { const ok = r.update(dt); if (ok) r.draw(ctx, sx, sy); return ok; });
         particles = particles.filter(p => { const ok = p.update(dt); p.draw(ctx, sx, sy); return ok; });

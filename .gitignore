@@ -24,6 +24,12 @@ storage/backups/
 storage/logs/
 *.log
 
+# Local TLS private keys & generated certificates
+router/certs/*.key
+router/certs/*.crt
+router/certs/*.srl
+router/conf.d/01-tls-core-services.conf
+
 # Node modules
 node_modules/
 .next/

@@ -172,15 +172,16 @@ async def simulate_api_action(payload: SimulateRequest) -> Dict[str, Any]:
             client_ip=payload.client_ip or "100.78.113.53",
             source="esp32",
             target="mqtt",
-            sub_target="prometheus",
+            sub_target="telegraf",
             tag="PT_BRIDGE",
             color="#22d3ee",
-            detail="PT MQTT Collector (MAC Registry SQLite) -> Tailscale -> Mosquitto :1883 [company/pt/LHZ-034H & pt_alert]",
+            detail="PT MQTT Collector (MAC Registry SQLite) -> Tailscale -> Mosquitto :1883 [Direct IoT Pipeline, No SPOF]",
             simulated=True,
         )
-        asyncio.create_task(_delay_broadcast(0.28, "mqtt", "prometheus", "TELEGRAF_PT", "#fbbf24", "Mosquitto :1883 -> Telegraf :9273 [pt_telemetry + pt_alert] -> Prometheus :9090"))
-        asyncio.create_task(_delay_broadcast(0.56, "mqtt", "core", "PAP_IOT", "#38bdf8", "Mosquitto :1883 -> PAP Core IoT Consumer & Fleet Registry (:8000)"))
-        asyncio.create_task(_delay_broadcast(0.84, "prometheus", "nodered", "NR_PT", "#fb7185", "Prometheus :9090 -> Node-RED PT Industrial IoT Dashboard (:1880/dashboard/pt)"))
+        asyncio.create_task(_delay_broadcast(0.28, "mqtt", "telegraf", "TELEGRAF_PT", "#818cf8", "Mosquitto :1883 -> Telegraf :9273 [MQTT-only metrics, zero host duplication]"))
+        asyncio.create_task(_delay_broadcast(0.56, "telegraf", "prometheus", "PROM_SCRAPE", "#fbbf24", "Telegraf :9273 -> Prometheus :9090 [pt_machine + pt_collector + pt_alert]"))
+        asyncio.create_task(_delay_broadcast(0.75, "mqtt", "nodered", "NR_LIVE_MQTT", "#22d3ee", "Mosquitto :1883 -> Node-RED Hub :1880 [Direct Live MQTT Ring-Buffer]"))
+        asyncio.create_task(_delay_broadcast(0.95, "prometheus", "nodered", "NR_PT", "#fb7185", "Prometheus :9090 -> Node-RED PT Industrial IoT Dashboard (:1880/dashboard/pt)"))
 
     elif action == "telemetry":
         traffic_broadcaster.record_and_broadcast(
