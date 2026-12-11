@@ -336,10 +336,10 @@
       animation-duration: 3.1s !important;
     }
     .topo-ant.flow-busy {
-      stroke-opacity: 0.96 !important;
-      stroke-width: 2.75 !important;
-      animation-duration: 0.85s !important;
-      filter: drop-shadow(0 0 5px currentColor);
+      stroke-opacity: 0.92 !important;
+      stroke-width: 2.55 !important;
+      animation-duration: 1.95s !important;
+      filter: drop-shadow(0 0 4px currentColor);
     }
     .topo-node.node-offline .iso-tile {
       stroke: rgba(239, 68, 68, 0.75) !important;
@@ -443,26 +443,26 @@
     }
     .topo-ant {
       fill: none;
-      stroke-width: 2.15;
+      stroke-width: 2.05;
       stroke-linecap: round;
       stroke-dasharray: 3.5 12.5;
       stroke-opacity: 0.72;
-      animation: antMarchForward 1.65s linear infinite;
-      transition: stroke-opacity 0.22s ease, stroke-width 0.22s ease, filter 0.22s ease;
+      animation: antMarchForward 3.2s linear infinite;
+      transition: stroke-opacity 0.25s ease, stroke-width 0.25s ease, filter 0.25s ease;
     }
     .topo-ant.ant-rev {
       animation-name: antMarchReverse;
     }
     .topo-ant.ant-slow {
-      animation-duration: 2.35s;
+      animation-duration: 4.4s;
     }
     .topo-ant.ant-fast {
-      animation-duration: 1.05s;
+      animation-duration: 2.5s;
     }
     .topo-ant.ant-bi {
       stroke-dasharray: 2.5 13.5;
       stroke-opacity: 0.45;
-      animation: antMarchReverse 2.15s linear infinite;
+      animation: antMarchReverse 3.8s linear infinite;
     }
     .ants-paused .topo-ant,
     .ants-paused .core-orbit-ring,
@@ -477,10 +477,10 @@
     }
     .topo-hovering .topo-ant.path-highlight,
     .topo-ant.path-surge {
-      stroke-opacity: 1 !important;
-      stroke-width: 3.1 !important;
-      animation-duration: 0.55s !important;
-      filter: drop-shadow(0 0 6px currentColor);
+      stroke-opacity: 0.98 !important;
+      stroke-width: 2.8 !important;
+      animation-duration: 1.6s !important;
+      filter: drop-shadow(0 0 5px currentColor);
     }
     .core-orbit-ring {
       transform-origin: 0px 0px;
@@ -2599,7 +2599,57 @@
       ctx.scale(dpr, dpr);
     }
 
-    function getBezierPoint(route, t) {
+    function getSvgProjection(rect) {
+      // Match SVG preserveAspectRatio="xMidYMid meet" (viewBox 1180x650) with sub-pixel accuracy
+      const svg = document.getElementById('topology-svg');
+      if (svg && typeof svg.getScreenCTM === 'function') {
+        const ctm = svg.getScreenCTM();
+        if (ctm && ctm.a > 0 && ctm.d > 0) {
+          return {
+            sx: ctm.a,
+            sy: ctm.d,
+            ox: ctm.e - rect.left,
+            oy: ctm.f - rect.top,
+          };
+        }
+      }
+      const scale = Math.min(rect.width / 1180, rect.height / 650);
+      return {
+        sx: scale,
+        sy: scale,
+        ox: (rect.width - 1180 * scale) / 2,
+        oy: (rect.height - 650 * scale) / 2,
+      };
+    }
+
+    function findSvgPathForRoute(fromKey, toKey) {
+      const tracks = document.querySelectorAll('#svg-tracks .topo-track[data-nodes]');
+      for (const el of tracks) {
+        const pair = (el.getAttribute('data-nodes') || '').split(' ').filter(Boolean);
+        if (pair.length === 2 && pair.includes(fromKey) && pair.includes(toKey)) {
+          const totalLen = typeof el.getTotalLength === 'function' ? el.getTotalLength() : 0;
+          if (totalLen > 1) {
+            const pStart = el.getPointAtLength(0);
+            const pEnd = el.getPointAtLength(totalLen);
+            const f = NODES[fromKey];
+            const dStart = Math.hypot(pStart.x - f.x, pStart.y - f.y);
+            const dEnd = Math.hypot(pEnd.x - f.x, pEnd.y - f.y);
+            return { el, totalLen, reverse: dEnd < dStart };
+          }
+        }
+      }
+      return null;
+    }
+
+    function getRoutePoint(route, rawT) {
+      const t = Math.max(0, Math.min(1, rawT));
+      if (route.svgPath && route.svgPath.el) {
+        const dist = route.svgPath.reverse
+          ? route.svgPath.totalLen * (1 - t)
+          : route.svgPath.totalLen * t;
+        const pt = route.svgPath.el.getPointAtLength(dist);
+        return { x: pt.x, y: pt.y };
+      }
       const inv = 1 - t;
       return {
         x: inv * inv * route.p0.x + 2 * inv * t * route.cp.x + t * t * route.p1.x,
@@ -2607,13 +2657,19 @@
       };
     }
 
+    function smoothEase(t) {
+      const c = Math.max(0, Math.min(1, t));
+      return 0.5 - 0.5 * Math.cos(Math.PI * c);
+    }
+
     class DataParticle {
-      constructor(route, color, label, speed = 1.2, onComplete = null) {
+      constructor(route, color, label, speed = 0.45, onComplete = null) {
         this.route = route;
         this.color = color;
         this.label = label;
         this.progress = 0;
-        this.speed = speed;
+        // Clamp speed so packets glide smoothly & steadily along the rail (never jittery or rushed)
+        this.speed = Math.max(0.32, Math.min(0.62, speed * 0.38));
         this.onComplete = onComplete;
       }
       update(dt) {
@@ -2628,40 +2684,41 @@
         }
         return true;
       }
-      draw(c, sx, sy) {
-        const cur = getBezierPoint(this.route, this.progress);
-        const cx = cur.x * sx;
-        const cy = cur.y * sy;
-        const segs = 8;
-        const tail = 0.13;
+      draw(c, proj) {
+        const eased = smoothEase(this.progress);
+        const cur = getRoutePoint(this.route, eased);
+        const cx = proj.ox + cur.x * proj.sx;
+        const cy = proj.oy + cur.y * proj.sy;
+        const segs = 12;
+        const tail = 0.14;
         for (let i = segs; i >= 1; i--) {
-          const p1 = getBezierPoint(this.route, Math.max(0, this.progress - (i / segs) * tail));
-          const p2 = getBezierPoint(this.route, Math.max(0, this.progress - ((i - 1) / segs) * tail));
+          const p1 = getRoutePoint(this.route, Math.max(0, eased - (i / segs) * tail));
+          const p2 = getRoutePoint(this.route, Math.max(0, eased - ((i - 1) / segs) * tail));
           const ratio = 1 - (i / segs);
           c.save();
           c.strokeStyle = this.color;
-          c.globalAlpha = ratio * 0.7;
-          c.lineWidth = 1 + ratio * 4;
+          c.globalAlpha = ratio * 0.65;
+          c.lineWidth = 1.2 + ratio * 3.2;
           c.lineCap = 'round';
           c.beginPath();
-          c.moveTo(p1.x * sx, p1.y * sy);
-          c.lineTo(p2.x * sx, p2.y * sy);
+          c.moveTo(proj.ox + p1.x * proj.sx, proj.oy + p1.y * proj.sy);
+          c.lineTo(proj.ox + p2.x * proj.sx, proj.oy + p2.y * proj.sy);
           c.stroke();
           c.restore();
         }
         c.save();
-        c.globalAlpha = 0.35;
+        c.globalAlpha = 0.32;
         c.fillStyle = this.color;
         c.beginPath();
-        c.arc(cx, cy, 8, 0, Math.PI * 2);
+        c.arc(cx, cy, 7.5, 0, Math.PI * 2);
         c.fill();
         c.globalAlpha = 1;
         c.fillStyle = '#fff';
         c.beginPath();
-        c.arc(cx, cy, 3.8, 0, Math.PI * 2);
+        c.arc(cx, cy, 3.4, 0, Math.PI * 2);
         c.fill();
         if (this.label) {
-          c.font = '700 9px ui-monospace, Menlo, monospace';
+          c.font = '700 8.8px ui-monospace, Menlo, monospace';
           const tw = c.measureText(this.label).width;
           c.fillStyle = 'rgba(6, 10, 20, 0.9)';
           c.strokeStyle = this.color;
@@ -2678,16 +2735,16 @@
     }
 
     class Ripple {
-      constructor(pt, color) { this.pt = pt; this.color = color; this.elapsed = 0; this.duration = 0.45; }
+      constructor(pt, color) { this.pt = pt; this.color = color; this.elapsed = 0; this.duration = 0.65; }
       update(dt) { this.elapsed += dt; return this.elapsed < this.duration; }
-      draw(c, sx, sy) {
+      draw(c, proj) {
         const t = this.elapsed / this.duration;
         c.save();
         c.strokeStyle = this.color;
-        c.globalAlpha = (1 - t) * 0.8;
-        c.lineWidth = 2.2 * (1 - t);
+        c.globalAlpha = (1 - t) * 0.72;
+        c.lineWidth = 2 * (1 - t);
         c.beginPath();
-        c.arc(this.pt.x * sx, this.pt.y * sy, 8 + 24 * t, 0, Math.PI * 2);
+        c.arc(proj.ox + this.pt.x * proj.sx, proj.oy + this.pt.y * proj.sy, 7 + 22 * t, 0, Math.PI * 2);
         c.stroke();
         c.restore();
       }
@@ -2697,8 +2754,8 @@
       const n = NODES[key];
       const el = n ? document.getElementById(n.elId) : null;
       if (!el) return;
-      el.style.filter = `drop-shadow(0 0 18px ${color}) brightness(1.3)`;
-      setTimeout(() => { el.style.filter = ''; }, 240);
+      el.style.filter = `drop-shadow(0 0 16px ${color}) brightness(1.22)`;
+      setTimeout(() => { el.style.filter = ''; }, 360);
     }
 
     function scheduleAnimation() {
@@ -2717,14 +2774,13 @@
         return;
       }
       if (ctx && canvas) {
-        const dt = Math.min((now - lastFrameTime) / 1000, 0.1);
+        const dt = Math.min((now - lastFrameTime) / 1000, 0.05);
         lastFrameTime = now;
         const rect = canvas.getBoundingClientRect();
-        const sx = rect.width / 1180;
-        const sy = rect.height / 650;
+        const proj = getSvgProjection(rect);
         ctx.clearRect(0, 0, rect.width, rect.height);
-        ripples = ripples.filter(r => { const ok = r.update(dt); if (ok) r.draw(ctx, sx, sy); return ok; });
-        particles = particles.filter(p => { const ok = p.update(dt); p.draw(ctx, sx, sy); return ok; });
+        ripples = ripples.filter(r => { const ok = r.update(dt); if (ok) r.draw(ctx, proj); return ok; });
+        particles = particles.filter(p => { const ok = p.update(dt); p.draw(ctx, proj); return ok; });
       }
       if (particles.length > 0 || ripples.length > 0) {
         requestAnimationFrame(animateParticles);
@@ -2784,7 +2840,7 @@
     }
     bindTopologyHoverHighlights();
 
-    function spawnPacket(fromRaw, toRaw, color, label, speed = 1.2, onArrive = null) {
+    function spawnPacket(fromRaw, toRaw, color, label, speed = 1.1, onArrive = null) {
       if (document.hidden || particles.length > 28) {
         if (onArrive) onArrive();
         return;
@@ -2792,19 +2848,24 @@
       const fromKey = normalizeNodeKey(fromRaw);
       const toKey = normalizeNodeKey(toRaw);
       pulseRouteAnts(fromKey, toKey);
+      const svgPath = findSvgPathForRoute(fromKey, toKey);
       const routeKey = `${fromKey}-${toKey}`;
-      let route = CABLE_ROUTES[routeKey];
-      if (!route) {
+      let baseRoute = CABLE_ROUTES[routeKey];
+      if (!baseRoute && !svgPath) {
         if (fromKey !== 'core' && toKey !== 'core') {
           spawnPacket(fromKey, 'core', color, label, speed, () => spawnPacket('core', toKey, color, label, speed, onArrive));
           return;
         }
         const f = NODES[fromKey];
         const t = NODES[toKey];
-        route = { p0: f, cp: { x: (f.x + t.x) / 2, y: (f.y + t.y) / 2 }, p1: t };
+        baseRoute = { p0: f, cp: { x: (f.x + t.x) / 2, y: (f.y + t.y) / 2 }, p1: t };
       }
+      const route = baseRoute
+        ? { ...baseRoute, svgPath }
+        : { p0: NODES[fromKey], cp: NODES[fromKey], p1: NODES[toKey], svgPath };
       particles.push(new DataParticle(route, color, label, speed, () => {
-        ripples.push(new Ripple(route.p1, color));
+        const endPt = getRoutePoint(route, 1);
+        ripples.push(new Ripple(endPt, color));
         triggerNodePulse(toKey, color);
         scheduleAnimation();
         if (onArrive) onArrive();
