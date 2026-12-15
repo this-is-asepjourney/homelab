@@ -248,7 +248,7 @@
       <div class="brand-logo">🔴</div>
       <div>
         <div class="brand-title">Homelab Observability • Node-RED</div>
-        <div class="brand-sub">Pengganti Grafana Ringan (&le;192MB RAM) &bull; Prometheus + PAP Core + Mosquitto MQTT</div>
+        <div class="brand-sub">Homelab Observability (&le;192MB RAM) &bull; Prometheus + Mosquitto MQTT (Standalone)</div>
       </div>
     </div>
 
@@ -270,7 +270,6 @@
       </select>
       <button class="btn btn-primary" onclick="refreshCurrent(true)">🔄 Refresh</button>
       <a class="btn" href="/" target="_blank" title="Buka Editor Visual Node-RED">⚙️ Flow Editor</a>
-      <a class="btn" id="hdr-pap-link" href="http://homelab" target="_blank">🛡️ PAP Core</a>
     </div>
   </header>
 
@@ -752,25 +751,10 @@
       el.innerHTML = `<b>⚠️ ${esc(title)}:</b> ${list.map(e => `<code>${esc(e)}</code>`).join(' &bull; ')}`;
     }
 
-    // Dynamic host links (LAN / Tailscale / .homelab)
+    // Dynamic host links (Standalone without PAP Core)
     function initHostLinks() {
-      const h = (window.location.hostname || '').toLowerCase();
-      const papLink = document.getElementById('hdr-pap-link');
       const etCrud = document.getElementById('et-crud-link');
-      if (h.endsWith('.tailscale.homelab')) {
-        STATE.papBaseUrl = 'http://api.tailscale.homelab';
-        papLink.href = 'http://api.tailscale.homelab';
-        etCrud.href = 'http://absensi.tailscale.homelab';
-      } else if (h.endsWith('.homelab')) {
-        STATE.papBaseUrl = 'http://api.homelab';
-        papLink.href = 'http://homelab';
-        etCrud.href = 'http://absensi.homelab';
-      } else {
-        const ip = h || '192.168.25.105';
-        STATE.papBaseUrl = `http://${ip}:8000`;
-        papLink.href = `http://${ip}:8000`;
-        etCrud.href = `http://${ip}:8000/eternal`;
-      }
+      if (etCrud) etCrud.style.display = 'none';
     }
 
     function wibDateStr(offsetDays = 0) {
@@ -1401,9 +1385,7 @@
     }
 
     function exportEternalCsv() {
-      const qs = buildEternalFilterParams();
-      const base = STATE.papBaseUrl || 'http://192.168.25.105:8000';
-      window.open(`${base}/api/eternal/recap/export.csv?${qs.toString()}`, '_blank');
+      showToast('Export CSV tidak tersedia pada mode standalone MQTT (tanpa PAP Core).', 'warn');
     }
 
     async function loadEternal() {
@@ -1412,9 +1394,9 @@
         const res = await fetch('/api/dash/eternal?' + qs.toString());
         const d = await res.json();
         STATE.lastEternalData = d;
-        const ok = d.ok !== false && d.pap_reachable !== false && !(d.errors && d.errors.length === 4);
-        updateSyncPill(ok, 'PAP Core + MQTT');
-        showDiagBanner(ok ? 'Sebagian data Eternal gagal dimuat' : 'PAP Core tidak terjangkau dari Node-RED', d.errors || (d.error ? [d.error] : []));
+        const ok = d.ok !== false;
+        updateSyncPill(ok, 'Eternal MQTT Live');
+        showDiagBanner(ok ? 'Sebagian data Eternal gagal dimuat' : 'Gagal memuat Eternal MQTT', d.errors || (d.error ? [d.error] : []));
         renderEternal(d);
       } catch (err) {
         updateSyncPill(false, 'Eternal API Error');

@@ -11,14 +11,13 @@ docker compose exec -T postgres psql -U fadb -d postgres -c "GRANT ALL PRIVILEGE
 echo "=== [2/4] Eksekusi Inisialisasi Tabel & Seed Data eternal_iot ==="
 docker compose exec -T postgres psql -U fadb -d eternal_iot -f /docker-entrypoint-initdb.d/02-eternal-iot.sql
 
-echo "=== [3/4] Build & Restart Container Layanan (Telegraf, Prometheus, PAP-API, MinIO, Node-RED) ==="
+echo "=== [3/4] Restart Container Layanan (Telegraf, Prometheus, MinIO, Node-RED) ==="
 docker compose pull telegraf
-docker compose build pap-api
-docker compose up -d mosquitto postgres mysql minio minio-init telegraf prometheus pap-api nodered
+docker compose up -d mosquitto postgres mysql minio minio-init telegraf prometheus nodered
 docker compose restart prometheus nodered
 
 echo "=== [4/4] Verifikasi Status Kontainer ==="
-docker compose ps telegraf prometheus pap-api postgres minio nodered
+docker compose ps telegraf prometheus postgres minio nodered
 
 echo ""
 echo "✅ Pipeline IoT Eternal & MinIO Siap!"

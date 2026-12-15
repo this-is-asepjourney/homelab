@@ -50,28 +50,7 @@ cat > "${CONF_OUT}" <<'NGINX'
 server {
     listen 443 ssl default_server;
     http2 on;
-    server_name homelab api.homelab api.tailscale.homelab _;
-    ssl_certificate     /etc/nginx/certs/homelab.crt;
-    ssl_certificate_key /etc/nginx/certs/homelab.key;
-    ssl_protocols       TLSv1.2 TLSv1.3;
-    client_max_body_size 100M;
-    location / {
-        set $upstream_pap_api http://pap-api:8000;
-        proxy_pass $upstream_pap_api;
-        proxy_set_header Host $host;
-        proxy_set_header X-Real-IP $remote_addr;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto https;
-        proxy_http_version 1.1;
-        proxy_set_header Upgrade $http_upgrade;
-        proxy_set_header Connection $connection_upgrade;
-    }
-}
-
-server {
-    listen 443 ssl;
-    http2 on;
-    server_name nodered.homelab nodered.tailscale.homelab;
+    server_name homelab nodered.homelab nodered.tailscale.homelab _;
     ssl_certificate     /etc/nginx/certs/homelab.crt;
     ssl_certificate_key /etc/nginx/certs/homelab.key;
     ssl_protocols       TLSv1.2 TLSv1.3;

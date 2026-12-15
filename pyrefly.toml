@@ -1,6 +1,5 @@
 search-path = [
-  "Personal_Server_Manager",
-  "Personal_Api_Platform",
+  "pt-mqtt-collector",
 ]
 
 project-excludes = [
