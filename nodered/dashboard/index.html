@@ -1249,9 +1249,9 @@
             <div class="stat-foot">${fmtNum(rt.ram_used_gb ?? hw.ram_used_gb, 2)}/${fmtNum(rt.ram_total_gb ?? hw.ram_total_gb, 1, 'GB')} (${esc(rt.ram_w_source || 'DRAM')})</div>
           </div>
           <div class="stat-card">
-            <div class="stat-lbl">Base + Rugi Adaptor</div>
+            <div class="stat-lbl">Board, SSD, NIC, Fan + PSU</div>
             <div class="stat-val" style="color:#fb923c;">${fmtNum((rt.base_w || 0) + (rt.psu_loss_w || 0), 2, 'W')}</div>
-            <div class="stat-foot">Base ${fmtNum(rt.base_w, 1, 'W')} + Rugi ${fmtNum(rt.psu_loss_w, 2, 'W')}</div>
+            <div class="stat-foot">Board ${fmtNum(rt.board_w, 1, 'W')} • SSD ${fmtNum(rt.disk_w, 2, 'W')} • NIC ${fmtNum(rt.net_w, 2, 'W')} • Fan ${fmtNum(rt.fan_w, 2, 'W')} • Rugi ${fmtNum(rt.psu_loss_w, 2, 'W')}</div>
           </div>
           <div class="stat-card bg-good">
             <div class="stat-lbl">Total Daya Wall Real-Time</div>
@@ -1266,7 +1266,7 @@
           <div class="stat-card"><div class="stat-lbl">Meteran Nyata (Wh)</div><div class="stat-val" style="color:#38bdf8;">${fmtNum(mt.wh, 3, 'Wh')}</div><div class="stat-foot">Akumulasi integral 5s</div></div>
           <div class="stat-card"><div class="stat-lbl">Meteran Nyata (kWh)</div><div class="stat-val" style="color:#22d3ee;">${fmtNum(mt.kwh, 5, 'kWh')}</div><div class="stat-foot">${mt.samples || 0} sampel aktif</div></div>
           <div class="stat-card"><div class="stat-lbl">Biaya Meteran Berjalan</div><div class="stat-val" style="color:#10b981;">${fmtRp(mt.cost_rp, 2)}</div><div class="stat-foot">Sejak ${mt.started_at ? new Date(mt.started_at).toLocaleTimeString('id-ID') : '–'}</div></div>
-          <div class="stat-card"><div class="stat-lbl">Total Daya DC Internal</div><div class="stat-val" style="color:#fcd34d;">${fmtNum(rt.dc_total_w, 2, 'W')}</div><div class="stat-foot">CPU + RAM + Base Mini PC</div></div>
+          <div class="stat-card"><div class="stat-lbl">Total Daya DC Internal</div><div class="stat-val" style="color:#fcd34d;">${fmtNum(rt.dc_total_w, 2, 'W')}</div><div class="stat-foot">CPU+RAM+Board+SSD+NIC+Fan (η=${fmtNum((rt.psu_eff_live || d.params?.psu_efficiency || 0.88) * 100, 1, '%')})</div></div>
           <div class="stat-card"><div class="stat-lbl">Biaya Harian (24j Laju Ini)</div><div class="stat-val" style="color:#fb923c;">${fmtRp(rt.cost_per_day_rp ?? k.cost_per_day_rp, 0)}</div><div class="stat-foot">${fmtNum(((rt.wall_w || 0) * 24) / 1000, 3, 'kWh/hari')}</div></div>
           <div class="stat-card"><div class="stat-lbl">Proyeksi 30 Hari (Laju Ini)</div><div class="stat-val" style="color:#f43f5e;">${fmtRp(rt.cost_elec_month_rp ?? k.elec_month_rp, 0)}</div><div class="stat-foot">${fmtNum(rt.kwh_per_month ?? k.kwh_month, 2, 'kWh/bln')}</div></div>`;
       }
@@ -1284,8 +1284,8 @@
         fBox.innerHTML = `
           <div><b>1. Daya CPU:</b> <code>${esc(fs.cpu_expr || '–')}</code></div>
           <div><b>2. Daya RAM DDR:</b> <code>${esc(fs.ram_expr || '–')}</code></div>
-          <div><b>3. Daya Base Mini PC:</b> <code>${esc(fs.base_expr || '–')}</code></div>
-          <div><b>4. Daya Stopkontak (Wall AC):</b> <code>(CPU + RAM + Base) / &eta; = ${fmtNum(fs.dc_total_w, 2, 'W')} / ${d.params?.psu_efficiency ?? 0.88} = ${fmtNum(fs.wall_w, 2, 'W')}</code></div>
+          <div><b>3. Periferal &amp; Board (Real-Time):</b> <code>${esc(fs.base_expr || '–')}</code></div>
+          <div><b>4. Daya Stopkontak (Wall AC 65W):</b> <code>DC ${fmtNum(fs.dc_total_w, 2, 'W')} / &eta;(${fmtNum((rt.psu_eff_live ?? d.params?.psu_efficiency ?? 0.88) * 100, 1, '%')}) = ${fmtNum(fs.wall_w, 2, 'W')}</code></div>
           <div><b>5. Energi &amp; Biaya PLN 30 Hari:</b> <code>(${fmtNum(fs.wall_w, 2, 'W')} &times; 720 jam) / 1000 = ${fmtNum(fs.kwh_month, 2, 'kWh')} &times; ${fmtRp(fs.effective_tarif_kwh, 2)} = ${fmtRp(fs.elec_month_rp, 0)}</code></div>
           <div><b>6. Total Bulanan:</b> <code>Listrik ${fmtRp(fs.elec_month_rp, 0)} + Tetap ${fmtRp(fs.fixed_cost_rp, 0)} = ${fmtRp(fs.total_monthly_rp, 0)}</code></div>`;
       }
