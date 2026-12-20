@@ -31,7 +31,11 @@ Container: cloudflared (network: homelab)
    ├── http://minio:9000          -> MinIO / Silo S3 API
    ├── http://prometheus:9090     -> Prometheus (WAJIB Cloudflare Access)
    ├── http://cadvisor:8080       -> cAdvisor (WAJIB Cloudflare Access)
-   └── http://host.docker.internal:3101-3103 -> Project Host (stock-umkm, financial-app, archflow)
+   └── http://host.docker.internal:<port> -> Project Host & Stack Lain:
+       • 3100 financial-app   • 3101 stock-umkm
+       • 3103 archflow        • 3104 iot-device-registry
+       • 3010 tio-dashboard   • 8010 tio-backend
+       • 8095 dozzle          • 8000 coolify
        (atau via http://homelab-router:80 dengan HTTP Host Header)
 ```
 
@@ -100,9 +104,16 @@ Buka tunnel `homelab-fa` → tab **Public Hostnames** → **Add a public hostnam
 | **MinIO / Silo S3 API** | `s3.domainkamu.com` | `HTTP` | `minio:9000` | Publik hanya untuk bucket `download` |
 | **Prometheus** | `prom.domainkamu.com` | `HTTP` | `prometheus:9090` | **WAJIB Cloudflare Access** (atau jangan diekspos) |
 | **cAdvisor** | `cadvisor.domainkamu.com` | `HTTP` | `cadvisor:8080` | **WAJIB Cloudflare Access** (atau jangan diekspos) |
+| **financial-app** | `finance.domainkamu.com` | `HTTP` | `host.docker.internal:3100` | Publik / sesuai kebutuhan |
 | **stock-umkm** | `stock.domainkamu.com` | `HTTP` | `host.docker.internal:3101` | Publik / sesuai kebutuhan |
-| **financial-app** | `finance.domainkamu.com` | `HTTP` | `host.docker.internal:3102` | Publik / sesuai kebutuhan |
 | **archflow** | `archflow.domainkamu.com` | `HTTP` | `host.docker.internal:3103` | Publik / sesuai kebutuhan |
+| **iot-device-registry** | `iot.domainkamu.com` | `HTTP` | `host.docker.internal:3104` | Publik / Cloudflare Access |
+| **TIO Dashboard** | `tio.domainkamu.com` | `HTTP` | `host.docker.internal:3010` | **Cloudflare Access (OTP Email)** |
+| **TIO Backend API** | `tio-api.domainkamu.com` | `HTTP` | `host.docker.internal:8010` | Sesuai kebutuhan (API auth) |
+| **Dozzle (Logs)** | `logs.domainkamu.com` | `HTTP` | `host.docker.internal:8095` | **WAJIB Cloudflare Access** |
+| **Coolify** | `coolify.domainkamu.com` | `HTTP` | `host.docker.internal:8000` | **WAJIB Cloudflare Access** (jangan buka bebas!) |
+
+> **Perhatian container `cloudflared` lama:** Jika sebelumnya sempat menjalankan `docker run --name cloudflared ... --token TOKEN_RAHASIA`, hapus dulu dengan `docker rm -f cloudflared` sebelum menjalankan `docker compose --profile tunnel up -d cloudflared` agar terhubung ke network `homelab` dan menggunakan token asli dari `.env`.
 
 > **Alternatif routing project host via `homelab-router`:**
 > Jika ingin semua request project tetap melewati Nginx (`homelab-router:80`, misalnya untuk mempertahankan `client_max_body_size` atau aturan Nginx), isi **URL** = `homelab-router:80`, lalu buka **Additional application settings → HTTP Settings → HTTP Host Header** dan isi domain `.homelab` lokalnya (misal: `stock-umkm.homelab`).
