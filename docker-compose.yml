@@ -185,7 +185,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wokeh123}
       NEXTCLOUD_ADMIN_USER: ${NEXTCLOUD_ADMIN_USER:-fadb}
       NEXTCLOUD_ADMIN_PASSWORD: ${NEXTCLOUD_ADMIN_PASSWORD:-wokeh123}
-      NEXTCLOUD_TRUSTED_DOMAINS: "${SERVER_LAN_IP:-192.168.25.105} ${SERVER_TS_IP:-100.78.113.53} nextcloud.homelab localhost 127.0.0.1"
+      NEXTCLOUD_TRUSTED_DOMAINS: "${SERVER_LAN_IP:-192.168.25.105} ${SERVER_TS_IP:-100.78.113.53} nextcloud.homelab localhost 127.0.0.1 ${NEXTCLOUD_PUBLIC_DOMAIN:-}"
       REDIS_HOST: redis
       PHP_MEMORY_LIMIT: 192M
       PHP_UPLOAD_LIMIT: 1G
@@ -408,6 +408,27 @@ services:
       - "${SERVER_LAN_IP:-192.168.25.105}:53:53/tcp"
     volumes:
       - ./dns:/etc/coredns:ro
+    networks:
+      - homelab
+
+  # =============================================================================
+  # CLOUDFLARE TUNNEL (PUBLIC INGRESS — OPTIONAL PROFILE: tunnel)
+  # Jalankan: docker compose --profile tunnel up -d cloudflared
+  # =============================================================================
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    container_name: cloudflared
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    mem_limit: 96m
+    cpu_shares: 1024
+    oom_score_adj: -500
+    logging: *default-logging
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     networks:
       - homelab
 
