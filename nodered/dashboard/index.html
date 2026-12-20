@@ -505,7 +505,7 @@
         <button class="btn btn-amber" onclick="sendEternalCmd('sync_users')">💳 Sync Whitelist ESP32</button>
         <div style="flex:1;"></div>
         <span class="pill pill-blue" id="et-period-badge">30 Hari Terakhir</span>
-        <a class="btn" id="et-crud-link" href="http://absensi.homelab" target="_blank">👥 Kelola Karyawan (PAP)</a>
+        <a class="btn" id="et-crud-link" href="http://absensi.homelab" target="_blank" style="display:none;">👥 Kelola Karyawan</a>
       </div>
 
       <div class="row-title">Status Perangkat &amp; Absensi Aktif</div>
@@ -559,14 +559,14 @@
         </div>
       </div>
 
-      <div class="row-title">Informasi Perangkat &amp; Stream MQTT Live (Node-RED)</div>
+      <div class="row-title">Informasi Perangkat &amp; Stream MQTT / Prometheus Live (Node-RED)</div>
       <div class="grid-2">
         <div class="card">
-          <div class="card-hd"><span class="card-title">Perangkat Terdaftar (PostgreSQL eternal_iot)</span></div>
+          <div class="card-hd"><span class="card-title">Perangkat Terdeteksi (MQTT &amp; Prometheus)</span></div>
           <div class="tbl-wrap" id="tbl-et-devices"></div>
         </div>
         <div class="card">
-          <div class="card-hd"><span class="card-title">Live Mosquitto MQTT (/SysCtrl, /Eternal/#)</span><span class="card-sub" id="et-mqtt-ts">--</span></div>
+          <div class="card-hd"><span class="card-title">Live Mosquitto MQTT (SysCtrl, Eternal/#)</span><span class="card-sub" id="et-mqtt-ts">--</span></div>
           <div class="mqtt-feed" id="et-mqtt-feed"></div>
         </div>
       </div>
@@ -751,7 +751,7 @@
       el.innerHTML = `<b>⚠️ ${esc(title)}:</b> ${list.map(e => `<code>${esc(e)}</code>`).join(' &bull; ')}`;
     }
 
-    // Dynamic host links (Standalone without PAP Core)
+    // Dynamic host links (Standalone MQTT + Prometheus)
     function initHostLinks() {
       const etCrud = document.getElementById('et-crud-link');
       if (etCrud) etCrud.style.display = 'none';
@@ -1385,7 +1385,27 @@
     }
 
     function exportEternalCsv() {
-      showToast('Export CSV tidak tersedia pada mode standalone MQTT (tanpa PAP Core).', 'warn');
+      const d = STATE.lastEternalData || {};
+      const logs = Array.isArray(d.access_logs) ? d.access_logs : [];
+      if (!logs.length) {
+        showToast('Belum ada log MQTT untuk diexport ke CSV.', 'warn');
+        return;
+      }
+      const csvEsc = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+      const rows = [['Waktu', 'Perangkat', 'Nama', 'UID', 'Aksi', 'Durasi', 'Topic'].join(',')];
+      logs.forEach(l => {
+        rows.push([l.created_at, l.device_serial, l.nama, l.uid, l.action_type, l.work_duration_hms, l.topic].map(csvEsc).join(','));
+      });
+      const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `eternal-mqtt-logs-${wibDateStr(0)}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${logs.length} baris log MQTT ke CSV.`);
     }
 
     async function loadEternal() {
@@ -1395,8 +1415,8 @@
         const d = await res.json();
         STATE.lastEternalData = d;
         const ok = d.ok !== false;
-        updateSyncPill(ok, 'Eternal MQTT Live');
-        showDiagBanner(ok ? 'Sebagian data Eternal gagal dimuat' : 'Gagal memuat Eternal MQTT', d.errors || (d.error ? [d.error] : []));
+        updateSyncPill(ok, 'Eternal MQTT + Prometheus');
+        showDiagBanner(ok ? 'Sebagian data Eternal gagal dimuat' : 'Gagal memuat Eternal MQTT/Prometheus', d.errors || (d.error ? [d.error] : []));
         renderEternal(d);
       } catch (err) {
         updateSyncPill(false, 'Eternal API Error');
@@ -1624,7 +1644,7 @@
       }
       const dhSrcEl = document.getElementById('et-devhealth-src');
       if (dhSrcEl) {
-        const sTxt = dh.source || 'PAP Core Telemetry';
+        const sTxt = dh.source || 'Prometheus / MQTT Live';
         dhSrcEl.className = 'pill ' + (sTxt.includes('MQTT') ? 'pill-ok' : 'pill-blue');
         dhSrcEl.textContent = sTxt;
       }
@@ -1758,7 +1778,7 @@
           <td>${esc(dv.model || 'Eternal-ESP32')}</td><td><code>${esc(dv.ip_address || '-')}</code></td>
           <td>${esc(dv.ssid || '-')}</td><td>v${esc(dv.firmware_version || '3.2.0')}</td>
           <td>${esc(dv.last_seen_wib || dv.last_seen_at || '-')}</td>
-        </tr>`).join('')}</tbody></table>` : '<div class="empty-msg">Belum ada perangkat terdaftar.</div>';
+        </tr>`).join('')}</tbody></table>` : '<div class="empty-msg">Belum ada perangkat terdeteksi dari MQTT atau Prometheus.</div>';
 
       renderMqttFeed('et-mqtt-feed', 'et-mqtt-ts', d.mqtt_live);
     }
