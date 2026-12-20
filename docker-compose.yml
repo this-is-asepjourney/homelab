@@ -190,7 +190,7 @@ services:
       PHP_MEMORY_LIMIT: 192M
       PHP_UPLOAD_LIMIT: 1G
     ports:
-      - "8080:80"
+      - "${NEXTCLOUD_PORT:-8085}:80"
     volumes:
       - nextcloud_data:/var/www/html
     networks:
@@ -378,8 +378,8 @@ services:
     oom_score_adj: -600
     logging: *default-logging
     ports:
-      - "80:80"
-      - "443:443"
+      - "${ROUTER_HTTP_PORT:-8088}:80"
+      - "${ROUTER_HTTPS_PORT:-8443}:443"
     extra_hosts:
       - "host.docker.internal:host-gateway"
     volumes:
