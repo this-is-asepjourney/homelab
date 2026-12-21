@@ -22,10 +22,22 @@ docker compose up -d mosquitto telegraf nodered
 echo "[3/4] Menyalakan Observability & Applications..."
 docker compose up -d prometheus node-exporter rapl-exporter cadvisor uptime-kuma nextcloud
 
-echo "[4/4] Menyalakan Ingress Router & Local DNS..."
+echo "[4/5] Menyalakan Ingress Router & Local DNS..."
 docker compose up -d homelab-router homelab-dns
 
+echo "[5/5] Memeriksa Cloudflare Tunnel (cloudflared)..."
+CF_TOKEN=""
+if [ -f .env ]; then
+  CF_TOKEN=$(grep -E '^CLOUDFLARE_TUNNEL_TOKEN=' .env | tail -n 1 | cut -d '=' -f2- | tr -d '"' | tr -d "'" | tr -d '\r' || true)
+fi
+if [ -n "${CF_TOKEN}" ]; then
+  echo "      -> CLOUDFLARE_TUNNEL_TOKEN terdeteksi, menyalakan cloudflared..."
+  docker compose --profile tunnel up -d cloudflared
+else
+  echo "      -> CLOUDFLARE_TUNNEL_TOKEN belum diisi di .env (dilewati)."
+fi
+
 echo ""
-docker compose ps
+docker compose --profile tunnel ps
 echo ""
-echo "✅ Semua layanan Homelab aktif (tanpa PAP & PSM)."
+echo "✅ Semua layanan Homelab aktif."

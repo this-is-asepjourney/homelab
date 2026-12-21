@@ -1,0 +1,37 @@
+# =============================================================================
+# Optional Auto-Updater Overlay (Watchtower Fork — Label Opt-In Only)
+# Menggunakan fork aktif: ghcr.io/nicholas-fedor/watchtower:latest
+# (Repository lama containrrr/watchtower sudah di-archive Des 2025.)
+#
+# Hanya container dengan label:
+#   com.centurylinklabs.watchtower.enable=true
+# yang akan di-update otomatis (default saat ini: cloudflared saja).
+#
+# Jalankan:
+#   docker compose -f docker-compose.yml -f docker-compose.updater.yml --profile tunnel up -d
+# =============================================================================
+
+services:
+  watchtower:
+    image: ghcr.io/nicholas-fedor/watchtower:latest
+    container_name: watchtower
+    profiles: ["updater"]
+    restart: unless-stopped
+    mem_limit: 48m
+    cpu_shares: 128
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      TZ: ${TZ:-Asia/Jakarta}
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_CLEANUP: "true"
+      WATCHTOWER_SCHEDULE: ${WATCHTOWER_SCHEDULE:-0 0 4 * * 0}
+      WATCHTOWER_INCLUDE_STOPPED: "false"
+      WATCHTOWER_ROLLING_RESTART: "true"
+    networks:
+      - homelab
