@@ -60,14 +60,12 @@ else
   echo "[OK] CLOUDFLARE_TUNNEL_TOKEN sudah ada di ${ENV_FILE}"
 fi
 
-# 2. Baca atau minta CLOUDFLARE_DOMAIN (opsional, untuk panduan mapping)
+# 2. Baca atau minta CLOUDFLARE_DOMAIN (default: homelabfa.com)
 DOMAIN="$(get_env CLOUDFLARE_DOMAIN)"
 if [ -z "${DOMAIN}" ]; then
-  read -r -p "Domain utama Cloudflare kamu (mis. domainkamu.com, enter untuk skip): " DOMAIN
-  DOMAIN="$(echo "${DOMAIN}" | tr -d '[:space:]')"
-  if [ -n "${DOMAIN}" ]; then
-    set_env "CLOUDFLARE_DOMAIN" "${DOMAIN}"
-  fi
+  DOMAIN="homelabfa.com"
+  set_env "CLOUDFLARE_DOMAIN" "${DOMAIN}"
+  echo "[OK] CLOUDFLARE_DOMAIN diset ke ${DOMAIN}"
 fi
 
 # 3. Jika domain diisi, set default NEXTCLOUD_PUBLIC_DOMAIN bila belum ada
@@ -103,8 +101,14 @@ if [ -n "${NC_DOMAIN}" ] && docker ps --format '{{.Names}}' | grep -qx 'nextclou
   echo "[OK] Nextcloud config diperbarui (HTTPS, trusted_domains, chunk 50MB untuk limit 100MB Cloudflare Free)."
 fi
 
-# 6. Tampilkan daftar Public Hostnames siap salin
-D="${DOMAIN:-domainkamu.com}"
+# 6. Auto-sync hostname jika CLOUDFLARE_API_TOKEN tersedia, jika tidak tampilkan tabel manual
+if [ -n "$(get_env CLOUDFLARE_API_TOKEN)" ] && [ -x "${ROOT_DIR}/scripts/sync-cloudflare-routes.sh" ]; then
+  echo ""
+  echo "CLOUDFLARE_API_TOKEN terdeteksi -> menjalankan sync hostname otomatis..."
+  "${ROOT_DIR}/scripts/sync-cloudflare-routes.sh"
+fi
+
+D="${DOMAIN:-homelabfa.com}"
 echo ""
 echo "=========================================================="
 echo " Public Hostnames (Cloudflare One > Networks > Tunnels)"
