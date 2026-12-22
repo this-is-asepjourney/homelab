@@ -1,0 +1,18 @@
+search-path = ["."]
+
+project-excludes = [
+  "**/__pycache__",
+  "**/.pytest_cache",
+]
+
+python-interpreter-path = "C:/Users/PKIG/miniconda3/python.exe"
+
+[errors]
+bad-assignment = false
+bad-argument-type = false
+bad-return = false
+unsupported-operation = false
+no-matching-overload = false
+missing-attribute = false
+not-iterable = false
+invalid-inheritance = false

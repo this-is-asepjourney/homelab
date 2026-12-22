@@ -1,4 +1,5 @@
 search-path = [
+  "aaron-core",
   "pt-mqtt-collector",
 ]
 
