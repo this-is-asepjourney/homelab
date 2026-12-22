@@ -1,0 +1,10 @@
+fastapi==0.115.6
+uvicorn[standard]==0.32.1
+httpx==0.28.1
+psycopg2-binary==2.9.10
+PyMySQL==1.1.1
+redis==5.2.1
+minio==7.2.12
+paho-mqtt==2.1.0
+python-multipart==0.0.20
+pydantic==2.10.4

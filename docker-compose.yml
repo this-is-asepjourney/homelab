@@ -153,13 +153,13 @@ services:
           fi
           sleep 2
         done
-        for bucket in images stock-umkm homelab-storage backups; do
+        for bucket in aaron-core images stock-umkm homelab-storage backups; do
           $$MC mb --ignore-existing "myminio/$$bucket"
         done
         for pub_bucket in images stock-umkm homelab-storage; do
           $$MC anonymous set download "myminio/$$pub_bucket"
         done
-        echo "MinIO default buckets initialized: images, stock-umkm, homelab-storage (public download), backups (private)."
+        echo "MinIO default buckets initialized: images, stock-umkm, homelab-storage (public download), aaron-core & backups (private)."
     networks:
       - homelab
 
@@ -252,6 +252,7 @@ services:
       NODE_EXPORTER_URL: http://node-exporter:9100
       RAPL_EXPORTER_URL: http://rapl-exporter:9112
       FLOWS: /data/homelab-nodered/flows.json
+      AARON_CORE_URL: http://aaron-core:8090
       POSTGRES_HOST: postgres
       MYSQL_HOST: mysql
     volumes:
@@ -268,6 +269,70 @@ services:
       timeout: 10s
       retries: 5
       start_period: 45s
+    networks:
+      - homelab
+
+  # =============================================================================
+  # AARON CORE — CENTRAL ORCHESTRATOR, DB/STORAGE GATEWAY & MQTT HISTORY HUB
+  # =============================================================================
+  aaron-core:
+    build:
+      context: ./aaron-core
+      dockerfile: Dockerfile
+    container_name: aaron-core
+    restart: unless-stopped
+    mem_limit: 192m
+    cpu_shares: 1024
+    oom_score_adj: -400
+    logging: *default-logging
+    ports:
+      - "${AARON_PORT:-8090}:8090"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      TZ: ${TZ:-Asia/Jakarta}
+      AARON_PORT: "8090"
+      SERVER_LAN_IP: ${SERVER_LAN_IP:-192.168.25.105}
+      SERVER_TS_IP: ${SERVER_TS_IP:-100.78.113.53}
+      CLOUDFLARE_DOMAIN: ${CLOUDFLARE_DOMAIN:-homelabfa.com}
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: "5432"
+      POSTGRES_USER: ${POSTGRES_USER:-fadb}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wokeh123}
+      AARON_DB_NAME: ${AARON_DB_NAME:-aaron_core}
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      MYSQL_USER: ${MYSQL_USER:-fadb}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-wokeh123}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-ganti_root_password_mysql}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-fadb}
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+      MINIO_ENDPOINT: minio:9000
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-admin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-admin12345}
+      MQTT_BROKER_HOST: mosquitto
+      MQTT_BROKER_PORT: "1883"
+      MQTT_USERNAME: ${MQTT_USER:-useriot}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-25022002}
+      PROMETHEUS_URL: http://prometheus:9090
+      NODERED_URL: http://nodered:1880
+      AARON_STORAGE_DIR: /app/storage
+      AARON_LEGACY_PSM_DB: /app/legacy/psm.db
+      AARON_ROUTES_JSON: /app/routes.json
+    volumes:
+      - ./storage:/app/storage
+      - ./psm.db:/app/legacy/psm.db:ro
+      - ./cloudflared/routes.json:/app/routes.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_started
+      minio:
+        condition: service_healthy
+      mosquitto:
+        condition: service_started
     networks:
       - homelab
 

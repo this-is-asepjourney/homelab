@@ -2,6 +2,7 @@
 # Host Server: fa (Ubuntu Server)
 
 192.168.25.105 homelab
+192.168.25.105 aaron.homelab
 192.168.25.105 nextcloud.homelab
 192.168.25.105 prometheus.homelab
 192.168.25.105 kuma.homelab
@@ -14,6 +15,7 @@
 192.168.25.105 financial-app.homelab
 192.168.25.105 archflow.homelab
 
+100.78.113.53 aaron.tailscale.homelab
 100.78.113.53 nextcloud.tailscale.homelab
 100.78.113.53 prometheus.tailscale.homelab
 100.78.113.53 kuma.tailscale.homelab

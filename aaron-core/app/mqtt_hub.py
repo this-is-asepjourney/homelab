@@ -1,0 +1,203 @@
+import json
+import logging
+import threading
+import time
+from collections import deque
+from datetime import datetime, timezone
+from typing import Any, Deque, Dict, List, Optional
+
+from .config import settings
+from .db_manager import AaronDBManager
+
+logger = logging.getLogger("aaron.mqtt")
+
+try:
+    import paho.mqtt.client as mqtt
+except ImportError:
+    mqtt = None  # type: ignore
+
+
+SUBSCRIPTION_TOPICS = [
+    ("Eternal/#", 0),
+    ("/Eternal/#", 0),
+    ("eternal/#", 0),
+    ("/eternal/#", 0),
+    ("+/SysCtrl", 0),
+    ("/SysCtrl", 0),
+    ("SysCtrl", 0),
+    ("company/pt/#", 0),
+    ("aaron/#", 0),
+]
+
+
+def classify_mqtt_message(topic: str, payload_obj: Any) -> Dict[str, str]:
+    t_lower = topic.lower()
+    if t_lower.startswith("company/pt/"):
+        group = "pt"
+    elif "eternal" in t_lower:
+        group = "eternal"
+    elif "sysctrl" in t_lower:
+        group = "sysctrl"
+    elif t_lower.startswith("aaron/"):
+        group = "aaron"
+    else:
+        group = "general"
+
+    device_id = "-"
+    event_type = "telemetry"
+    if isinstance(payload_obj, dict):
+        for key in ("machine_id", "device_serial", "serial", "seri", "MCID", "mcid", "device", "device_id", "MAC", "IOT_MAC", "mac"):
+            val = payload_obj.get(key)
+            if val:
+                device_id = str(val).strip()
+                break
+        for key in ("event", "action", "trigger", "alert_type", "work_status", "lock_status", "status"):
+            val = payload_obj.get(key)
+            if val:
+                event_type = str(val).strip()
+                break
+    elif "/" in topic:
+        parts = [p for p in topic.split("/") if p]
+        if len(parts) >= 2:
+            device_id = parts[-1]
+
+    return {"source_group": group, "device_id": device_id[:120], "event_type": event_type[:60]}
+
+
+class AaronMQTTHub:
+    """Persistent MQTT Listener, Ring-Buffer & Command Publisher managed by Aaron Core."""
+
+    def __init__(self, db: AaronDBManager) -> None:
+        self.db = db
+        self.connected: bool = False
+        self.last_message_at: Optional[str] = None
+        self.total_received: int = 0
+        self.group_counts: Dict[str, int] = {"eternal": 0, "pt": 0, "sysctrl": 0, "aaron": 0, "general": 0}
+        self._recent: Deque[Dict[str, Any]] = deque(maxlen=250)
+        self._timestamps: Deque[float] = deque(maxlen=600)
+        self._lock = threading.Lock()
+        self._client = None
+
+    def start(self) -> None:
+        if not settings.mqtt_enabled or mqtt is None:
+            logger.info("Aaron MQTT Hub disabled or paho-mqtt not installed.")
+            return
+        try:
+            self._client = mqtt.Client(
+                callback_api_version=mqtt.CallbackAPIVersion.VERSION2,
+                client_id=f"aaron-core-hub-{int(time.time()) % 10000}",
+                clean_session=True,
+            )
+            if settings.mqtt_user:
+                self._client.username_pw_set(settings.mqtt_user, settings.mqtt_password)
+            self._client.on_connect = self._on_connect
+            self._client.on_disconnect = self._on_disconnect
+            self._client.on_message = self._on_message
+            self._client.reconnect_delay_set(min_delay=2, max_delay=30)
+            self._client.connect_async(settings.mqtt_host, settings.mqtt_port, keepalive=60)
+            self._client.loop_start()
+            logger.info("Aaron MQTT Hub connecting to %s:%s", settings.mqtt_host, settings.mqtt_port)
+        except Exception as exc:
+            logger.warning("Aaron MQTT Hub failed to start: %s", exc)
+
+    def stop(self) -> None:
+        if self._client is not None:
+            try:
+                self._client.loop_stop()
+                self._client.disconnect()
+            except Exception:
+                pass
+
+    def _on_connect(self, client, userdata, flags, reason_code, properties=None) -> None:
+        self.connected = True
+        logger.info("Aaron MQTT Hub connected to Mosquitto (%s:%s)", settings.mqtt_host, settings.mqtt_port)
+        for topic, qos in SUBSCRIPTION_TOPICS:
+            client.subscribe(topic, qos=qos)
+        self.db.record_event("info", "mqtt-hub", "mqtt_connected", f"Connected to {settings.mqtt_host}:{settings.mqtt_port}")
+
+    def _on_disconnect(self, client, userdata, disconnect_flags, reason_code, properties=None) -> None:
+        self.connected = False
+
+    def _on_message(self, client, userdata, msg) -> None:
+        raw = msg.payload.decode("utf-8", errors="replace")
+        self.ingest_message(topic=msg.topic, payload_raw=raw, qos=msg.qos, retained=bool(msg.retain))
+
+    def ingest_message(self, topic: str, payload_raw: str, qos: int = 0, retained: bool = False) -> Dict[str, Any]:
+        payload_obj: Any = payload_raw
+        try:
+            payload_obj = json.loads(payload_raw)
+        except Exception:
+            pass
+
+        meta = classify_mqtt_message(topic, payload_obj)
+        now_ts = time.time()
+        now_iso = datetime.now(timezone.utc).isoformat()
+
+        entry = {
+            "source_group": meta["source_group"],
+            "topic": topic,
+            "device_id": meta["device_id"],
+            "event_type": meta["event_type"],
+            "payload_json": payload_obj if isinstance(payload_obj, (dict, list)) else None,
+            "payload_raw": payload_raw[:4000],
+            "qos": qos,
+            "retained": retained,
+            "received_at": now_iso,
+        }
+
+        with self._lock:
+            self.total_received += 1
+            self.last_message_at = now_iso
+            self.group_counts[meta["source_group"]] = self.group_counts.get(meta["source_group"], 0) + 1
+            self._recent.appendleft(entry)
+            self._timestamps.append(now_ts)
+
+        try:
+            self.db.insert_mqtt_log(
+                source_group=meta["source_group"],
+                topic=topic,
+                device_id=meta["device_id"],
+                event_type=meta["event_type"],
+                payload_obj=payload_obj,
+                payload_raw=payload_raw,
+                qos=qos,
+                retained=retained,
+            )
+        except Exception as exc:
+            logger.debug("MQTT DB insert error: %s", exc)
+
+        return entry
+
+    def publish(self, topic: str, payload: Any, qos: int = 0, retain: bool = False) -> Dict[str, Any]:
+        raw = json.dumps(payload, ensure_ascii=False) if isinstance(payload, (dict, list)) else str(payload)
+        if self._client is None or not self.connected:
+            # Record locally even if broker is currently offline so history stays consistent
+            self.ingest_message(topic=topic, payload_raw=raw, qos=qos, retained=retain)
+            return {"published": False, "queued_locally": True, "topic": topic, "reason": "MQTT broker not connected"}
+        info = self._client.publish(topic, raw, qos=qos, retain=retain)
+        self.db.record_event("action", "mqtt-hub", "mqtt_publish", f"Published to {topic}", {"payload": raw[:300]})
+        return {"published": info.rc == 0, "topic": topic, "mid": info.mid}
+
+    def messages_per_minute(self) -> float:
+        cutoff = time.time() - 60.0
+        with self._lock:
+            while self._timestamps and self._timestamps[0] < cutoff:
+                self._timestamps.popleft()
+            return float(len(self._timestamps))
+
+    def status(self) -> Dict[str, Any]:
+        return {
+            "connected": self.connected,
+            "broker": f"{settings.mqtt_host}:{settings.mqtt_port}",
+            "total_received_session": self.total_received,
+            "messages_per_min": self.messages_per_minute(),
+            "last_message_at": self.last_message_at,
+            "group_counts": dict(self.group_counts),
+        }
+
+    def recent_live(self, source_group: Optional[str] = None, limit: int = 80) -> List[Dict[str, Any]]:
+        with self._lock:
+            items = list(self._recent)
+        if source_group and source_group != "all":
+            items = [i for i in items if i["source_group"] == source_group]
+        return items[:limit]

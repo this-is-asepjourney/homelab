@@ -1,0 +1,38 @@
+{
+  "managed_by": "aaron-core",
+  "version": "1.0.0",
+  "s3_endpoint": "http://minio:9000",
+  "buckets": [
+    {
+      "name": "aaron-core",
+      "access": "private",
+      "purpose": "Konfigurasi terpusat, snapshot topology, dan artefak Aaron Core"
+    },
+    {
+      "name": "backups",
+      "access": "private",
+      "purpose": "Backup otomatis & on-demand PostgreSQL, MySQL, SQLite (psm.db), dan config"
+    },
+    {
+      "name": "images",
+      "access": "public-download",
+      "purpose": "Aset gambar aplikasi web homelab"
+    },
+    {
+      "name": "stock-umkm",
+      "access": "public-download",
+      "purpose": "Storage media & dokumen aplikasi Stock UMKM"
+    },
+    {
+      "name": "homelab-storage",
+      "access": "public-download",
+      "purpose": "Storage bersama lintas aplikasi homelab"
+    }
+  ],
+  "local_paths": {
+    "config": "/app/storage/config",
+    "backups": "/app/storage/backups",
+    "uploads": "/app/storage/uploads",
+    "legacy_psm_sqlite": "/app/legacy/psm.db"
+  }
+}

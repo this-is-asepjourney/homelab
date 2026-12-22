@@ -256,12 +256,14 @@
       <button class="tab-btn active" id="btn-tab-server" onclick="switchTab('server', true)">🖥️ Server &amp; Anggaran</button>
       <button class="tab-btn" id="btn-tab-eternal" onclick="switchTab('eternal', true)">🕒 Eternal IoT</button>
       <button class="tab-btn" id="btn-tab-pt" onclick="switchTab('pt', true)">🏭 PT Industrial IoT</button>
+      <button class="tab-btn" id="btn-tab-mqtt" onclick="switchTab('mqtt', true)">📡 MQTT Log &amp; Riwayat</button>
     </nav>
 
     <div class="controls-right">
       <span class="pill" id="hdr-sync-pill">Memuat...</span>
       <select id="sel-refresh" onchange="setAutoRefresh(this.value)" title="Auto refresh">
         <option value="0">Auto: OFF</option>
+        <option value="3000">Auto: 3s</option>
         <option value="5000" selected>Auto: 5s</option>
         <option value="10000">Auto: 10s</option>
         <option value="30000">Auto: 30s</option>
@@ -269,6 +271,7 @@
         <option value="300000">Auto: 5m</option>
       </select>
       <button class="btn btn-primary" onclick="refreshCurrent(true)">🔄 Refresh</button>
+      <a class="btn btn-emerald" href="http://aaron.homelab" target="_blank" title="Buka Aaron Core (Skema Flow & DB Manager)">🧠 Aaron Core</a>
       <a class="btn" href="/" target="_blank" title="Buka Editor Visual Node-RED">⚙️ Flow Editor</a>
     </div>
   </header>
@@ -666,6 +669,64 @@
         </div>
       </details>
     </section>
+
+    <!-- ==================== TAB 4: MQTT LIVE & RIWAYAT LOG (VIA AARON CORE) ==================== -->
+    <section id="view-mqtt" class="tab-view">
+      <div class="toolbar">
+        <div class="field">
+          <label>Sumber IoT / MQTT</label>
+          <select id="mq-filter-group" onchange="loadMqttHistory()">
+            <option value="all">Semua Sumber</option>
+            <option value="eternal">Eternal IoT</option>
+            <option value="pt">PT Industrial</option>
+            <option value="sysctrl">SysCtrl</option>
+            <option value="aaron">Aaron Bus</option>
+          </select>
+        </div>
+        <div class="field" style="min-width:180px;">
+          <label>Filter Topic</label>
+          <input id="mq-filter-topic" placeholder="contoh: Eternal / company/pt" oninput="loadMqttHistory()" />
+        </div>
+        <div class="field" style="min-width:160px;">
+          <label>Filter Device / Mesin</label>
+          <input id="mq-filter-device" placeholder="contoh: ETL-ESP32-001" oninput="loadMqttHistory()" />
+        </div>
+        <div class="field">
+          <label>Limit Baris</label>
+          <select id="mq-filter-limit" onchange="loadMqttHistory()">
+            <option value="50">50 baris</option>
+            <option value="100" selected>100 baris</option>
+            <option value="250">250 baris</option>
+          </select>
+        </div>
+        <button class="btn btn-primary" onclick="loadMqttHistory()">🔍 Muat Riwayat</button>
+        <span class="pill pill-blue" id="mq-source-badge">Sumber: Aaron Core + Live Ring</span>
+      </div>
+
+      <div class="grid-kpi-4" id="mq-kpi-grid" style="margin-bottom:12px;"></div>
+
+      <div class="card" style="margin-bottom:12px;">
+        <div class="card-hd">
+          <span class="card-title">📜 Riwayat Log MQTT Real-Time &amp; Persisten</span>
+          <span class="pill" id="mq-count-pill">0 entri</span>
+        </div>
+        <div style="overflow-x:auto; max-height:460px; overflow-y:auto;" id="mq-history-table">
+          <div class="empty-msg">Memuat log riwayat MQTT...</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-hd">
+          <span class="card-title">🚀 Publish / Test Pesan MQTT dari Node-RED</span>
+          <span class="pill pill-ok">Mosquitto :1883</span>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <input id="mq-pub-topic" value="aaron/nodered/ping" style="min-width:210px;" placeholder="Topic MQTT" />
+          <input id="mq-pub-payload" value='{"device":"NODERED-UI","event":"PING","status":"OK"}' style="flex:1; min-width:240px;" placeholder="JSON atau teks payload" />
+          <button class="btn btn-emerald" onclick="sendMqttTest()">Kirim ke Broker</button>
+        </div>
+      </div>
+    </section>
   </main>
 
   <div id="chart-tooltip"></div>
@@ -791,12 +852,13 @@
       const hash = (window.location.hash || '').replace('#', '').toLowerCase();
       if (p.includes('/eternal') || hash === 'eternal') return 'eternal';
       if (p.includes('/pt') || hash === 'pt') return 'pt';
+      if (p.includes('/mqtt') || hash === 'mqtt') return 'mqtt';
       return 'server';
     }
 
     function switchTab(tab, pushUrl) {
       STATE.tab = tab;
-      ['server', 'eternal', 'pt'].forEach(t => {
+      ['server', 'eternal', 'pt', 'mqtt'].forEach(t => {
         document.getElementById('view-' + t).classList.toggle('active', t === tab);
         document.getElementById('btn-tab-' + t).classList.toggle('active', t === tab);
       });
@@ -821,6 +883,7 @@
       if (STATE.tab === 'server') return loadServer();
       if (STATE.tab === 'eternal') return loadEternal();
       if (STATE.tab === 'pt') return loadPt();
+      if (STATE.tab === 'mqtt') return loadMqttHistory();
     }
 
     // Tooltip helpers
@@ -1958,6 +2021,86 @@
         ...(s.col_fls_rpm || []).map(x => ({ ...x, name: 'Flushed / menit', color: '#10b981' }))
       ], { min: 0 });
       renderMqttFeed('pt-mqtt-feed', null, d.mqtt_live);
+    }
+
+    async function loadMqttHistory() {
+      const group = document.getElementById('mq-filter-group')?.value || 'all';
+      const topic = (document.getElementById('mq-filter-topic')?.value || '').trim();
+      const device = (document.getElementById('mq-filter-device')?.value || '').trim();
+      const limit = document.getElementById('mq-filter-limit')?.value || '100';
+      const qs = new URLSearchParams({ group, limit });
+      if (topic) qs.set('topic', topic);
+      if (device) qs.set('device', device);
+
+      try {
+        const res = await fetch('/api/dash/mqtt/logs?' + qs.toString());
+        const d = await res.json();
+        const logs = d.logs || [];
+        const badge = document.getElementById('mq-source-badge');
+        if (badge) {
+          badge.className = 'pill ' + (d.aaron_online ? 'pill-ok' : 'pill-warn');
+          badge.textContent = d.aaron_online
+            ? `Aaron Core DB (${d.aaron_backend || 'pg'}) + Live Ring`
+            : 'Mode Responsif: Live Ring Node-RED';
+        }
+        const cp = document.getElementById('mq-count-pill');
+        if (cp) cp.textContent = `${logs.length} entri`;
+
+        const kpi = document.getElementById('mq-kpi-grid');
+        if (kpi) {
+          kpi.innerHTML = `
+            <div class="stat-card"><div class="stat-lbl">Total Ditampilkan</div><div class="stat-val">${logs.length}</div></div>
+            <div class="stat-card"><div class="stat-lbl">Live Ring Node-RED</div><div class="stat-val" style="color:#38bdf8;">${d.ring_count ?? 0}</div></div>
+            <div class="stat-card"><div class="stat-lbl">Aaron Core Sync</div><div class="stat-val" style="color:${d.aaron_online ? '#10b981' : '#f59e0b'};">${d.aaron_online ? 'ONLINE' : 'LOCAL'}</div></div>
+            <div class="stat-card"><div class="stat-lbl">Rate MQTT</div><div class="stat-val" style="color:#a78bfa;">${d.messages_per_min ?? 0} /m</div></div>`;
+        }
+
+        const tbl = document.getElementById('mq-history-table');
+        if (tbl) {
+          tbl.innerHTML = logs.length ? `
+            <table><thead><tr><th>Waktu</th><th>Sumber</th><th>Device</th><th>Event</th><th>Topic</th><th>Payload</th></tr></thead><tbody>
+            ${logs.map(l => {
+              const g = l.source_group || 'general';
+              const gCls = g === 'eternal' ? 'pill-ok' : g === 'pt' ? 'pill-warn' : 'pill-blue';
+              const pay = l.payload_json ? JSON.stringify(l.payload_json) : (l.payload_raw || '');
+              const ts = l.received_at ? new Date(l.received_at).toLocaleString('id-ID', { hour12: false }) : '-';
+              return `<tr>
+                <td style="white-space:nowrap;font-size:11.5px;color:var(--muted);">${esc(ts)}</td>
+                <td><span class="pill ${gCls}">${esc(g)}</span></td>
+                <td><code>${esc(l.device_id || '-')}</code></td>
+                <td>${esc(l.event_type || 'telemetry')}</td>
+                <td><code>${esc(l.topic || '-')}</code></td>
+                <td><code style="display:block;max-width:460px;white-space:pre-wrap;word-break:break-all;font-size:11px;">${esc(pay.slice(0, 600))}</code></td>
+              </tr>`;
+            }).join('')}</tbody></table>` : '<div class="empty-msg">Belum ada riwayat MQTT untuk filter ini.</div>';
+        }
+        updateSyncPill(true, 'MQTT Riwayat');
+      } catch (err) {
+        updateSyncPill(false, 'MQTT Error');
+      }
+    }
+
+    async function sendMqttTest() {
+      const topic = document.getElementById('mq-pub-topic')?.value?.trim();
+      const raw = document.getElementById('mq-pub-payload')?.value || '';
+      if (!topic) return;
+      let payload = raw;
+      try { payload = JSON.parse(raw); } catch (_) {}
+      try {
+        const res = await fetch('/api/dash/mqtt/publish', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ topic, payload })
+        });
+        if (res.ok) {
+          showToast('Pesan MQTT terkirim ke ' + topic);
+          setTimeout(loadMqttHistory, 400);
+        } else {
+          showToast('Gagal mengirim pesan MQTT');
+        }
+      } catch (e) {
+        showToast('Error publish MQTT: ' + e.message);
+      }
     }
 
     function updateSyncPill(ok, srcLabel) {

@@ -8,6 +8,11 @@
       "note": "Apex domain -> Uptime Kuma status page (ubah sesuai kebutuhan)"
     },
     {
+      "hostname": "aaron.homelabfa.com",
+      "service": "http://aaron-core:8090",
+      "note": "Aaron Core Central Orchestrator, Flow Map, DB & Storage Manager (disarankan pasang Cloudflare Access OTP)"
+    },
+    {
       "hostname": "cloud.homelabfa.com",
       "service": "http://nextcloud:80",
       "note": "Nextcloud"

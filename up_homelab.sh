@@ -13,13 +13,13 @@ echo "=========================================================="
 echo " Homelab Staged Orchestrator (Standalone Stack)"
 echo "=========================================================="
 
-echo "[1/4] Menyalakan Core Databases & Object Storage..."
+echo "[1/5] Menyalakan Core Databases & Object Storage..."
 docker compose up -d postgres mysql redis minio minio-init
 
-echo "[2/4] Menyalakan IoT & Messaging Pipeline (Mosquitto, Telegraf, Node-RED)..."
-docker compose up -d mosquitto telegraf nodered
+echo "[2/5] Menyalakan Aaron Core & IoT/MQTT Pipeline (Aaron Core, Mosquitto, Telegraf, Node-RED)..."
+docker compose up -d --build mosquitto aaron-core telegraf nodered
 
-echo "[3/4] Menyalakan Observability & Applications..."
+echo "[3/5] Menyalakan Observability & Applications..."
 docker compose up -d prometheus node-exporter rapl-exporter cadvisor uptime-kuma nextcloud
 
 echo "[4/5] Menyalakan Ingress Router & Local DNS..."

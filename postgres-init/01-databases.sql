@@ -18,3 +18,7 @@ GRANT ALL PRIVILEGES ON DATABASE psm TO fadb;
 -- Database for IoT Eternal Project
 CREATE DATABASE eternal_iot OWNER fadb;
 GRANT ALL PRIVILEGES ON DATABASE eternal_iot TO fadb;
+
+-- Database for Aaron Core (Central Homelab Orchestrator, DB/Storage Gateway & MQTT History)
+CREATE DATABASE aaron_core OWNER fadb;
+GRANT ALL PRIVILEGES ON DATABASE aaron_core TO fadb;

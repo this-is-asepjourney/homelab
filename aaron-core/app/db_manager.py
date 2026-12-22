@@ -1,0 +1,626 @@
+import json
+import logging
+import re
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+
+from .config import settings
+
+logger = logging.getLogger("aaron.db")
+
+try:
+    import psycopg2
+    import psycopg2.extras
+except ImportError:
+    psycopg2 = None  # type: ignore
+
+try:
+    import pymysql
+except ImportError:
+    pymysql = None  # type: ignore
+
+try:
+    import redis as redis_lib
+except ImportError:
+    redis_lib = None  # type: ignore
+
+
+SAFE_IDENT_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]{0,62}$")
+
+SEED_SERVICES: List[Dict[str, Any]] = [
+    {"slug": "aaron-core", "name": "Aaron Core", "category": "orchestrator", "description": "Sang Jenius sistem penghubung semua komponen, database, storage & event homelab", "internal_url": "http://aaron-core:8090", "local_domain": "aaron.homelab", "public_domain": "aaron.homelabfa.com", "port": 8090, "protocol": "http", "health_endpoint": "http://aaron-core:8090/api/health", "container_name": "aaron-core", "managed_by": "docker-compose"},
+    {"slug": "postgres", "name": "PostgreSQL 16", "category": "core-db", "description": "Database relasional utama (aaron_core, eternal_iot, nextcloud, pap_core, psm, fadb)", "internal_url": "postgres:5432", "local_domain": "", "public_domain": "", "port": 5432, "protocol": "tcp", "health_endpoint": "", "container_name": "postgres", "managed_by": "docker-compose"},
+    {"slug": "mysql", "name": "MySQL 8.4", "category": "core-db", "description": "Database relasional aplikasi web (fadb)", "internal_url": "mysql:3306", "local_domain": "", "public_domain": "", "port": 3306, "protocol": "tcp", "health_endpoint": "", "container_name": "mysql", "managed_by": "docker-compose"},
+    {"slug": "redis", "name": "Redis 7", "category": "core-db", "description": "In-memory cache, session store & Aaron live event bus", "internal_url": "redis:6379", "local_domain": "", "public_domain": "", "port": 6379, "protocol": "tcp", "health_endpoint": "", "container_name": "redis", "managed_by": "docker-compose"},
+    {"slug": "minio", "name": "MinIO / Silo S3", "category": "storage", "description": "Object storage S3 terpusat (aaron-core, backups, images, stock-umkm, homelab-storage)", "internal_url": "http://minio:9000", "local_domain": "minio.homelab", "public_domain": "minio.homelabfa.com", "port": 9000, "protocol": "http", "health_endpoint": "http://minio:9000/minio/health/live", "container_name": "minio", "managed_by": "docker-compose"},
+    {"slug": "nextcloud", "name": "Nextcloud", "category": "storage", "description": "Personal cloud drive & kolaborasi file", "internal_url": "http://nextcloud:80", "local_domain": "nextcloud.homelab", "public_domain": "cloud.homelabfa.com", "port": 8085, "protocol": "http", "health_endpoint": "http://nextcloud:80/status.php", "container_name": "nextcloud", "managed_by": "docker-compose"},
+    {"slug": "mosquitto", "name": "Eclipse Mosquitto", "category": "iot", "description": "MQTT Broker utama untuk Eternal IoT & PT Industrial Collector", "internal_url": "mosquitto:1883", "local_domain": "", "public_domain": "", "port": 1883, "protocol": "tcp", "health_endpoint": "", "container_name": "mosquitto", "managed_by": "docker-compose"},
+    {"slug": "telegraf", "name": "Telegraf Agent", "category": "iot", "description": "MQTT-to-Prometheus telemetry collector", "internal_url": "http://telegraf:9273", "local_domain": "", "public_domain": "", "port": 9273, "protocol": "http", "health_endpoint": "http://telegraf:9273/metrics", "container_name": "telegraf", "managed_by": "docker-compose"},
+    {"slug": "nodered", "name": "Node-RED & IoT Dashboards", "category": "iot", "description": "Flow automation, Eternal IoT & PT Industrial dashboards", "internal_url": "http://nodered:1880", "local_domain": "nodered.homelab", "public_domain": "nodered.homelabfa.com", "port": 1880, "protocol": "http", "health_endpoint": "http://nodered:1880/api/dash/health", "container_name": "nodered", "managed_by": "docker-compose"},
+    {"slug": "prometheus", "name": "Prometheus", "category": "observability", "description": "Time-series metrics engine untuk server, container & IoT", "internal_url": "http://prometheus:9090", "local_domain": "prometheus.homelab", "public_domain": "prom.homelabfa.com", "port": 9090, "protocol": "http", "health_endpoint": "http://prometheus:9090/-/healthy", "container_name": "prometheus", "managed_by": "docker-compose"},
+    {"slug": "node-exporter", "name": "Node Exporter", "category": "observability", "description": "Linux host CPU, RAM, Disk & Network metrics", "internal_url": "http://node-exporter:9100", "local_domain": "", "public_domain": "", "port": 9100, "protocol": "http", "health_endpoint": "http://node-exporter:9100/metrics", "container_name": "node-exporter", "managed_by": "docker-compose"},
+    {"slug": "rapl-exporter", "name": "RAPL Power Exporter", "category": "observability", "description": "Sensor konsumsi daya listrik CPU (Watt) untuk kalkulasi PLN", "internal_url": "http://rapl-exporter:9112", "local_domain": "", "public_domain": "", "port": 9112, "protocol": "http", "health_endpoint": "http://rapl-exporter:9112/metrics", "container_name": "rapl-exporter", "managed_by": "docker-compose"},
+    {"slug": "cadvisor", "name": "cAdvisor", "category": "observability", "description": "Monitoring resource Docker containers", "internal_url": "http://cadvisor:8080", "local_domain": "cadvisor.homelab", "public_domain": "cadvisor.homelabfa.com", "port": 8081, "protocol": "http", "health_endpoint": "http://cadvisor:8080/healthz", "container_name": "cadvisor", "managed_by": "docker-compose"},
+    {"slug": "uptime-kuma", "name": "Uptime Kuma", "category": "observability", "description": "Status page & uptime monitoring", "internal_url": "http://uptime-kuma:3001", "local_domain": "kuma.homelab", "public_domain": "status.homelabfa.com", "port": 3001, "protocol": "http", "health_endpoint": "http://uptime-kuma:3001", "container_name": "uptime-kuma", "managed_by": "docker-compose"},
+    {"slug": "homelab-router", "name": "Nginx Homelab Router", "category": "ingress", "description": "Reverse proxy LAN & Tailscale (*.homelab)", "internal_url": "http://homelab-router:80", "local_domain": "homelab", "public_domain": "router.homelabfa.com", "port": 8088, "protocol": "http", "health_endpoint": "http://homelab-router:80", "container_name": "homelab_router", "managed_by": "docker-compose"},
+    {"slug": "homelab-dns", "name": "CoreDNS Local DNS", "category": "ingress", "description": "Local DNS resolver untuk domain *.homelab", "internal_url": "homelab-dns:53", "local_domain": "", "public_domain": "", "port": 53, "protocol": "udp", "health_endpoint": "", "container_name": "homelab_dns", "managed_by": "docker-compose"},
+    {"slug": "cloudflared", "name": "Cloudflare Tunnel", "category": "ingress", "description": "Zero-Trust public ingress untuk *.homelabfa.com", "internal_url": "", "local_domain": "", "public_domain": "homelabfa.com", "port": 0, "protocol": "tunnel", "health_endpoint": "", "container_name": "cloudflared", "managed_by": "docker-compose"},
+    {"slug": "financial-app", "name": "Financial App", "category": "web-app", "description": "Aplikasi manajemen keuangan pribadi", "internal_url": "http://host.docker.internal:3100", "local_domain": "financial-app.homelab", "public_domain": "finance.homelabfa.com", "port": 3100, "protocol": "http", "health_endpoint": "http://host.docker.internal:3100", "container_name": "", "managed_by": "host"},
+    {"slug": "stock-umkm", "name": "Stock UMKM", "category": "web-app", "description": "Aplikasi inventaris & stok UMKM (terhubung MinIO stock-umkm)", "internal_url": "http://host.docker.internal:3101", "local_domain": "stock-umkm.homelab", "public_domain": "stock.homelabfa.com", "port": 3101, "protocol": "http", "health_endpoint": "http://host.docker.internal:3101", "container_name": "", "managed_by": "host"},
+    {"slug": "archflow", "name": "ArchFlow", "category": "web-app", "description": "Aplikasi workflow & arsitektur sistem", "internal_url": "http://host.docker.internal:3103", "local_domain": "archflow.homelab", "public_domain": "archflow.homelabfa.com", "port": 3103, "protocol": "http", "health_endpoint": "http://host.docker.internal:3103", "container_name": "", "managed_by": "host"},
+    {"slug": "iot-device-registry", "name": "IoT Device Registry", "category": "web-app", "description": "Registry perangkat IoT & integrasi Eternal", "internal_url": "http://host.docker.internal:3104", "local_domain": "", "public_domain": "iot.homelabfa.com", "port": 3104, "protocol": "http", "health_endpoint": "http://host.docker.internal:3104", "container_name": "", "managed_by": "host"},
+    {"slug": "tio-dashboard", "name": "TIO Dashboard", "category": "web-app", "description": "Frontend dashboard TIO", "internal_url": "http://host.docker.internal:3010", "local_domain": "", "public_domain": "tio.homelabfa.com", "port": 3010, "protocol": "http", "health_endpoint": "http://host.docker.internal:3010", "container_name": "", "managed_by": "host"},
+    {"slug": "tio-api", "name": "TIO Backend API", "category": "web-app", "description": "Backend API service TIO", "internal_url": "http://host.docker.internal:8010", "local_domain": "", "public_domain": "tio-api.homelabfa.com", "port": 8010, "protocol": "http", "health_endpoint": "http://host.docker.internal:8010", "container_name": "", "managed_by": "host"},
+    {"slug": "dozzle", "name": "Dozzle Logs", "category": "observability", "description": "Real-time Docker container log viewer", "internal_url": "http://host.docker.internal:8095", "local_domain": "", "public_domain": "logs.homelabfa.com", "port": 8095, "protocol": "http", "health_endpoint": "http://host.docker.internal:8095", "container_name": "", "managed_by": "host"},
+    {"slug": "coolify", "name": "Coolify Platform", "category": "web-app", "description": "Self-hosted PaaS deployment platform", "internal_url": "http://host.docker.internal:8000", "local_domain": "", "public_domain": "coolify.homelabfa.com", "port": 8000, "protocol": "http", "health_endpoint": "http://host.docker.internal:8000", "container_name": "", "managed_by": "coolify"},
+]
+
+
+class AaronDBManager:
+    """Unified Database Manager owned by Aaron Core (PostgreSQL, MySQL, Redis, SQLite)."""
+
+    def __init__(self) -> None:
+        self.backend: str = "sqlite"
+        self.pg_ready: bool = False
+        self._init_control_plane()
+
+    # ------------------------------------------------------------------
+    # Control-plane bootstrap (PostgreSQL primary, SQLite automatic fallback)
+    # ------------------------------------------------------------------
+    def _pg_connect(self, dbname: Optional[str] = None, autocommit: bool = False):
+        if psycopg2 is None:
+            raise RuntimeError("psycopg2 is not installed")
+        conn = psycopg2.connect(
+            host=settings.pg_host,
+            port=settings.pg_port,
+            user=settings.pg_user,
+            password=settings.pg_password,
+            dbname=dbname or settings.pg_db,
+            connect_timeout=4,
+        )
+        conn.autocommit = autocommit
+        return conn
+
+    def _sqlite_connect(self) -> sqlite3.Connection:
+        settings.fallback_sqlite_path.parent.mkdir(parents=True, exist_ok=True)
+        conn = sqlite3.connect(str(settings.fallback_sqlite_path), check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def _init_control_plane(self) -> None:
+        # Try PostgreSQL first
+        if psycopg2 is not None:
+            try:
+                # Ensure aaron_core database exists
+                admin_conn = self._pg_connect(dbname="postgres", autocommit=True)
+                try:
+                    with admin_conn.cursor() as cur:
+                        cur.execute("SELECT 1 FROM pg_database WHERE datname = %s", (settings.pg_db,))
+                        if not cur.fetchone():
+                            cur.execute(f'CREATE DATABASE "{settings.pg_db}" OWNER "{settings.pg_user}"')
+                finally:
+                    admin_conn.close()
+
+                conn = self._pg_connect(dbname=settings.pg_db, autocommit=True)
+                try:
+                    self._bootstrap_pg_schema(conn)
+                finally:
+                    conn.close()
+                self.backend = "postgresql"
+                self.pg_ready = True
+                logger.info("Aaron Core control-plane connected to PostgreSQL (%s/%s)", settings.pg_host, settings.pg_db)
+                return
+            except Exception as exc:
+                logger.warning("PostgreSQL unavailable (%s); using local SQLite control-plane fallback.", exc)
+
+        # Fallback to local SQLite
+        conn = self._sqlite_connect()
+        try:
+            self._bootstrap_sqlite_schema(conn)
+        finally:
+            conn.close()
+        self.backend = "sqlite"
+        self.pg_ready = False
+
+    def _bootstrap_pg_schema(self, conn) -> None:
+        with conn.cursor() as cur:
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS aaron_services (
+                    id SERIAL PRIMARY KEY,
+                    slug VARCHAR(64) NOT NULL UNIQUE,
+                    name VARCHAR(120) NOT NULL,
+                    category VARCHAR(32) NOT NULL DEFAULT 'web-app',
+                    description TEXT DEFAULT '',
+                    internal_url VARCHAR(255) DEFAULT '',
+                    local_domain VARCHAR(255) DEFAULT '',
+                    public_domain VARCHAR(255) DEFAULT '',
+                    port INT DEFAULT NULL,
+                    protocol VARCHAR(24) DEFAULT 'http',
+                    health_endpoint VARCHAR(255) DEFAULT '',
+                    container_name VARCHAR(120) DEFAULT '',
+                    managed_by VARCHAR(32) DEFAULT 'docker-compose',
+                    status VARCHAR(24) DEFAULT 'unknown',
+                    latency_ms REAL DEFAULT NULL,
+                    is_enabled BOOLEAN DEFAULT TRUE,
+                    metadata JSONB DEFAULT '{}'::jsonb,
+                    last_checked_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+                    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS aaron_mqtt_logs (
+                    id BIGSERIAL PRIMARY KEY,
+                    source_group VARCHAR(32) NOT NULL DEFAULT 'general',
+                    topic VARCHAR(255) NOT NULL,
+                    device_id VARCHAR(128) DEFAULT '-',
+                    event_type VARCHAR(64) DEFAULT 'telemetry',
+                    payload_json JSONB DEFAULT NULL,
+                    payload_raw TEXT DEFAULT '',
+                    qos SMALLINT DEFAULT 0,
+                    retained BOOLEAN DEFAULT FALSE,
+                    received_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS aaron_storage_backups (
+                    id SERIAL PRIMARY KEY,
+                    backup_type VARCHAR(32) NOT NULL,
+                    target_name VARCHAR(128) NOT NULL,
+                    bucket_name VARCHAR(128) DEFAULT 'backups',
+                    object_key VARCHAR(255) NOT NULL,
+                    size_bytes BIGINT DEFAULT 0,
+                    status VARCHAR(24) DEFAULT 'completed',
+                    notes TEXT DEFAULT '',
+                    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS aaron_events (
+                    id BIGSERIAL PRIMARY KEY,
+                    level VARCHAR(16) NOT NULL DEFAULT 'info',
+                    source VARCHAR(64) NOT NULL DEFAULT 'aaron-core',
+                    event_type VARCHAR(64) NOT NULL,
+                    message TEXT NOT NULL,
+                    details JSONB DEFAULT '{}'::jsonb,
+                    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS idx_aaron_mqtt_logs_time ON aaron_mqtt_logs(received_at DESC);
+                CREATE INDEX IF NOT EXISTS idx_aaron_mqtt_logs_group_time ON aaron_mqtt_logs(source_group, received_at DESC);
+            """)
+            for svc in SEED_SERVICES:
+                cur.execute(
+                    """
+                    INSERT INTO aaron_services (slug, name, category, description, internal_url, local_domain, public_domain, port, protocol, health_endpoint, container_name, managed_by)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+                    ON CONFLICT (slug) DO NOTHING
+                    """,
+                    (
+                        svc["slug"], svc["name"], svc["category"], svc["description"],
+                        svc["internal_url"], svc["local_domain"], svc["public_domain"],
+                        svc["port"], svc["protocol"], svc["health_endpoint"],
+                        svc["container_name"], svc["managed_by"],
+                    ),
+                )
+
+    def _bootstrap_sqlite_schema(self, conn: sqlite3.Connection) -> None:
+        conn.executescript("""
+            CREATE TABLE IF NOT EXISTS aaron_services (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                slug TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                category TEXT NOT NULL DEFAULT 'web-app',
+                description TEXT DEFAULT '',
+                internal_url TEXT DEFAULT '',
+                local_domain TEXT DEFAULT '',
+                public_domain TEXT DEFAULT '',
+                port INTEGER DEFAULT NULL,
+                protocol TEXT DEFAULT 'http',
+                health_endpoint TEXT DEFAULT '',
+                container_name TEXT DEFAULT '',
+                managed_by TEXT DEFAULT 'docker-compose',
+                status TEXT DEFAULT 'unknown',
+                latency_ms REAL DEFAULT NULL,
+                is_enabled INTEGER DEFAULT 1,
+                metadata TEXT DEFAULT '{}',
+                last_checked_at TEXT DEFAULT NULL,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS aaron_mqtt_logs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                source_group TEXT NOT NULL DEFAULT 'general',
+                topic TEXT NOT NULL,
+                device_id TEXT DEFAULT '-',
+                event_type TEXT DEFAULT 'telemetry',
+                payload_json TEXT DEFAULT NULL,
+                payload_raw TEXT DEFAULT '',
+                qos INTEGER DEFAULT 0,
+                retained INTEGER DEFAULT 0,
+                received_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS aaron_storage_backups (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                backup_type TEXT NOT NULL,
+                target_name TEXT NOT NULL,
+                bucket_name TEXT DEFAULT 'backups',
+                object_key TEXT NOT NULL,
+                size_bytes INTEGER DEFAULT 0,
+                status TEXT DEFAULT 'completed',
+                notes TEXT DEFAULT '',
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS aaron_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                level TEXT NOT NULL DEFAULT 'info',
+                source TEXT NOT NULL DEFAULT 'aaron-core',
+                event_type TEXT NOT NULL,
+                message TEXT NOT NULL,
+                details TEXT DEFAULT '{}',
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_aaron_mqtt_logs_time ON aaron_mqtt_logs(received_at DESC);
+        """)
+        for svc in SEED_SERVICES:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO aaron_services
+                (slug, name, category, description, internal_url, local_domain, public_domain, port, protocol, health_endpoint, container_name, managed_by)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    svc["slug"], svc["name"], svc["category"], svc["description"],
+                    svc["internal_url"], svc["local_domain"], svc["public_domain"],
+                    svc["port"], svc["protocol"], svc["health_endpoint"],
+                    svc["container_name"], svc["managed_by"],
+                ),
+            )
+        conn.commit()
+
+    # ------------------------------------------------------------------
+    # Control-plane CRUD helpers
+    # ------------------------------------------------------------------
+    def _serialize_row(self, row: Dict[str, Any]) -> Dict[str, Any]:
+        out: Dict[str, Any] = {}
+        for k, v in row.items():
+            if isinstance(v, datetime):
+                out[k] = v.isoformat()
+            else:
+                out[k] = v
+        return out
+
+    def query_all(self, sql_pg: str, sql_sqlite: str, params: Tuple[Any, ...] = ()) -> List[Dict[str, Any]]:
+        if self.backend == "postgresql":
+            conn = self._pg_connect()
+            try:
+                with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                    cur.execute(sql_pg, params)
+                    return [self._serialize_row(dict(r)) for r in cur.fetchall()]
+            finally:
+                conn.close()
+        conn = self._sqlite_connect()
+        try:
+            rows = conn.execute(sql_sqlite, params).fetchall()
+            return [self._serialize_row(dict(r)) for r in rows]
+        finally:
+            conn.close()
+
+    def execute(self, sql_pg: str, sql_sqlite: str, params: Tuple[Any, ...] = ()) -> None:
+        if self.backend == "postgresql":
+            conn = self._pg_connect(autocommit=True)
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(sql_pg, params)
+            finally:
+                conn.close()
+            return
+        conn = self._sqlite_connect()
+        try:
+            conn.execute(sql_sqlite, params)
+            conn.commit()
+        finally:
+            conn.close()
+
+    def record_event(self, level: str, source: str, event_type: str, message: str, details: Optional[Dict[str, Any]] = None) -> None:
+        payload = json.dumps(details or {}, ensure_ascii=False)
+        try:
+            self.execute(
+                "INSERT INTO aaron_events (level, source, event_type, message, details) VALUES (%s,%s,%s,%s,%s::jsonb)",
+                "INSERT INTO aaron_events (level, source, event_type, message, details) VALUES (?,?,?,?,?)",
+                (level, source, event_type, message, payload),
+            )
+        except Exception as exc:
+            logger.debug("Failed to record event: %s", exc)
+
+    def get_events(self, limit: int = 50) -> List[Dict[str, Any]]:
+        return self.query_all(
+            "SELECT * FROM aaron_events ORDER BY created_at DESC LIMIT %s",
+            "SELECT * FROM aaron_events ORDER BY created_at DESC LIMIT ?",
+            (limit,),
+        )
+
+    # ------------------------------------------------------------------
+    # MQTT History Persistence
+    # ------------------------------------------------------------------
+    def insert_mqtt_log(
+        self,
+        source_group: str,
+        topic: str,
+        device_id: str,
+        event_type: str,
+        payload_obj: Any,
+        payload_raw: str,
+        qos: int = 0,
+        retained: bool = False,
+    ) -> None:
+        json_str = json.dumps(payload_obj, ensure_ascii=False) if isinstance(payload_obj, (dict, list)) else None
+        self.execute(
+            """
+            INSERT INTO aaron_mqtt_logs (source_group, topic, device_id, event_type, payload_json, payload_raw, qos, retained)
+            VALUES (%s,%s,%s,%s,%s::jsonb,%s,%s,%s)
+            """,
+            """
+            INSERT INTO aaron_mqtt_logs (source_group, topic, device_id, event_type, payload_json, payload_raw, qos, retained)
+            VALUES (?,?,?,?,?,?,?,?)
+            """,
+            (source_group, topic, device_id, event_type, json_str, payload_raw[:4000], qos, int(retained) if self.backend == "sqlite" else retained),
+        )
+
+    def query_mqtt_logs(
+        self,
+        source_group: Optional[str] = None,
+        topic_filter: Optional[str] = None,
+        device_id: Optional[str] = None,
+        limit: int = 100,
+    ) -> List[Dict[str, Any]]:
+        clauses_pg: List[str] = []
+        clauses_sq: List[str] = []
+        params: List[Any] = []
+
+        if source_group and source_group != "all":
+            clauses_pg.append("source_group = %s")
+            clauses_sq.append("source_group = ?")
+            params.append(source_group)
+        if topic_filter:
+            clauses_pg.append("topic ILIKE %s")
+            clauses_sq.append("topic LIKE ?")
+            params.append(f"%{topic_filter}%")
+        if device_id:
+            clauses_pg.append("device_id ILIKE %s")
+            clauses_sq.append("device_id LIKE ?")
+            params.append(f"%{device_id}%")
+
+        where_pg = f"WHERE {' AND '.join(clauses_pg)}" if clauses_pg else ""
+        where_sq = f"WHERE {' AND '.join(clauses_sq)}" if clauses_sq else ""
+        params.append(max(1, min(limit, 500)))
+
+        rows = self.query_all(
+            f"SELECT id, source_group, topic, device_id, event_type, payload_json, payload_raw, qos, retained, received_at FROM aaron_mqtt_logs {where_pg} ORDER BY received_at DESC LIMIT %s",
+            f"SELECT id, source_group, topic, device_id, event_type, payload_json, payload_raw, qos, retained, received_at FROM aaron_mqtt_logs {where_sq} ORDER BY received_at DESC LIMIT ?",
+            tuple(params),
+        )
+        for row in rows:
+            if isinstance(row.get("payload_json"), str):
+                try:
+                    row["payload_json"] = json.loads(row["payload_json"])
+                except Exception:
+                    pass
+        return rows
+
+    def mqtt_log_stats(self) -> Dict[str, Any]:
+        rows = self.query_all(
+            "SELECT source_group, COUNT(*) AS total, MAX(received_at) AS last_at FROM aaron_mqtt_logs GROUP BY source_group",
+            "SELECT source_group, COUNT(*) AS total, MAX(received_at) AS last_at FROM aaron_mqtt_logs GROUP BY source_group",
+        )
+        total = sum(int(r.get("total", 0)) for r in rows)
+        return {"total_logs": total, "by_group": rows}
+
+    # ------------------------------------------------------------------
+    # Multi-Engine Database Introspection & Management (Aaron takes over)
+    # ------------------------------------------------------------------
+    def inspect_all_engines(self) -> Dict[str, Any]:
+        return {
+            "control_plane_backend": self.backend,
+            "postgresql": self._inspect_postgres(),
+            "mysql": self._inspect_mysql(),
+            "redis": self._inspect_redis(),
+            "sqlite_legacy": self._inspect_legacy_sqlite(),
+            "checked_at": datetime.now(timezone.utc).isoformat(),
+        }
+
+    def _inspect_postgres(self) -> Dict[str, Any]:
+        if psycopg2 is None:
+            return {"status": "unavailable", "error": "psycopg2 driver not installed", "databases": []}
+        try:
+            conn = self._pg_connect(dbname="postgres")
+            try:
+                with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                    cur.execute("SELECT version() AS ver;")
+                    ver = cur.fetchone()["ver"]
+                    cur.execute("""
+                        SELECT d.datname AS name,
+                               pg_database_size(d.datname) AS size_bytes,
+                               (SELECT count(*) FROM pg_stat_activity a WHERE a.datname = d.datname) AS connections
+                        FROM pg_database d
+                        WHERE d.datistemplate = false
+                        ORDER BY d.datname;
+                    """)
+                    dbs = [dict(r) for r in cur.fetchall()]
+                return {
+                    "status": "online",
+                    "host": f"{settings.pg_host}:{settings.pg_port}",
+                    "version": ver.split(",")[0],
+                    "databases": dbs,
+                    "total_size_bytes": sum(int(d.get("size_bytes") or 0) for d in dbs),
+                }
+            finally:
+                conn.close()
+        except Exception as exc:
+            return {"status": "offline", "host": f"{settings.pg_host}:{settings.pg_port}", "error": str(exc), "databases": []}
+
+    def _inspect_mysql(self) -> Dict[str, Any]:
+        if pymysql is None:
+            return {"status": "unavailable", "error": "pymysql driver not installed", "databases": []}
+        try:
+            user = "root" if settings.mysql_root_password else settings.mysql_user
+            password = settings.mysql_root_password or settings.mysql_password
+            conn = pymysql.connect(
+                host=settings.mysql_host,
+                port=settings.mysql_port,
+                user=user,
+                password=password,
+                connect_timeout=4,
+                cursorclass=pymysql.cursors.DictCursor,
+            )
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT VERSION() AS ver;")
+                    ver = cur.fetchone()["ver"]
+                    cur.execute("""
+                        SELECT table_schema AS name,
+                               COUNT(*) AS table_count,
+                               COALESCE(SUM(data_length + index_length), 0) AS size_bytes
+                        FROM information_schema.tables
+                        WHERE table_schema NOT IN ('information_schema', 'performance_schema', 'mysql', 'sys')
+                        GROUP BY table_schema
+                        ORDER BY table_schema;
+                    """)
+                    dbs = [dict(r) for r in cur.fetchall()]
+                    if not dbs:
+                        cur.execute("SHOW DATABASES;")
+                        for row in cur.fetchall():
+                            nm = list(row.values())[0]
+                            if nm not in ("information_schema", "performance_schema", "mysql", "sys"):
+                                dbs.append({"name": nm, "table_count": 0, "size_bytes": 0})
+                return {
+                    "status": "online",
+                    "host": f"{settings.mysql_host}:{settings.mysql_port}",
+                    "version": f"MySQL {ver}",
+                    "databases": dbs,
+                    "total_size_bytes": sum(int(d.get("size_bytes") or 0) for d in dbs),
+                }
+            finally:
+                conn.close()
+        except Exception as exc:
+            return {"status": "offline", "host": f"{settings.mysql_host}:{settings.mysql_port}", "error": str(exc), "databases": []}
+
+    def _inspect_redis(self) -> Dict[str, Any]:
+        if redis_lib is None:
+            return {"status": "unavailable", "error": "redis driver not installed"}
+        try:
+            client = redis_lib.Redis(host=settings.redis_host, port=settings.redis_port, socket_connect_timeout=3)
+            info = client.info()
+            return {
+                "status": "online",
+                "host": f"{settings.redis_host}:{settings.redis_port}",
+                "version": f"Redis {info.get('redis_version', '?')}",
+                "used_memory_bytes": int(info.get("used_memory", 0)),
+                "used_memory_human": info.get("used_memory_human", "0B"),
+                "connected_clients": int(info.get("connected_clients", 0)),
+                "uptime_sec": int(info.get("uptime_in_seconds", 0)),
+                "db0_keys": int((info.get("db0") or {}).get("keys", 0)) if isinstance(info.get("db0"), dict) else 0,
+            }
+        except Exception as exc:
+            return {"status": "offline", "host": f"{settings.redis_host}:{settings.redis_port}", "error": str(exc)}
+
+    def _inspect_legacy_sqlite(self) -> Dict[str, Any]:
+        path: Path = settings.legacy_psm_db
+        if not path.exists():
+            return {"status": "not_found", "path": str(path), "tables": []}
+        try:
+            conn = sqlite3.connect(str(path))
+            try:
+                tbls = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").fetchall()]
+                details = []
+                for t in tbls:
+                    if SAFE_IDENT_RE.match(t):
+                        cnt = conn.execute(f'SELECT COUNT(*) FROM "{t}"').fetchone()[0]
+                        details.append({"table": t, "rows": int(cnt)})
+                return {
+                    "status": "online",
+                    "path": str(path),
+                    "size_bytes": path.stat().st_size,
+                    "table_count": len(details),
+                    "tables": details,
+                }
+            finally:
+                conn.close()
+        except Exception as exc:
+            return {"status": "error", "path": str(path), "error": str(exc), "tables": []}
+
+    def list_tables(self, engine: str, db_name: str) -> List[Dict[str, Any]]:
+        if engine == "postgresql":
+            if not SAFE_IDENT_RE.match(db_name):
+                raise ValueError("Invalid database name")
+            conn = self._pg_connect(dbname=db_name)
+            try:
+                with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                    cur.execute("""
+                        SELECT tablename AS table_name,
+                               pg_total_relation_size(quote_ident(schemaname) || '.' || quote_ident(tablename)) AS size_bytes
+                        FROM pg_tables
+                        WHERE schemaname = 'public'
+                        ORDER BY tablename;
+                    """)
+                    return [dict(r) for r in cur.fetchall()]
+            finally:
+                conn.close()
+        if engine == "mysql":
+            if not SAFE_IDENT_RE.match(db_name):
+                raise ValueError("Invalid database name")
+            user = "root" if settings.mysql_root_password else settings.mysql_user
+            password = settings.mysql_root_password or settings.mysql_password
+            conn = pymysql.connect(host=settings.mysql_host, port=settings.mysql_port, user=user, password=password, database=db_name, connect_timeout=4, cursorclass=pymysql.cursors.DictCursor)
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("""
+                        SELECT table_name, table_rows AS rows, (data_length + index_length) AS size_bytes
+                        FROM information_schema.tables
+                        WHERE table_schema = %s
+                        ORDER BY table_name;
+                    """, (db_name,))
+                    return [dict(r) for r in cur.fetchall()]
+            finally:
+                conn.close()
+        if engine == "sqlite":
+            info = self._inspect_legacy_sqlite()
+            return [{"table_name": t["table"], "rows": t["rows"], "size_bytes": 0} for t in info.get("tables", [])]
+        raise ValueError(f"Unsupported engine: {engine}")
+
+    def create_database(self, engine: str, db_name: str) -> Dict[str, Any]:
+        if not SAFE_IDENT_RE.match(db_name):
+            raise ValueError("Nama database hanya boleh huruf, angka, dan underscore (tanpa spasi).")
+        if engine == "postgresql":
+            conn = self._pg_connect(dbname="postgres", autocommit=True)
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("SELECT 1 FROM pg_database WHERE datname = %s", (db_name,))
+                    if cur.fetchone():
+                        return {"created": False, "message": f"Database PostgreSQL '{db_name}' sudah ada."}
+                    cur.execute(f'CREATE DATABASE "{db_name}" OWNER "{settings.pg_user}"')
+            finally:
+                conn.close()
+            self.record_event("action", "db-manager", "db_created", f"Created PostgreSQL database '{db_name}'")
+            return {"created": True, "engine": "postgresql", "database": db_name}
+        if engine == "mysql":
+            user = "root" if settings.mysql_root_password else settings.mysql_user
+            password = settings.mysql_root_password or settings.mysql_password
+            conn = pymysql.connect(host=settings.mysql_host, port=settings.mysql_port, user=user, password=password, autocommit=True, connect_timeout=4)
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(f"CREATE DATABASE IF NOT EXISTS `{db_name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;")
+            finally:
+                conn.close()
+            self.record_event("action", "db-manager", "db_created", f"Created MySQL database '{db_name}'")
+            return {"created": True, "engine": "mysql", "database": db_name}
+        raise ValueError(f"Engine tidak mendukung pembuatan database otomatis: {engine}")
+
+    def record_backup(self, backup_type: str, target_name: str, bucket_name: str, object_key: str, size_bytes: int, notes: str = "") -> None:
+        self.execute(
+            "INSERT INTO aaron_storage_backups (backup_type, target_name, bucket_name, object_key, size_bytes, status, notes) VALUES (%s,%s,%s,%s,%s,'completed',%s)",
+            "INSERT INTO aaron_storage_backups (backup_type, target_name, bucket_name, object_key, size_bytes, status, notes) VALUES (?,?,?,?,?,'completed',?)",
+            (backup_type, target_name, bucket_name, object_key, size_bytes, notes),
+        )
+
+    def list_backups(self, limit: int = 30) -> List[Dict[str, Any]]:
+        return self.query_all(
+            "SELECT * FROM aaron_storage_backups ORDER BY created_at DESC LIMIT %s",
+            "SELECT * FROM aaron_storage_backups ORDER BY created_at DESC LIMIT ?",
+            (limit,),
+        )
