@@ -181,6 +181,28 @@ class AaronDBManager:
                     details JSONB DEFAULT '{}'::jsonb,
                     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
                 );
+                CREATE TABLE IF NOT EXISTS aaron_rules (
+                    id SERIAL PRIMARY KEY,
+                    name VARCHAR(120) NOT NULL UNIQUE,
+                    source_group VARCHAR(32) NOT NULL DEFAULT 'all',
+                    topic_contains VARCHAR(128) DEFAULT '',
+                    field_name VARCHAR(64) NOT NULL,
+                    operator VARCHAR(16) NOT NULL DEFAULT '>',
+                    threshold VARCHAR(128) NOT NULL,
+                    action_notify BOOLEAN DEFAULT TRUE,
+                    action_mqtt_topic VARCHAR(255) DEFAULT '',
+                    action_mqtt_payload TEXT DEFAULT '',
+                    cooldown_sec INT DEFAULT 300,
+                    is_enabled BOOLEAN DEFAULT TRUE,
+                    trigger_count INT DEFAULT 0,
+                    last_triggered_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+                    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+                );
+                INSERT INTO aaron_rules (name, source_group, topic_contains, field_name, operator, threshold, action_notify, cooldown_sec, is_enabled)
+                VALUES
+                  ('Eternal Suhu Tinggi (>35C)', 'eternal', '', 'temperature_c', '>', '35', TRUE, 300, TRUE),
+                  ('PT Industrial Conflict Alert', 'pt', 'alert', 'alert_type', '!=', '', TRUE, 300, TRUE)
+                ON CONFLICT (name) DO NOTHING;
                 CREATE INDEX IF NOT EXISTS idx_aaron_mqtt_logs_time ON aaron_mqtt_logs(received_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_aaron_mqtt_logs_group_time ON aaron_mqtt_logs(source_group, received_at DESC);
             """)
@@ -255,6 +277,27 @@ class AaronDBManager:
                 details TEXT DEFAULT '{}',
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             );
+            CREATE TABLE IF NOT EXISTS aaron_rules (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL UNIQUE,
+                source_group TEXT NOT NULL DEFAULT 'all',
+                topic_contains TEXT DEFAULT '',
+                field_name TEXT NOT NULL,
+                operator TEXT NOT NULL DEFAULT '>',
+                threshold TEXT NOT NULL,
+                action_notify INTEGER DEFAULT 1,
+                action_mqtt_topic TEXT DEFAULT '',
+                action_mqtt_payload TEXT DEFAULT '',
+                cooldown_sec INTEGER DEFAULT 300,
+                is_enabled INTEGER DEFAULT 1,
+                trigger_count INTEGER DEFAULT 0,
+                last_triggered_at TEXT DEFAULT NULL,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            INSERT OR IGNORE INTO aaron_rules (name, source_group, topic_contains, field_name, operator, threshold, action_notify, cooldown_sec, is_enabled)
+            VALUES
+              ('Eternal Suhu Tinggi (>35C)', 'eternal', '', 'temperature_c', '>', '35', 1, 300, 1),
+              ('PT Industrial Conflict Alert', 'pt', 'alert', 'alert_type', '!=', '', 1, 300, 1);
             CREATE INDEX IF NOT EXISTS idx_aaron_mqtt_logs_time ON aaron_mqtt_logs(received_at DESC);
         """)
         for svc in SEED_SERVICES:
@@ -624,3 +667,148 @@ class AaronDBManager:
             "SELECT * FROM aaron_storage_backups ORDER BY created_at DESC LIMIT ?",
             (limit,),
         )
+
+    # ------------------------------------------------------------------
+    # Tahap 2: Safe Read-Only SQL Query Runner & psm.db Migration Bridge
+    # ------------------------------------------------------------------
+    def run_readonly_query(self, engine: str, db_name: str, sql: str, max_rows: int = 200) -> Dict[str, Any]:
+        cleaned = (sql or "").strip().rstrip(";")
+        if not cleaned:
+            raise ValueError("Query SQL tidak boleh kosong.")
+        if ";" in cleaned:
+            raise ValueError("Multi-statement SQL tidak diperbolehkan.")
+        upper = cleaned.upper()
+        if not upper.startswith(("SELECT", "SHOW", "EXPLAIN", "WITH", "PRAGMA")):
+            raise ValueError("Hanya query read-only (SELECT, SHOW, EXPLAIN, WITH) yang diizinkan.")
+        forbidden = re.compile(r"\b(INSERT|UPDATE|DELETE|DROP|ALTER|TRUNCATE|GRANT|REVOKE|CREATE|COPY|ATTACH|DETACH)\b", re.IGNORECASE)
+        if forbidden.search(cleaned):
+            raise ValueError("Kata kunci mutasi terdeteksi — query ditolak demi keamanan.")
+
+        cap = max(1, min(max_rows, 200))
+        columns: List[str] = []
+        rows: List[Dict[str, Any]] = []
+
+        if engine == "postgresql":
+            if not SAFE_IDENT_RE.match(db_name):
+                raise ValueError("Nama database PostgreSQL tidak valid.")
+            conn = self._pg_connect(dbname=db_name)
+            try:
+                conn.set_session(readonly=True, autocommit=True)
+                with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                    cur.execute(cleaned)
+                    fetched = cur.fetchmany(cap)
+                    columns = [desc[0] for desc in (cur.description or [])]
+                    rows = [self._serialize_row(dict(r)) for r in fetched]
+            finally:
+                conn.close()
+        elif engine == "mysql":
+            if not SAFE_IDENT_RE.match(db_name):
+                raise ValueError("Nama database MySQL tidak valid.")
+            user = "root" if settings.mysql_root_password else settings.mysql_user
+            password = settings.mysql_root_password or settings.mysql_password
+            conn = pymysql.connect(
+                host=settings.mysql_host, port=settings.mysql_port,
+                user=user, password=password, database=db_name,
+                connect_timeout=4, cursorclass=pymysql.cursors.DictCursor,
+            )
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(cleaned)
+                    fetched = cur.fetchmany(cap)
+                    columns = [desc[0] for desc in (cur.description or [])]
+                    rows = [self._serialize_row(dict(r)) for r in fetched]
+            finally:
+                conn.close()
+        elif engine == "sqlite":
+            path = settings.legacy_psm_db if db_name == "psm.db" else settings.fallback_sqlite_path
+            if not path.exists():
+                raise ValueError(f"File SQLite tidak ditemukan: {path}")
+            conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            conn.row_factory = sqlite3.Row
+            try:
+                cur = conn.execute(cleaned)
+                fetched = cur.fetchmany(cap)
+                columns = [desc[0] for desc in (cur.description or [])]
+                rows = [self._serialize_row(dict(r)) for r in fetched]
+            finally:
+                conn.close()
+        else:
+            raise ValueError(f"Engine tidak didukung: {engine}")
+
+        return {"engine": engine, "database": db_name, "columns": columns, "row_count": len(rows), "rows": rows}
+
+    def migrate_legacy_psm(self) -> Dict[str, Any]:
+        """Import legacy projects from psm.db into aaron_services safely (idempotent)."""
+        path = settings.legacy_psm_db
+        if not path.exists():
+            return {"ok": False, "imported_projects": 0, "message": f"File {path} tidak ditemukan."}
+        conn = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        conn.row_factory = sqlite3.Row
+        imported = 0
+        skipped = 0
+        try:
+            tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            if "projects" in tables:
+                for row in conn.execute("SELECT * FROM projects").fetchall():
+                    d = dict(row)
+                    raw_name = str(d.get("name") or d.get("slug") or "").strip()
+                    if not raw_name:
+                        continue
+                    slug = re.sub(r"[^a-z0-9-]+", "-", raw_name.lower()).strip("-")[:60]
+                    if not slug:
+                        continue
+                    port = d.get("port") or d.get("exposed_port")
+                    domain = str(d.get("domain") or d.get("local_domain") or "").strip()
+                    desc = str(d.get("description") or f"Migrated from legacy psm.db ({raw_name})").strip()
+                    internal = f"http://host.docker.internal:{port}" if port else ""
+                    existing = self.query_all(
+                        "SELECT slug FROM aaron_services WHERE slug = %s",
+                        "SELECT slug FROM aaron_services WHERE slug = ?",
+                        (slug,),
+                    )
+                    if existing:
+                        skipped += 1
+                        continue
+                    self.execute(
+                        """
+                        INSERT INTO aaron_services (slug, name, category, description, internal_url, local_domain, port, protocol, health_endpoint, managed_by)
+                        VALUES (%s,%s,'web-app',%s,%s,%s,%s,'http',%s,'psm-migrated')
+                        ON CONFLICT (slug) DO NOTHING
+                        """,
+                        """
+                        INSERT OR IGNORE INTO aaron_services (slug, name, category, description, internal_url, local_domain, port, protocol, health_endpoint, managed_by)
+                        VALUES (?,?,'web-app',?,?,?,?,'http',?,'psm-migrated')
+                        """,
+                        (slug, raw_name, desc, internal, domain, port, internal),
+                    )
+                    imported += 1
+        finally:
+            conn.close()
+        self.record_event("action", "db-manager", "psm_migrated", f"Migrasi psm.db selesai: {imported} project baru, {skipped} sudah ada.")
+        return {"ok": True, "imported_projects": imported, "skipped_existing": skipped}
+
+    # ------------------------------------------------------------------
+    # Tahap 3: Auto-Retention & Pruning Log MQTT
+    # ------------------------------------------------------------------
+    def prune_old_mqtt_logs(self, retention_days: Optional[int] = None) -> Dict[str, Any]:
+        days = max(1, int(retention_days or settings.mqtt_retention_days))
+        deleted = 0
+        if self.backend == "postgresql":
+            conn = self._pg_connect(autocommit=True)
+            try:
+                with conn.cursor() as cur:
+                    cur.execute("DELETE FROM aaron_mqtt_logs WHERE received_at < NOW() - (%s || ' days')::interval", (str(days),))
+                    deleted = cur.rowcount
+            finally:
+                conn.close()
+        else:
+            conn = self._sqlite_connect()
+            try:
+                cur = conn.execute("DELETE FROM aaron_mqtt_logs WHERE received_at < datetime('now', ?)", (f"-{days} days",))
+                deleted = cur.rowcount
+                conn.commit()
+            finally:
+                conn.close()
+        if deleted > 0:
+            self.record_event("info", "db-manager", "mqtt_pruned", f"Auto-pruning menghapus {deleted} log MQTT lebih tua dari {days} hari.")
+        return {"ok": True, "retention_days": days, "deleted_rows": deleted}

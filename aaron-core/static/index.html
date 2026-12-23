@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AARON CORE — Sang Jenius Penghubung Homelab</title>
+  <title>AARON CORE v2.0 — Sang Jenius Penghubung Homelab</title>
   <style>
     :root {
       --bg: #060b16;
@@ -33,80 +33,59 @@
     }
     a { color: var(--blue); text-decoration: none; }
     a:hover { text-decoration: underline; }
-    code, pre {
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-      font-size: 12px;
-    }
-    code {
-      background: rgba(15, 23, 42, 0.9);
-      border: 1px solid var(--border);
-      padding: 1px 6px;
-      border-radius: 5px;
-      color: #bae6fd;
-    }
+    code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+    code { background: rgba(15, 23, 42, 0.9); border: 1px solid var(--border); padding: 1px 6px; border-radius: 5px; color: #bae6fd; }
 
-    /* Topbar */
     .topbar {
       position: sticky; top: 0; z-index: 50;
-      background: rgba(6, 11, 22, 0.92);
+      background: rgba(6, 11, 22, 0.94);
       backdrop-filter: blur(12px);
       border-bottom: 1px solid var(--border);
-      padding: 10px 18px;
+      padding: 9px 16px;
       display: flex; align-items: center; justify-content: space-between;
-      gap: 12px; flex-wrap: wrap;
+      gap: 10px; flex-wrap: wrap;
     }
-    .brand { display: flex; align-items: center; gap: 11px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
     .brand-logo {
-      width: 38px; height: 38px; border-radius: 11px;
-      display: grid; place-items: center; font-weight: 900; font-size: 18px;
-      color: #fff;
+      width: 36px; height: 36px; border-radius: 10px;
+      display: grid; place-items: center; font-weight: 900; font-size: 17px; color: #fff;
       background: linear-gradient(135deg, #0284c7, #7c3aed);
       box-shadow: 0 0 18px rgba(56, 189, 248, 0.35);
       border: 1px solid rgba(167, 139, 250, 0.55);
     }
-    .brand-title { font-weight: 800; font-size: 15.5px; color: #f8fafc; letter-spacing: 0.02em; }
+    .brand-title { font-weight: 800; font-size: 15px; color: #f8fafc; }
     .brand-sub { font-size: 11px; color: var(--muted); }
 
-    .nav-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .nav-tabs { display: flex; gap: 5px; flex-wrap: wrap; }
     .tab-btn {
-      border: 1px solid var(--border);
-      background: var(--panel);
-      color: var(--muted);
-      padding: 7px 13px;
-      border-radius: 9px;
-      cursor: pointer;
-      font-weight: 700; font-size: 12.5px;
+      border: 1px solid var(--border); background: var(--panel); color: var(--muted);
+      padding: 6px 11px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 12px;
       transition: all 0.15s ease;
     }
     .tab-btn:hover { color: #fff; border-color: var(--border-hi); }
     .tab-btn.active {
       background: linear-gradient(135deg, rgba(56,189,248,0.22), rgba(167,139,250,0.2));
-      border-color: rgba(56,189,248,0.65);
-      color: #fff;
-      box-shadow: 0 0 0 1px rgba(56,189,248,0.18);
+      border-color: rgba(56,189,248,0.65); color: #fff;
     }
 
-    .right-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .btn, input, select {
-      background: var(--input);
-      color: var(--text);
-      border: 1px solid var(--border-hi);
-      border-radius: 8px;
-      padding: 6px 10px;
-      font-size: 12.5px;
-      outline: none;
+    .right-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    .btn, input, select, textarea {
+      background: var(--input); color: var(--text); border: 1px solid var(--border-hi);
+      border-radius: 8px; padding: 6px 10px; font-size: 12.5px; outline: none;
     }
+    textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; width: 100%; resize: vertical; }
     .btn { cursor: pointer; font-weight: 600; transition: 0.15s; display: inline-flex; align-items: center; gap: 5px; }
     .btn:hover { border-color: var(--blue); color: #fff; }
     .btn-primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
     .btn-primary:hover { background: #0369a1; }
     .btn-purple { background: rgba(167,139,250,0.18); border-color: rgba(167,139,250,0.55); color: #ddd6fe; }
     .btn-emerald { background: rgba(16,185,129,0.18); border-color: rgba(16,185,129,0.55); color: #6ee7b7; }
+    .btn-amber { background: rgba(245,158,11,0.16); border-color: rgba(245,158,11,0.5); color: #fcd34d; }
     .btn-rose { background: rgba(244,63,94,0.16); border-color: rgba(244,63,94,0.5); color: #fda4af; }
 
     .pill {
       display: inline-flex; align-items: center; gap: 5px;
-      padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 700;
+      padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
       border: 1px solid var(--border); background: var(--panel); color: var(--muted);
     }
     .pill-ok { background: rgba(16,185,129,0.16); border-color: rgba(16,185,129,0.5); color: #6ee7b7; }
@@ -119,52 +98,35 @@
     .tab-view { display: none; }
     .tab-view.active { display: block; }
 
-    /* Cards & Grids */
     .kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
     .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-    .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
-    .grid-main-side { display: grid; grid-template-columns: 1.7fr 1fr; gap: 12px; }
+    .grid-main-side { display: grid; grid-template-columns: 1.65fr 1fr; gap: 12px; }
     @media (max-width: 1100px) {
       .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .grid-main-side, .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .grid-main-side, .grid-2 { grid-template-columns: 1fr; }
     }
 
-    .card {
-      background: var(--card);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 13px 15px;
-    }
-    .card-header {
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 8px; margin-bottom: 10px; flex-wrap: wrap;
-    }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 13px 15px; }
+    .card-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
     .card-title { font-weight: 800; font-size: 13.5px; color: #f8fafc; }
     .kpi-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; }
-    .kpi-val { font-size: 22px; font-weight: 800; color: #f8fafc; margin-top: 4px; }
+    .kpi-val { font-size: 21px; font-weight: 800; color: #f8fafc; margin-top: 4px; }
     .kpi-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
 
-    /* Table */
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
     th, td { padding: 8px 9px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
     th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; background: rgba(6, 11, 22, 0.55); }
     tr:hover td { background: rgba(56, 189, 248, 0.05); }
 
-    /* Garis Semut (Marching Ants) SVG Flow Canvas */
+    /* Garis Semut SVG Flow */
     .flow-wrap {
       background: radial-gradient(circle at 50% 35%, rgba(56, 189, 248, 0.08), rgba(6, 11, 22, 0.96) 72%);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      overflow: hidden;
-      position: relative;
+      border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
     }
     .flow-toolbar {
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 10px; flex-wrap: wrap;
-      padding: 10px 14px;
-      background: rgba(13, 21, 38, 0.9);
-      border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      padding: 10px 14px; background: rgba(13, 21, 38, 0.9); border-bottom: 1px solid var(--border);
     }
     .legend { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; font-size: 11.5px; color: var(--muted); }
     .legend-item { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; padding: 2px 7px; border-radius: 6px; border: 1px solid transparent; }
@@ -172,73 +134,56 @@
     .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
 
     svg#topologySvg { width: 100%; height: auto; display: block; min-height: 520px; }
-
-    /* Marching Ants Animation (Garis Semut) */
-    @keyframes marchingAnts {
-      from { stroke-dashoffset: 28; }
-      to   { stroke-dashoffset: 0; }
-    }
+    @keyframes marchingAnts { from { stroke-dashoffset: 28; } to { stroke-dashoffset: 0; } }
     .ant-line {
-      fill: none;
-      stroke-width: 2.3;
-      stroke-dasharray: 8 6;
-      stroke-linecap: round;
-      animation: marchingAnts 1.1s linear infinite;
-      opacity: 0.92;
-      transition: opacity 0.2s ease, stroke-width 0.2s ease;
+      fill: none; stroke-width: 2.3; stroke-dasharray: 8 6; stroke-linecap: round;
+      animation: marchingAnts 1.1s linear infinite; opacity: 0.92; transition: opacity 0.2s, stroke-width 0.2s;
     }
     .ant-line.speed-fast { animation-duration: 0.75s; }
     .ant-line.speed-normal { animation-duration: 1.25s; }
     .ant-line.speed-slow { animation-duration: 2.1s; }
     .ant-line.paused { animation-play-state: paused; }
     .ant-line.dimmed { opacity: 0.12; }
-    .ant-line-glow {
-      fill: none;
-      stroke-width: 6;
-      opacity: 0.14;
-      pointer-events: none;
-    }
+    .ant-line.pulse-hit { stroke-width: 4.2 !important; filter: drop-shadow(0 0 6px #10b981); }
+    .ant-line-glow { fill: none; stroke-width: 6; opacity: 0.14; pointer-events: none; }
 
     .node-group { cursor: pointer; }
-    .node-box {
-      fill: #0f192e;
-      stroke: #283c63;
-      stroke-width: 1.5;
-      rx: 11;
-      transition: stroke 0.15s, fill 0.15s;
-    }
-    .node-group:hover .node-box {
-      stroke: #38bdf8;
-      fill: #152340;
-    }
-    .node-box.featured {
-      fill: #18173b;
-      stroke: #a78bfa;
-      stroke-width: 2.4;
-      filter: drop-shadow(0 0 12px rgba(167, 139, 250, 0.45));
-    }
+    .node-box { fill: #0f192e; stroke: #283c63; stroke-width: 1.5; rx: 11; transition: stroke 0.15s, fill 0.15s; }
+    .node-group:hover .node-box { stroke: #38bdf8; fill: #152340; }
+    .node-box.featured { fill: #18173b; stroke: #a78bfa; stroke-width: 2.4; filter: drop-shadow(0 0 12px rgba(167, 139, 250, 0.45)); }
     .node-title { fill: #f8fafc; font-weight: 800; font-size: 12.5px; }
     .node-sub { fill: #94a3b8; font-size: 10.2px; }
     .edge-label-bg { fill: rgba(6, 11, 22, 0.85); rx: 4; }
     .edge-label { fill: #cbd5e1; font-size: 9.5px; font-weight: 700; text-anchor: middle; }
-    .layer-label { fill: #64748b; font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+    .layer-label { fill: #64748b; font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; }
 
     .form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
     @media (max-width: 850px) { .form-grid { grid-template-columns: 1fr; } }
     .field { display: flex; flex-direction: column; gap: 4px; }
     .field label { font-size: 11px; color: var(--muted); font-weight: 600; }
 
-    .payload-box {
-      max-width: 440px; max-height: 90px; overflow: auto;
+    .payload-box, .log-box {
       background: #070d1a; border: 1px solid var(--border); border-radius: 6px;
-      padding: 5px 7px; font-size: 11px; color: #a5f3fc; white-space: pre-wrap; word-break: break-all;
+      padding: 6px 8px; font-size: 11.5px; color: #a5f3fc; white-space: pre-wrap; word-break: break-all;
     }
+    .payload-box { max-width: 440px; max-height: 90px; overflow: auto; }
+    .log-box { max-height: 360px; overflow: auto; color: #cbd5e1; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78); backdrop-filter: blur(4px);
+      display: none; place-items: center; z-index: 90;
+    }
+    .modal-backdrop.open { display: grid; }
+    .modal-box {
+      width: min(400px, 92vw); background: var(--card); border: 1px solid var(--border-hi);
+      border-radius: 14px; padding: 18px; box-shadow: 0 18px 40px rgba(0,0,0,0.6);
+    }
+
     .toast {
       position: fixed; bottom: 18px; right: 18px; z-index: 99;
       background: #0f172a; border: 1px solid var(--blue); color: #f8fafc;
       padding: 10px 14px; border-radius: 10px; font-weight: 600; font-size: 12.5px;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.45);
-      display: none;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.45); display: none;
     }
   </style>
 </head>
@@ -247,28 +192,31 @@
     <div class="brand">
       <div class="brand-logo">A</div>
       <div>
-        <div class="brand-title">AARON CORE <span class="pill pill-purple" style="margin-left:6px;">v1.0</span></div>
-        <div class="brand-sub">Sang Jenius Sistem Penghubung Semua Komponen, Database, Storage &amp; IoT Homelab</div>
+        <div class="brand-title">AARON CORE <span class="pill pill-purple" style="margin-left:5px;">v2.0</span></div>
+        <div class="brand-sub">Sang Jenius Penghubung Homelab • SSE Live • DB &amp; Storage • Docker • Rules</div>
       </div>
     </div>
 
     <nav class="nav-tabs">
-      <button class="tab-btn active" data-tab="flow">Skema Flow (Garis Semut)</button>
-      <button class="tab-btn" data-tab="apps">Web Apps &amp; Services</button>
-      <button class="tab-btn" data-tab="databases">Database Manager</button>
-      <button class="tab-btn" data-tab="storage">Unified Storage</button>
-      <button class="tab-btn" data-tab="mqtt">MQTT Live &amp; Riwayat</button>
+      <button class="tab-btn active" data-tab="flow">Skema Flow</button>
+      <button class="tab-btn" data-tab="apps">Web Apps</button>
+      <button class="tab-btn" data-tab="databases">Databases &amp; SQL</button>
+      <button class="tab-btn" data-tab="storage">Storage &amp; Backup</button>
+      <button class="tab-btn" data-tab="mqtt">MQTT Riwayat</button>
+      <button class="tab-btn" data-tab="docker">Docker</button>
+      <button class="tab-btn" data-tab="brain">Aaron Brain &amp; Alert</button>
     </nav>
 
     <div class="right-bar">
-      <span id="pillControlDb" class="pill pill-blue">DB: ...</span>
+      <span id="pillSse" class="pill pill-warn">SSE: ...</span>
       <span id="pillMqtt" class="pill">MQTT: ...</span>
+      <button id="btnAuth" class="btn btn-purple" onclick="openLoginModal()">Login</button>
       <button class="btn btn-primary" onclick="refreshAll(true)">Refresh</button>
     </div>
   </header>
 
   <main class="container">
-    <!-- KPI Overview Row -->
+    <!-- KPI Row -->
     <section class="kpi-grid">
       <div class="card">
         <div class="kpi-label">Layanan Terhubung</div>
@@ -278,12 +226,12 @@
       <div class="card">
         <div class="kpi-label">Aplikasi Web</div>
         <div class="kpi-val" id="kpiApps">-</div>
-        <div class="kpi-sub">Dikelola via Aaron Registry</div>
+        <div class="kpi-sub">Auto-Routing Nginx/DNS/CF</div>
       </div>
       <div class="card">
         <div class="kpi-label">Engine Database</div>
         <div class="kpi-val" id="kpiDbs">4 Engine</div>
-        <div class="kpi-sub" id="kpiDbsSub">PostgreSQL, MySQL, Redis, SQLite</div>
+        <div class="kpi-sub">PostgreSQL, MySQL, Redis, SQLite</div>
       </div>
       <div class="card">
         <div class="kpi-label">Riwayat Log MQTT</div>
@@ -291,20 +239,18 @@
         <div class="kpi-sub" id="kpiMqttRate">0 msg/menit</div>
       </div>
       <div class="card">
-        <div class="kpi-label">Unified Storage</div>
-        <div class="kpi-val" id="kpiStorage">-</div>
-        <div class="kpi-sub" id="kpiStorageSub">MinIO S3 + Lokal</div>
+        <div class="kpi-label">Aaron Brain Rules</div>
+        <div class="kpi-val" id="kpiRules">-</div>
+        <div class="kpi-sub" id="kpiStorageSub">Storage &amp; Alerting aktif</div>
       </div>
     </section>
 
-    <!-- ============================================================ -->
-    <!-- TAB 1: SKEMA FLOW HOMELAB (GARIS SEMUT / MARCHING ANTS)       -->
-    <!-- ============================================================ -->
+    <!-- TAB 1: SKEMA FLOW (GARIS SEMUT + SSE REAL-TIME) -->
     <section id="tab-flow" class="tab-view active">
       <div class="flow-wrap">
         <div class="flow-toolbar">
           <div class="legend" id="protocolLegend">
-            <span class="legend-item active" data-proto="all"><span class="dot" style="background:#e2e8f0"></span>Semua Aliran</span>
+            <span class="legend-item active" data-proto="all"><span class="dot" style="background:#e2e8f0"></span>Semua</span>
             <span class="legend-item" data-proto="https"><span class="dot" style="background:#38bdf8"></span>HTTPS/HTTP</span>
             <span class="legend-item" data-proto="mqtt"><span class="dot" style="background:#10b981"></span>MQTT IoT</span>
             <span class="legend-item" data-proto="sql"><span class="dot" style="background:#a78bfa"></span>SQL / DB</span>
@@ -314,7 +260,7 @@
           <div style="display:flex; gap:8px; align-items:center;">
             <button class="btn" id="btnToggleAnts" onclick="toggleAnts()">Jeda Garis Semut</button>
             <button class="btn btn-emerald" onclick="probeServices()">Probe Health Live</button>
-            <a class="btn btn-purple" id="linkNodeRed" href="http://nodered.homelab/dashboard" target="_blank">Buka Node-RED Dashboard</a>
+            <a class="btn btn-purple" href="http://nodered.homelab/dashboard" target="_blank">Node-RED Dashboard</a>
           </div>
         </div>
         <svg id="topologySvg" viewBox="0 0 1300 660" preserveAspectRatio="xMidYMid meet"></svg>
@@ -324,29 +270,27 @@
         <div class="card">
           <div class="card-header">
             <div class="card-title">Detail Komponen Terpilih</div>
-            <span class="pill pill-blue" id="selectedNodeBadge">Klik node pada skema di atas</span>
+            <span class="pill pill-blue" id="selectedNodeBadge">Klik node di skema</span>
           </div>
           <div id="selectedNodeInfo" style="color:var(--muted);">
-            Klik salah satu komponen di peta flow untuk melihat jalur transfer data masuk/keluar, status health, dan tautan akses cepat.
+            Klik salah satu node untuk melihat jalur transfer data masuk/keluar, status health, dan tautan akses cepat.
           </div>
         </div>
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Aaron Core Event Log</div>
-            <span class="pill">Live</span>
+            <div class="card-title">Aaron Core Live Event Log</div>
+            <span class="pill pill-ok">SSE Stream</span>
           </div>
           <div id="recentEventsList" style="max-height:190px; overflow:auto; font-size:12px;"></div>
         </div>
       </div>
     </section>
 
-    <!-- ============================================================ -->
-    <!-- TAB 2: WEB APPS & SERVICES MANAGER                            -->
-    <!-- ============================================================ -->
+    <!-- TAB 2: WEB APPS & AUTO-ROUTING -->
     <section id="tab-apps" class="tab-view">
       <div class="card" style="margin-bottom:12px;">
         <div class="card-header">
-          <div class="card-title">Daftar Project / Aplikasi Web &amp; Layanan Homelab</div>
+          <div class="card-title">Daftar Project Web Apps &amp; Layanan Homelab</div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <select id="filterCategory" onchange="renderServicesTable()">
               <option value="all">Semua Kategori</option>
@@ -364,15 +308,7 @@
         <div class="table-wrap">
           <table>
             <thead>
-              <tr>
-                <th>Layanan</th>
-                <th>Kategori</th>
-                <th>Status</th>
-                <th>Domain Lokal</th>
-                <th>Domain Publik</th>
-                <th>Internal Target</th>
-                <th>Aksi</th>
-              </tr>
+              <tr><th>Layanan</th><th>Kategori</th><th>Status</th><th>Domain Lokal</th><th>Domain Publik</th><th>Internal Target</th><th>Aksi</th></tr>
             </thead>
             <tbody id="servicesTbody"></tbody>
           </table>
@@ -381,87 +317,90 @@
 
       <div class="card">
         <div class="card-header">
-          <div class="card-title">Daftarkan / Perbarui Project Web App ke Aaron Core</div>
+          <div class="card-title">Daftarkan / Perbarui Project Web App (One-Click Auto-Routing)</div>
         </div>
         <form id="serviceForm" onsubmit="saveService(event)">
           <div class="form-grid">
-            <div class="field"><label>Slug (unik)</label><input id="svcSlug" required placeholder="contoh: my-webapp" /></div>
-            <div class="field"><label>Nama Aplikasi</label><input id="svcName" required placeholder="Contoh: My Web App" /></div>
+            <div class="field"><label>Slug (unik)</label><input id="svcSlug" required placeholder="contoh: kasir-app" /></div>
+            <div class="field"><label>Nama Aplikasi</label><input id="svcName" required placeholder="Contoh: Kasir App" /></div>
             <div class="field">
               <label>Kategori</label>
               <select id="svcCategory">
-                <option value="web-app">web-app</option>
-                <option value="iot">iot</option>
-                <option value="storage">storage</option>
-                <option value="observability">observability</option>
-                <option value="ingress">ingress</option>
+                <option value="web-app">web-app</option><option value="iot">iot</option><option value="storage">storage</option><option value="observability">observability</option>
               </select>
             </div>
             <div class="field"><label>Internal URL</label><input id="svcInternal" placeholder="http://host.docker.internal:3200" /></div>
-            <div class="field"><label>Local Domain</label><input id="svcLocal" placeholder="myapp.homelab" /></div>
-            <div class="field"><label>Public Domain</label><input id="svcPublic" placeholder="myapp.homelabfa.com" /></div>
+            <div class="field"><label>Local Domain</label><input id="svcLocal" placeholder="kasir.homelab" /></div>
+            <div class="field"><label>Public Domain</label><input id="svcPublic" placeholder="kasir.homelabfa.com" /></div>
             <div class="field"><label>Port</label><input id="svcPort" type="number" placeholder="3200" /></div>
-            <div class="field"><label>Managed By</label><input id="svcManaged" value="host" placeholder="host / docker-compose / coolify" /></div>
+            <div class="field"><label>Managed By</label><input id="svcManaged" value="host" /></div>
             <div class="field"><label>Deskripsi</label><input id="svcDesc" placeholder="Keterangan singkat aplikasi" /></div>
           </div>
-          <div style="margin-top:10px; display:flex; gap:8px;">
-            <button type="submit" class="btn btn-primary">Simpan ke Aaron Registry</button>
+          <div style="margin-top:10px; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+            <label style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer;">
+              <input type="checkbox" id="svcAutoRoute" checked /> Auto-generate Nginx vhost + CoreDNS + Cloudflare route
+            </label>
+            <button type="submit" class="btn btn-primary">Simpan &amp; Sync ke Aaron</button>
           </div>
         </form>
       </div>
     </section>
 
-    <!-- ============================================================ -->
-    <!-- TAB 3: DATABASE MANAGEMENT (AARON DB CONTROL)                 -->
-    <!-- ============================================================ -->
+    <!-- TAB 3: DATABASE MANAGER + READ-ONLY SQL RUNNER + PSM MIGRATION -->
     <section id="tab-databases" class="tab-view">
       <div class="grid-2" id="dbEnginesGrid" style="margin-bottom:12px;"></div>
 
-      <div class="grid-main-side">
+      <div class="grid-main-side" style="margin-bottom:12px;">
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Inspeksi Tabel Database</div>
-            <span id="dbInspectLabel" class="pill pill-purple">Pilih database di kartu atas</span>
+            <div class="card-title">Read-Only SQL Query Explorer (PostgreSQL / MySQL / SQLite)</div>
+            <span class="pill pill-purple">SELECT / SHOW / EXPLAIN</span>
           </div>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Nama Tabel</th><th>Estimasi Baris / Ukuran</th></tr></thead>
-              <tbody id="dbTablesTbody"><tr><td colspan="2" style="color:var(--muted)">Klik tombol "Lihat Tabel" pada salah satu database.</td></tr></tbody>
-            </table>
+          <div style="display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+            <select id="sqlEngine">
+              <option value="postgresql">PostgreSQL</option>
+              <option value="mysql">MySQL</option>
+              <option value="sqlite">SQLite (psm.db)</option>
+            </select>
+            <input id="sqlDbName" value="aaron_core" placeholder="Nama database (mis: aaron_core / psm.db)" style="min-width:180px;" />
+            <button class="btn btn-primary" onclick="runSqlQuery()">Jalankan Query</button>
           </div>
+          <textarea id="sqlInput" rows="3">SELECT slug, name, category, status FROM aaron_services LIMIT 15;</textarea>
+          <div id="sqlResultWrap" class="table-wrap" style="margin-top:10px; max-height:260px; overflow:auto;"></div>
         </div>
 
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Buat Database Baru (via Aaron Core)</div>
+            <div class="card-title">Inspeksi Tabel &amp; Buat Database Baru</div>
+            <span id="dbInspectLabel" class="pill pill-blue">Pilih DB</span>
           </div>
-          <form onsubmit="createDatabase(event)">
-            <div class="field" style="margin-bottom:8px;">
-              <label>Engine</label>
-              <select id="newDbEngine">
-                <option value="postgresql">PostgreSQL 16</option>
-                <option value="mysql">MySQL 8.4</option>
-              </select>
+          <div class="table-wrap" style="max-height:170px; overflow:auto; margin-bottom:12px;">
+            <table>
+              <thead><tr><th>Nama Tabel</th><th>Baris / Ukuran</th></tr></thead>
+              <tbody id="dbTablesTbody"><tr><td colspan="2" style="color:var(--muted)">Klik "Lihat Tabel" pada salah satu database.</td></tr></tbody>
+            </table>
+          </div>
+          <form onsubmit="createDatabase(event)" style="border-top:1px solid var(--border); padding-top:10px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <select id="newDbEngine"><option value="postgresql">PostgreSQL 16</option><option value="mysql">MySQL 8.4</option></select>
+              <input id="newDbName" required placeholder="nama_db_baru" style="flex:1;" />
+              <button type="submit" class="btn btn-emerald">Buat DB</button>
             </div>
-            <div class="field" style="margin-bottom:10px;">
-              <label>Nama Database (huruf/angka/underscore)</label>
-              <input id="newDbName" required placeholder="contoh: app_baru_db" />
-            </div>
-            <button type="submit" class="btn btn-primary">Buat Database</button>
           </form>
         </div>
       </div>
     </section>
 
-    <!-- ============================================================ -->
-    <!-- TAB 4: UNIFIED STORAGE & BACKUPS                              -->
-    <!-- ============================================================ -->
+    <!-- TAB 4: UNIFIED STORAGE & BACKUPS -->
     <section id="tab-storage" class="tab-view">
       <div class="grid-2" style="margin-bottom:12px;">
         <div class="card">
           <div class="card-header">
-            <div class="card-title">MinIO / Silo S3 Buckets (Dikelola Aaron Core)</div>
-            <button class="btn btn-emerald" onclick="triggerBackup()">Backup Snapshot Sekarang</button>
+            <div class="card-title">MinIO / Silo S3 Buckets</div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button class="btn btn-emerald" onclick="triggerDbBackup('postgresql')">Backup PostgreSQL (.sql.gz)</button>
+              <button class="btn btn-primary" onclick="triggerBackup()">Backup Config</button>
+            </div>
           </div>
           <div class="table-wrap">
             <table>
@@ -472,11 +411,8 @@
           <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border);">
             <form onsubmit="uploadFile(event)" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
               <select id="uploadBucket">
-                <option value="homelab-storage">homelab-storage</option>
-                <option value="aaron-core">aaron-core</option>
-                <option value="images">images</option>
-                <option value="stock-umkm">stock-umkm</option>
-                <option value="backups">backups</option>
+                <option value="homelab-storage">homelab-storage</option><option value="aaron-core">aaron-core</option>
+                <option value="images">images</option><option value="stock-umkm">stock-umkm</option><option value="backups">backups</option>
               </select>
               <input type="file" id="uploadFileInput" required />
               <button type="submit" class="btn btn-primary">Upload via Aaron</button>
@@ -499,9 +435,7 @@
       </div>
 
       <div class="card">
-        <div class="card-header">
-          <div class="card-title">Riwayat Backup Terpusat</div>
-        </div>
+        <div class="card-header"><div class="card-title">Riwayat Backup Terpusat (SQL Dumps &amp; Config Snapshots)</div></div>
         <div class="table-wrap">
           <table>
             <thead><tr><th>Waktu</th><th>Tipe</th><th>Target</th><th>Bucket</th><th>Object Key</th><th>Ukuran</th><th>Catatan</th></tr></thead>
@@ -511,80 +445,173 @@
       </div>
     </section>
 
-    <!-- ============================================================ -->
-    <!-- TAB 5: MQTT LIVE & RIWAYAT LOG                                -->
-    <!-- ============================================================ -->
+    <!-- TAB 5: MQTT LIVE & RIWAYAT + AUTO-PRUNE -->
     <section id="tab-mqtt" class="tab-view">
       <div class="card" style="margin-bottom:12px;">
         <div class="card-header">
-          <div class="card-title">Log Riwayat MQTT Terpusat (Eternal IoT, PT Industrial, SysCtrl &amp; Aaron)</div>
+          <div class="card-title">Log Riwayat MQTT Real-Time &amp; Persisten</div>
           <div style="display:flex; gap:7px; flex-wrap:wrap;">
             <select id="mqttGroupFilter" onchange="loadMqttLogs()">
-              <option value="all">Semua Sumber</option>
-              <option value="eternal">Eternal IoT</option>
-              <option value="pt">PT Industrial</option>
-              <option value="sysctrl">SysCtrl</option>
-              <option value="aaron">Aaron Bus</option>
+              <option value="all">Semua Sumber</option><option value="eternal">Eternal IoT</option>
+              <option value="pt">PT Industrial</option><option value="sysctrl">SysCtrl</option><option value="aaron">Aaron Bus</option>
             </select>
             <input id="mqttTopicSearch" placeholder="Filter topic..." oninput="debounceMqtt()" />
             <input id="mqttDeviceSearch" placeholder="Filter device..." oninput="debounceMqtt()" />
+            <button class="btn btn-amber" onclick="pruneMqttLogs()">Prune Log &gt;30 Hari</button>
             <button class="btn btn-primary" onclick="loadMqttLogs()">Muat Ulang</button>
           </div>
         </div>
         <div class="table-wrap" style="max-height:420px; overflow:auto;">
           <table>
-            <thead>
-              <tr>
-                <th>Waktu</th>
-                <th>Grup</th>
-                <th>Device</th>
-                <th>Event</th>
-                <th>Topic</th>
-                <th>Payload</th>
-              </tr>
-            </thead>
+            <thead><tr><th>Waktu</th><th>Grup</th><th>Device</th><th>Event</th><th>Topic</th><th>Payload</th></tr></thead>
             <tbody id="mqttLogsTbody"></tbody>
           </table>
         </div>
       </div>
 
       <div class="card">
-        <div class="card-header">
-          <div class="card-title">Publish / Test Pesan MQTT via Aaron Hub</div>
-        </div>
+        <div class="card-header"><div class="card-title">Publish / Test Pesan MQTT via Aaron Hub</div></div>
         <form onsubmit="publishMqtt(event)" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-          <input id="pubTopic" value="aaron/test/ping" style="min-width:220px;" required />
-          <input id="pubPayload" value='{"device":"AARON-TEST","event":"PING","status":"OK"}' style="flex:1; min-width:260px;" required />
+          <input id="pubTopic" value="Eternal/telemetry" style="min-width:220px;" required />
+          <input id="pubPayload" value='{"device_serial":"ETL-ESP32-001","temperature_c":29.2,"event":"TEST_PING"}' style="flex:1; min-width:260px;" required />
           <button type="submit" class="btn btn-emerald">Kirim MQTT</button>
         </form>
       </div>
     </section>
+
+    <!-- TAB 6: DOCKER CONTAINER CONTROL & LIVE LOGS -->
+    <section id="tab-docker" class="tab-view">
+      <div class="grid-main-side">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Kontrol Container Docker Homelab</div>
+            <button class="btn btn-primary" onclick="loadDocker()">Refresh Containers</button>
+          </div>
+          <div id="dockerStatusMsg" style="font-size:12px; color:var(--muted); margin-bottom:8px;"></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Container</th><th>State</th><th>Status</th><th>Ports</th><th>Aksi</th></tr></thead>
+              <tbody id="dockerTbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Live Container Logs</div>
+            <span id="dockerLogName" class="pill pill-blue">Pilih container</span>
+          </div>
+          <div id="dockerLogsBox" class="log-box">Klik tombol "Logs" pada salah satu container untuk melihat 100 baris log terakhir.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 7: AARON BRAIN (RULE ENGINE & DISCORD/TELEGRAM ALERTING) -->
+    <section id="tab-brain" class="tab-view">
+      <div class="grid-main-side" style="margin-bottom:12px;">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Aaron Brain — IoT Rule Engine (If-This-Then-That)</div>
+            <span class="pill pill-purple">Real-Time Evaluation</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:12px;">
+            <table>
+              <thead><tr><th>Nama Rule</th><th>Kondisi</th><th>Aksi</th><th>Trigger</th><th>Status</th><th>Kontrol</th></tr></thead>
+              <tbody id="rulesTbody"></tbody>
+            </table>
+          </div>
+          <form onsubmit="createRule(event)" style="border-top:1px solid var(--border); padding-top:10px;">
+            <div class="form-grid">
+              <div class="field"><label>Nama Rule</label><input id="rName" required placeholder="Mis: Suhu Ruang Server Panas" /></div>
+              <div class="field">
+                <label>Sumber MQTT</label>
+                <select id="rGroup"><option value="all">all</option><option value="eternal">eternal</option><option value="pt">pt</option><option value="sysctrl">sysctrl</option><option value="aaron">aaron</option></select>
+              </div>
+              <div class="field"><label>Topic Mengandung (opsional)</label><input id="rTopic" placeholder="telemetry / alert" /></div>
+              <div class="field"><label>Field JSON</label><input id="rField" required placeholder="temperature_c" /></div>
+              <div class="field">
+                <label>Operator</label>
+                <select id="rOp"><option value=">">&gt;</option><option value=">=">&gt;=</option><option value="<">&lt;</option><option value="<=">&lt;=</option><option value="==">==</option><option value="!=">!=</option><option value="contains">contains</option></select>
+              </div>
+              <div class="field"><label>Nilai Ambang</label><input id="rVal" required placeholder="35" /></div>
+              <div class="field"><label>Publish MQTT Topic (opsional)</label><input id="rActTopic" placeholder="/Eternal/command" /></div>
+              <div class="field"><label>Publish Payload (opsional)</label><input id="rActPay" placeholder='{"cmd":"BUZZER"}' /></div>
+              <div class="field"><label>Cooldown (detik)</label><input id="rCd" type="number" value="300" /></div>
+            </div>
+            <div style="margin-top:10px;">
+              <button type="submit" class="btn btn-primary">Tambah Rule ke Aaron Brain</button>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Pengaturan Notifikasi (Discord &amp; Telegram)</div>
+            <button class="btn btn-emerald" onclick="testNotification()">Test Alert</button>
+          </div>
+          <form onsubmit="saveNotifConfig(event)">
+            <div class="field" style="margin-bottom:8px;">
+              <label><input type="checkbox" id="nfEnabled" /> Aktifkan Notifikasi Otomatis</label>
+            </div>
+            <div class="field" style="margin-bottom:8px;">
+              <label>Discord Webhook URL</label>
+              <input id="nfDiscord" placeholder="https://discord.com/api/webhooks/..." />
+            </div>
+            <div class="field" style="margin-bottom:8px;">
+              <label>Telegram Bot Token</label>
+              <input id="nfTgToken" placeholder="123456:ABC..." />
+            </div>
+            <div class="field" style="margin-bottom:10px;">
+              <label>Telegram Chat ID</label>
+              <input id="nfTgChat" placeholder="-100..." />
+            </div>
+            <button type="submit" class="btn btn-primary">Simpan Pengaturan Notifikasi</button>
+          </form>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <!-- Login Modal -->
+  <div class="modal-backdrop" id="loginModal">
+    <div class="modal-box">
+      <div class="card-header">
+        <div class="card-title">Login Aaron Core Admin</div>
+        <button class="btn" onclick="closeLoginModal()">Tutup</button>
+      </div>
+      <form onsubmit="submitLogin(event)">
+        <div class="field" style="margin-bottom:8px;">
+          <label>Username</label>
+          <input id="loginUser" value="admin" required />
+        </div>
+        <div class="field" style="margin-bottom:12px;">
+          <label>Password</label>
+          <input id="loginPass" type="password" placeholder="Default: aaron123" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center;">Masuk</button>
+      </form>
+    </div>
+  </div>
 
   <div class="toast" id="toast"></div>
 
   <script>
     const state = {
-      topology: null,
-      services: [],
-      databases: null,
-      storage: null,
-      antsPaused: false,
-      protoFilter: 'all',
-      selectedNodeId: null
+      topology: null, services: [], databases: null, storage: null,
+      antsPaused: false, protoFilter: 'all', selectedNodeId: null,
+      authenticated: false, authEnabled: true, sse: null
     };
 
-    // Tab switching
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => {
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
         document.querySelectorAll('.tab-view').forEach(v => v.classList.remove('active'));
         btn.classList.add('active');
         document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+        if (btn.dataset.tab === 'docker') loadDocker();
+        if (btn.dataset.tab === 'brain') { loadRules(); loadNotifConfig(); }
       });
     });
 
-    // Protocol filter legend
     document.querySelectorAll('#protocolLegend .legend-item').forEach(item => {
       item.addEventListener('click', () => {
         document.querySelectorAll('#protocolLegend .legend-item').forEach(i => i.classList.remove('active'));
@@ -596,12 +623,10 @@
 
     function showToast(msg) {
       const el = document.getElementById('toast');
-      el.textContent = msg;
-      el.style.display = 'block';
+      el.textContent = msg; el.style.display = 'block';
       clearTimeout(window.__toastTimer);
-      window.__toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3200);
+      window.__toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3500);
     }
-
     function fmtBytes(bytes) {
       const n = Number(bytes || 0);
       if (n < 1024) return n + ' B';
@@ -609,132 +634,143 @@
       if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
       return (n / 1073741824).toFixed(2) + ' GB';
     }
-
-    function fmtTime(iso) {
-      if (!iso) return '-';
-      try {
-        return new Date(iso).toLocaleString('id-ID', { hour12: false });
-      } catch { return iso; }
-    }
-
+    function fmtTime(iso) { if (!iso) return '-'; try { return new Date(iso).toLocaleString('id-ID', { hour12: false }); } catch { return iso; } }
+    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
     function statusPill(st, latency) {
       const s = (st || 'unknown').toLowerCase();
-      const cls = s === 'online' ? 'pill-ok' : s === 'degraded' ? 'pill-warn' : s === 'offline' ? 'pill-bad' : '';
-      const lat = latency != null ? ` (${latency}ms)` : '';
-      return `<span class="pill ${cls}">${s.toUpperCase()}${lat}</span>`;
+      const cls = (s === 'online' || s === 'running') ? 'pill-ok' : s === 'degraded' ? 'pill-warn' : (s === 'offline' || s === 'exited') ? 'pill-bad' : '';
+      return `<span class="pill ${cls}">${s.toUpperCase()}${latency != null ? ` (${latency}ms)` : ''}</span>`;
     }
 
-    function esc(s) {
-      return String(s == null ? '' : s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    async function apiFetch(url, opts = {}) {
+      const res = await fetch(url, opts);
+      if (res.status === 401) {
+        openLoginModal();
+        showToast('Silakan login terlebih dahulu untuk melakukan aksi ini.');
+        throw new Error('Unauthorized');
+      }
+      return res;
     }
 
-    // ------------------------------------------------------------------
-    // Topology Renderer with Marching Ants ("Garis Semut")
-    // ------------------------------------------------------------------
+    // Auth
+    async function checkAuth() {
+      const d = await fetch('/api/auth/status').then(r => r.json());
+      state.authenticated = d.authenticated;
+      state.authEnabled = d.auth_enabled;
+      const btn = document.getElementById('btnAuth');
+      if (d.authenticated) {
+        btn.textContent = `Logout (${d.user})`;
+        btn.onclick = logout;
+        btn.className = 'btn btn-emerald';
+      } else {
+        btn.textContent = 'Login Admin';
+        btn.onclick = openLoginModal;
+        btn.className = 'btn btn-purple';
+      }
+    }
+    function openLoginModal() { document.getElementById('loginModal').classList.add('open'); }
+    function closeLoginModal() { document.getElementById('loginModal').classList.remove('open'); }
+    async function submitLogin(ev) {
+      ev.preventDefault();
+      const res = await fetch('/api/auth/login', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username: document.getElementById('loginUser').value, password: document.getElementById('loginPass').value })
+      });
+      if (!res.ok) { showToast('Login gagal: username/password salah.'); return; }
+      closeLoginModal();
+      await checkAuth();
+      showToast('Berhasil login ke Aaron Core!');
+    }
+    async function logout() {
+      await fetch('/api/auth/logout', { method: 'POST' });
+      await checkAuth();
+      showToast('Anda telah logout.');
+    }
+
+    // Real-Time SSE (Tahap 3)
+    function connectSSE() {
+      if (state.sse) state.sse.close();
+      const pill = document.getElementById('pillSse');
+      const es = new EventSource('/api/stream');
+      state.sse = es;
+      es.addEventListener('connected', () => { pill.textContent = 'SSE: LIVE'; pill.className = 'pill pill-ok'; });
+      es.addEventListener('mqtt', (ev) => {
+        pulseMqttEdges();
+        loadMqttLogs();
+      });
+      es.addEventListener('topology', (ev) => {
+        try { state.topology = JSON.parse(ev.data); renderTopology(); } catch {}
+      });
+      es.addEventListener('rule_triggered', (ev) => {
+        try { const d = JSON.parse(ev.data); showToast('Rule Aktif: ' + d.name); loadOverviewAndTopology(); } catch {}
+      });
+      es.addEventListener('alert', (ev) => {
+        try { const d = JSON.parse(ev.data); showToast(`Alert: ${d.title}`); loadOverviewAndTopology(); } catch {}
+      });
+      es.onerror = () => { pill.textContent = 'SSE: RECONNECT'; pill.className = 'pill pill-warn'; };
+    }
+
+    function pulseMqttEdges() {
+      ['path-e6','path-e7','path-e8','path-e9','path-e11'].forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.classList.add('pulse-hit');
+        setTimeout(() => el.classList.remove('pulse-hit'), 700);
+      });
+    }
+
+    // Topology Renderer (Garis Semut)
     function renderTopology() {
       const topo = state.topology;
       if (!topo) return;
       const svg = document.getElementById('topologySvg');
       const nodeMap = {};
       topo.nodes.forEach(n => { nodeMap[n.id] = n; });
-
       const layerHeaders = [
-        { x: 95, label: '1. EDGE & IOT' },
-        { x: 330, label: '2. INGRESS & MQTT' },
-        { x: 635, label: '3. AARON CORE & FLOWS' },
-        { x: 935, label: '4. DATABASE & STORAGE' },
-        { x: 1175, label: '5. APPS & CLOUD' }
+        { x: 95, label: '1. EDGE & IOT' }, { x: 330, label: '2. INGRESS & MQTT' },
+        { x: 635, label: '3. AARON CORE & FLOWS' }, { x: 935, label: '4. DATABASE & STORAGE' }, { x: 1175, label: '5. APPS & CLOUD' }
       ];
-
-      let html = `
-        <defs>
-          <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
-          </marker>
-          <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981" />
-          </marker>
-          <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa" />
-          </marker>
-          <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" />
-          </marker>
-          <marker id="arrow-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
-            <path d="M 0 1 L 10 5 L 0 9 z" fill="#f43f5e" />
-          </marker>
-        </defs>
-      `;
-
-      // Subtle vertical column guides
-      layerHeaders.forEach(lh => {
-        html += `<text class="layer-label" x="${lh.x}" y="24" text-anchor="middle">${lh.label}</text>`;
-      });
-
-      // Draw edges (Garis Semut)
+      let html = `<defs>
+        <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" /></marker>
+        <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981" /></marker>
+        <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa" /></marker>
+        <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" /></marker>
+        <marker id="arrow-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#f43f5e" /></marker>
+      </defs>`;
+      layerHeaders.forEach(lh => { html += `<text class="layer-label" x="${lh.x}" y="24" text-anchor="middle">${lh.label}</text>`; });
       topo.edges.forEach(edge => {
-        const a = nodeMap[edge.from];
-        const b = nodeMap[edge.to];
+        const a = nodeMap[edge.from], b = nodeMap[edge.to];
         if (!a || !b) return;
-
         const protoMatch = state.protoFilter === 'all' ||
           (state.protoFilter === 'https' && (edge.protocol === 'https' || edge.protocol === 'http')) ||
           (state.protoFilter === 's3' && (edge.protocol === 's3' || edge.protocol === 'prom')) ||
           edge.protocol === state.protoFilter;
-
         const nodeFocus = !state.selectedNodeId || edge.from === state.selectedNodeId || edge.to === state.selectedNodeId;
         const dimmed = !(protoMatch && nodeFocus);
-
         const dx = (b.x - a.x) * 0.45;
         const dPath = `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`;
-        const mx = (a.x + b.x) / 2;
-        const my = (a.y + b.y) / 2;
-
+        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
         const marker = edge.color === '#10b981' || edge.color === '#34d399' ? 'url(#arrow-green)'
-          : edge.color === '#a78bfa' ? 'url(#arrow-purple)'
-          : edge.color === '#f59e0b' ? 'url(#arrow-amber)'
-          : edge.color === '#f43f5e' ? 'url(#arrow-rose)'
-          : 'url(#arrow-cyan)';
-
-        const speedCls = 'speed-' + (edge.speed || 'normal');
-        const pauseCls = state.antsPaused ? ' paused' : '';
-        const dimCls = dimmed ? ' dimmed' : '';
-
-        html += `
-          <g>
-            <path class="ant-line-glow" d="${dPath}" stroke="${edge.color}" style="opacity:${dimmed ? 0.02 : 0.14}" />
-            <path id="path-${edge.id}" class="ant-line ${speedCls}${pauseCls}${dimCls}" d="${dPath}" stroke="${edge.color}" marker-end="${marker}" />
-            ${!dimmed && !state.antsPaused ? `
-              <circle r="3.2" fill="${edge.color}">
-                <animateMotion dur="${edge.speed === 'fast' ? '2.2s' : edge.speed === 'slow' ? '5s' : '3.4s'}" repeatCount="indefinite" path="${dPath}" />
-              </circle>` : ''}
-            ${!dimmed ? `
-              <rect class="edge-label-bg" x="${mx - 48}" y="${my - 9}" width="96" height="16" />
-              <text class="edge-label" x="${mx}" y="${my + 2.5}">${esc(edge.label)}</text>
-            ` : ''}
-          </g>
-        `;
+          : edge.color === '#a78bfa' ? 'url(#arrow-purple)' : edge.color === '#f59e0b' ? 'url(#arrow-amber)'
+          : edge.color === '#f43f5e' ? 'url(#arrow-rose)' : 'url(#arrow-cyan)';
+        html += `<g>
+          <path class="ant-line-glow" d="${dPath}" stroke="${edge.color}" style="opacity:${dimmed ? 0.02 : 0.14}" />
+          <path id="path-${edge.id}" class="ant-line speed-${edge.speed || 'normal'}${state.antsPaused ? ' paused' : ''}${dimmed ? ' dimmed' : ''}" d="${dPath}" stroke="${edge.color}" marker-end="${marker}" />
+          ${!dimmed && !state.antsPaused ? `<circle r="3.2" fill="${edge.color}"><animateMotion dur="${edge.speed === 'fast' ? '2.2s' : edge.speed === 'slow' ? '5s' : '3.4s'}" repeatCount="indefinite" path="${dPath}" /></circle>` : ''}
+          ${!dimmed ? `<rect class="edge-label-bg" x="${mx - 48}" y="${my - 9}" width="96" height="16" /><text class="edge-label" x="${mx}" y="${my + 2.5}">${esc(edge.label)}</text>` : ''}
+        </g>`;
       });
-
-      // Draw nodes
       topo.nodes.forEach(n => {
-        const w = n.featured ? 196 : 168;
-        const h = n.featured ? 68 : 56;
-        const x = n.x - w / 2;
-        const y = n.y - h / 2;
+        const w = n.featured ? 196 : 168, h = n.featured ? 68 : 56, x = n.x - w / 2, y = n.y - h / 2;
         const dotColor = n.status === 'online' ? '#10b981' : n.status === 'degraded' ? '#f59e0b' : n.status === 'offline' ? '#f43f5e' : '#64748b';
         const selStroke = state.selectedNodeId === n.id ? 'stroke:#38bdf8;stroke-width:2.8;' : '';
-
-        html += `
-          <g class="node-group" onclick="selectNode('${n.id}')">
-            <rect class="node-box ${n.featured ? 'featured' : ''}" x="${x}" y="${y}" width="${w}" height="${h}" style="${selStroke}" />
-            <circle cx="${x + 15}" cy="${y + 18}" r="5" fill="${dotColor}" />
-            <text class="node-title" x="${x + 27}" y="${y + 22}">${esc(n.label)}</text>
-            <text class="node-sub" x="${x + 14}" y="${y + (n.featured ? 46 : 40)}">${esc(n.sub)}</text>
-          </g>
-        `;
+        html += `<g class="node-group" onclick="selectNode('${n.id}')">
+          <rect class="node-box ${n.featured ? 'featured' : ''}" x="${x}" y="${y}" width="${w}" height="${h}" style="${selStroke}" />
+          <circle cx="${x + 15}" cy="${y + 18}" r="5" fill="${dotColor}" />
+          <text class="node-title" x="${x + 27}" y="${y + 22}">${esc(n.label)}</text>
+          <text class="node-sub" x="${x + 14}" y="${y + (n.featured ? 46 : 40)}">${esc(n.sub)}</text>
+        </g>`;
       });
-
       svg.innerHTML = html;
     }
 
@@ -743,71 +779,59 @@
       renderTopology();
       const badge = document.getElementById('selectedNodeBadge');
       const box = document.getElementById('selectedNodeInfo');
-      if (!state.selectedNodeId || !state.topology) {
-        badge.textContent = 'Klik node pada skema di atas';
-        box.innerHTML = 'Klik salah satu komponen di peta flow untuk melihat jalur transfer data masuk/keluar, status health, dan tautan akses cepat.';
-        return;
-      }
+      if (!state.selectedNodeId || !state.topology) { badge.textContent = 'Klik node di skema'; return; }
       const node = state.topology.nodes.find(n => n.id === nodeId);
       const svc = state.services.find(s => s.slug === nodeId);
-      const incoming = state.topology.edges.filter(e => e.to === nodeId);
-      const outgoing = state.topology.edges.filter(e => e.from === nodeId);
+      const inc = state.topology.edges.filter(e => e.to === nodeId);
+      const out = state.topology.edges.filter(e => e.from === nodeId);
       badge.textContent = node ? node.label : nodeId;
       box.innerHTML = `
-        <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
           ${statusPill(node?.status, svc?.latency_ms)}
-          ${svc?.local_domain ? `<a class="btn" href="http://${esc(svc.local_domain)}" target="_blank">Lokal: ${esc(svc.local_domain)}</a>` : ''}
-          ${svc?.public_domain ? `<a class="btn btn-primary" href="https://${esc(svc.public_domain)}" target="_blank">Publik: ${esc(svc.public_domain)}</a>` : ''}
+          ${svc?.local_domain ? `<a class="btn" href="http://${esc(svc.local_domain)}" target="_blank">${esc(svc.local_domain)}</a>` : ''}
+          ${svc?.public_domain ? `<a class="btn btn-primary" href="https://${esc(svc.public_domain)}" target="_blank">${esc(svc.public_domain)}</a>` : ''}
         </div>
         <div style="margin-bottom:6px; color:var(--text);">${esc(svc?.description || node?.sub || '')}</div>
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:12px;">
-          <div><strong>Data Masuk (${incoming.length}):</strong><br>${incoming.map(e => `• ${esc(e.from)} → <code>${esc(e.label)}</code>`).join('<br>') || '-'}</div>
-          <div><strong>Data Keluar (${outgoing.length}):</strong><br>${outgoing.map(e => `• <code>${esc(e.label)}</code> → ${esc(e.to)}`).join('<br>') || '-'}</div>
-        </div>
-      `;
+          <div><strong>Masuk (${inc.length}):</strong><br>${inc.map(e => `• ${esc(e.from)} → <code>${esc(e.label)}</code>`).join('<br>') || '-'}</div>
+          <div><strong>Keluar (${out.length}):</strong><br>${out.map(e => `• <code>${esc(e.label)}</code> → ${esc(e.to)}`).join('<br>') || '-'}</div>
+        </div>`;
     }
-
     function toggleAnts() {
       state.antsPaused = !state.antsPaused;
       document.getElementById('btnToggleAnts').textContent = state.antsPaused ? 'Jalankan Garis Semut' : 'Jeda Garis Semut';
       renderTopology();
     }
 
-    // ------------------------------------------------------------------
-    // Data Loaders
-    // ------------------------------------------------------------------
+    // Overview, Services & Routing
     async function loadOverviewAndTopology() {
       const [ovRes, topoRes, svcRes] = await Promise.all([
         fetch('/api/overview').then(r => r.json()),
         fetch('/api/topology').then(r => r.json()),
         fetch('/api/services').then(r => r.json())
       ]);
-      state.topology = topoRes;
-      state.services = svcRes.services || [];
-
-      document.getElementById('pillControlDb').textContent = 'Control DB: ' + (ovRes.control_plane_db || '-');
+      state.topology = topoRes; state.services = svcRes.services || [];
       const mqttSt = ovRes.summary.mqtt_status || {};
       const pm = document.getElementById('pillMqtt');
       pm.textContent = mqttSt.connected ? `MQTT: ONLINE (${mqttSt.messages_per_min}/m)` : 'MQTT: STANDBY';
       pm.className = 'pill ' + (mqttSt.connected ? 'pill-ok' : 'pill-warn');
 
       document.getElementById('kpiServices').textContent = `${ovRes.summary.online_services} / ${ovRes.summary.total_services}`;
-      document.getElementById('kpiServicesSub').textContent = 'Komponen online terpantau';
+      document.getElementById('kpiServicesSub').textContent = `Control DB: ${ovRes.control_plane_db}`;
       document.getElementById('kpiApps').textContent = ovRes.summary.web_apps_count;
       document.getElementById('kpiMqttTotal').textContent = (ovRes.summary.mqtt_db_stats?.total_logs ?? 0).toLocaleString('id-ID');
-      document.getElementById('kpiMqttRate').textContent = `${mqttSt.messages_per_min || 0} msg/menit (sesi: ${mqttSt.total_received_session || 0})`;
+      document.getElementById('kpiMqttRate').textContent = `${mqttSt.messages_per_min || 0} msg/menit`;
+      document.getElementById('kpiRules').textContent = `${ovRes.summary.rules_count ?? 0} Rule`;
 
-      const evHtml = (ovRes.recent_events || []).map(e =>
+      document.getElementById('recentEventsList').innerHTML = (ovRes.recent_events || []).map(e =>
         `<div style="padding:5px 0; border-bottom:1px solid var(--border);">
-          <span class="pill ${e.level === 'action' ? 'pill-purple' : e.level === 'error' ? 'pill-bad' : 'pill-blue'}">${esc(e.source)}</span>
-          <span style="margin-left:6px; color:var(--text);">${esc(e.message)}</span>
+          <span class="pill ${e.level === 'action' ? 'pill-purple' : e.level === 'error' ? 'pill-bad' : e.level === 'warn' ? 'pill-warn' : 'pill-blue'}">${esc(e.source)}</span>
+          <span style="margin-left:6px;">${esc(e.message)}</span>
           <span style="float:right; color:var(--dim); font-size:11px;">${fmtTime(e.created_at)}</span>
         </div>`
       ).join('') || '<div style="color:var(--muted)">Belum ada event.</div>';
-      document.getElementById('recentEventsList').innerHTML = evHtml;
 
-      renderTopology();
-      renderServicesTable();
+      renderTopology(); renderServicesTable();
     }
 
     function renderServicesTable() {
@@ -821,60 +845,52 @@
           <td>${s.local_domain ? `<a href="http://${esc(s.local_domain)}" target="_blank">${esc(s.local_domain)}</a>` : '-'}</td>
           <td>${s.public_domain ? `<a href="https://${esc(s.public_domain)}" target="_blank">${esc(s.public_domain)}</a>` : '-'}</td>
           <td><code>${esc(s.internal_url || '-')}</code></td>
-          <td>
+          <td style="white-space:nowrap;">
+            ${s.category === 'web-app' ? `<button class="btn btn-emerald" onclick="syncRoute('${esc(s.slug)}')">Sync Route</button> ` : ''}
             ${s.slug !== 'aaron-core' ? `<button class="btn btn-rose" onclick="deleteService('${esc(s.slug)}')">Hapus</button>` : '<span class="pill pill-blue">CORE</span>'}
           </td>
-        </tr>
-      `).join('');
+        </tr>`).join('');
     }
 
     async function probeServices() {
-      showToast('Memindai kesehatan semua layanan homelab...');
+      showToast('Memindai kesehatan semua layanan...');
       await fetch('/api/services/probe', { method: 'POST' });
       await loadOverviewAndTopology();
       showToast('Health check selesai!');
     }
-
     async function saveService(ev) {
       ev.preventDefault();
       const payload = {
-        slug: document.getElementById('svcSlug').value,
-        name: document.getElementById('svcName').value,
-        category: document.getElementById('svcCategory').value,
-        internal_url: document.getElementById('svcInternal').value,
-        local_domain: document.getElementById('svcLocal').value,
-        public_domain: document.getElementById('svcPublic').value,
+        slug: document.getElementById('svcSlug').value, name: document.getElementById('svcName').value,
+        category: document.getElementById('svcCategory').value, internal_url: document.getElementById('svcInternal').value,
+        local_domain: document.getElementById('svcLocal').value, public_domain: document.getElementById('svcPublic').value,
         port: document.getElementById('svcPort').value ? Number(document.getElementById('svcPort').value) : null,
-        managed_by: document.getElementById('svcManaged').value,
-        description: document.getElementById('svcDesc').value
+        managed_by: document.getElementById('svcManaged').value, description: document.getElementById('svcDesc').value,
+        auto_route: document.getElementById('svcAutoRoute').checked
       };
-      const res = await fetch('/api/services', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
-      });
+      const res = await apiFetch('/api/services', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       if (!res.ok) { showToast('Gagal menyimpan layanan'); return; }
       ev.target.reset();
-      showToast('Aplikasi berhasil didaftarkan ke Aaron Core!');
+      showToast('Aplikasi tersimpan & routing disinkronkan!');
       await loadOverviewAndTopology();
     }
-
+    async function syncRoute(slug) {
+      const res = await apiFetch('/api/routing/sync/' + encodeURIComponent(slug), { method: 'POST' });
+      const d = await res.json();
+      showToast(`Routing ${slug}: Nginx=${d.nginx}, DNS=${d.dns}, CF=${d.cloudflare}`);
+    }
     async function deleteService(slug) {
-      if (!confirm(`Hapus layanan "${slug}" dari Aaron Registry?`)) return;
-      await fetch('/api/services/' + encodeURIComponent(slug), { method: 'DELETE' });
-      showToast('Layanan dihapus.');
+      if (!confirm(`Hapus layanan "${slug}"?`)) return;
+      await apiFetch('/api/services/' + encodeURIComponent(slug) + '?remove_routes=true', { method: 'DELETE' });
+      showToast('Layanan & route dihapus.');
       await loadOverviewAndTopology();
     }
 
-    // ------------------------------------------------------------------
-    // Databases
-    // ------------------------------------------------------------------
+    // Databases, SQL Runner & PSM Migration
     async function loadDatabases() {
       const data = await fetch('/api/databases').then(r => r.json());
       state.databases = data;
-      const pg = data.postgresql || {};
-      const my = data.mysql || {};
-      const rd = data.redis || {};
-      const sq = data.sqlite_legacy || {};
-
+      const pg = data.postgresql || {}, my = data.mysql || {}, rd = data.redis || {}, sq = data.sqlite_legacy || {};
       const onlineCount = [pg, my, rd, sq].filter(x => x.status === 'online').length;
       document.getElementById('kpiDbs').textContent = `${onlineCount} / 4 Online`;
 
@@ -882,235 +898,225 @@
         <div class="card">
           <div class="card-header">
             <div class="card-title">PostgreSQL 16 (${esc(pg.host || 'postgres:5432')})</div>
-            ${statusPill(pg.status)}
+            <div style="display:flex; gap:6px; align-items:center;">${statusPill(pg.status)} <button class="btn btn-emerald" onclick="triggerDbBackup('postgresql')">Backup .sql.gz</button></div>
           </div>
-          <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">${esc(pg.version || pg.error || '')}</div>
           <div class="table-wrap"><table>
             <thead><tr><th>Database</th><th>Ukuran</th><th>Koneksi</th><th>Aksi</th></tr></thead>
-            <tbody>${(pg.databases || []).map(d => `
-              <tr>
-                <td><code>${esc(d.name)}</code></td>
-                <td>${fmtBytes(d.size_bytes)}</td>
-                <td>${d.connections}</td>
-                <td><button class="btn" onclick="inspectTables('postgresql','${esc(d.name)}')">Lihat Tabel</button></td>
-              </tr>`).join('') || '<tr><td colspan="4" style="color:var(--muted)">Offline / tidak terjangkau</td></tr>'}
-            </tbody>
+            <tbody>${(pg.databases || []).map(d => `<tr><td><code>${esc(d.name)}</code></td><td>${fmtBytes(d.size_bytes)}</td><td>${d.connections}</td><td><button class="btn" onclick="inspectTables('postgresql','${esc(d.name)}')">Tabel</button></td></tr>`).join('') || '<tr><td colspan="4" style="color:var(--muted)">Offline</td></tr>'}</tbody>
           </table></div>
         </div>
-
         <div class="card">
           <div class="card-header">
             <div class="card-title">MySQL 8.4 (${esc(my.host || 'mysql:3306')})</div>
-            ${statusPill(my.status)}
+            <div style="display:flex; gap:6px; align-items:center;">${statusPill(my.status)} <button class="btn btn-emerald" onclick="triggerDbBackup('mysql')">Backup .sql.gz</button></div>
           </div>
-          <div style="font-size:12px;color:var(--muted);margin-bottom:8px;">${esc(my.version || my.error || '')}</div>
           <div class="table-wrap"><table>
             <thead><tr><th>Database</th><th>Tabel</th><th>Ukuran</th><th>Aksi</th></tr></thead>
-            <tbody>${(my.databases || []).map(d => `
-              <tr>
-                <td><code>${esc(d.name)}</code></td>
-                <td>${d.table_count ?? 0}</td>
-                <td>${fmtBytes(d.size_bytes)}</td>
-                <td><button class="btn" onclick="inspectTables('mysql','${esc(d.name)}')">Lihat Tabel</button></td>
-              </tr>`).join('') || '<tr><td colspan="4" style="color:var(--muted)">Offline / tidak terjangkau</td></tr>'}
-            </tbody>
+            <tbody>${(my.databases || []).map(d => `<tr><td><code>${esc(d.name)}</code></td><td>${d.table_count ?? 0}</td><td>${fmtBytes(d.size_bytes)}</td><td><button class="btn" onclick="inspectTables('mysql','${esc(d.name)}')">Tabel</button></td></tr>`).join('') || '<tr><td colspan="4" style="color:var(--muted)">Offline</td></tr>'}</tbody>
           </table></div>
         </div>
-
         <div class="card">
-          <div class="card-header">
-            <div class="card-title">Redis 7 (${esc(rd.host || 'redis:6379')})</div>
-            ${statusPill(rd.status)}
-          </div>
-          <div style="font-size:12.5px;color:var(--muted);">
-            ${rd.status === 'online'
-              ? `Version: <strong>${esc(rd.version)}</strong> • Memori: <strong>${esc(rd.used_memory_human)}</strong> • Clients: <strong>${rd.connected_clients}</strong> • Keys (db0): <strong>${rd.db0_keys}</strong>`
-              : esc(rd.error || 'Redis tidak terjangkau')}
-          </div>
+          <div class="card-header"><div class="card-title">Redis 7 (${esc(rd.host || 'redis:6379')})</div>${statusPill(rd.status)}</div>
+          <div style="font-size:12.5px;color:var(--muted);">${rd.status === 'online' ? `${esc(rd.version)} • Mem: <strong>${esc(rd.used_memory_human)}</strong> • Clients: <strong>${rd.connected_clients}</strong> • Keys: <strong>${rd.db0_keys}</strong>` : esc(rd.error || 'Offline')}</div>
         </div>
-
         <div class="card">
-          <div class="card-header">
-            <div class="card-title">Legacy SQLite (<code>psm.db</code> Bridge)</div>
-            ${statusPill(sq.status)}
-          </div>
-          <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;">
-            ${sq.status === 'online'
-              ? `Ukuran: <strong>${fmtBytes(sq.size_bytes)}</strong> • Total Tabel: <strong>${sq.table_count}</strong>`
-              : esc(sq.error || 'File psm.db tidak ditemukan')}
-          </div>
-          ${sq.status === 'online' ? `<button class="btn btn-purple" onclick="inspectTables('sqlite','psm.db')">Inspeksi Tabel psm.db</button>` : ''}
-        </div>
-      `;
+          <div class="card-header"><div class="card-title">Legacy SQLite (<code>psm.db</code>)</div>${statusPill(sq.status)}</div>
+          <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;">${sq.status === 'online' ? `Ukuran: <strong>${fmtBytes(sq.size_bytes)}</strong> • Tabel: <strong>${sq.table_count}</strong>` : 'Tidak ditemukan'}</div>
+          ${sq.status === 'online' ? `<div style="display:flex; gap:6px;"><button class="btn" onclick="inspectTables('sqlite','psm.db')">Lihat Tabel</button><button class="btn btn-purple" onclick="migratePsm()">Migrasi ke Aaron Core</button></div>` : ''}
+        </div>`;
     }
 
     async function inspectTables(engine, dbName) {
       document.getElementById('dbInspectLabel').textContent = `${engine} / ${dbName}`;
+      document.getElementById('sqlEngine').value = engine;
+      document.getElementById('sqlDbName').value = dbName;
       const res = await fetch(`/api/databases/${engine}/${encodeURIComponent(dbName)}/tables`);
       const data = await res.json();
-      if (!res.ok) { showToast(data.detail || 'Gagal membaca tabel'); return; }
-      document.getElementById('dbTablesTbody').innerHTML = (data.tables || []).map(t => `
-        <tr>
-          <td><code>${esc(t.table_name)}</code></td>
-          <td>${t.rows != null ? t.rows + ' rows' : fmtBytes(t.size_bytes)}</td>
-        </tr>
-      `).join('') || '<tr><td colspan="2" style="color:var(--muted)">Belum ada tabel.</td></tr>';
+      document.getElementById('dbTablesTbody').innerHTML = (data.tables || []).map(t => `<tr><td><code>${esc(t.table_name)}</code></td><td>${t.rows != null ? t.rows + ' rows' : fmtBytes(t.size_bytes)}</td></tr>`).join('') || '<tr><td colspan="2">Kosong</td></tr>';
     }
-
+    async function runSqlQuery() {
+      const payload = {
+        engine: document.getElementById('sqlEngine').value,
+        database_name: document.getElementById('sqlDbName').value.trim(),
+        sql: document.getElementById('sqlInput').value
+      };
+      const res = await apiFetch('/api/databases/query', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const data = await res.json();
+      const wrap = document.getElementById('sqlResultWrap');
+      if (!res.ok) { wrap.innerHTML = `<div class="pill pill-bad">${esc(data.detail || 'Query error')}</div>`; return; }
+      const cols = data.columns || [];
+      wrap.innerHTML = `<table><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${(data.rows || []).map(r => `<tr>${cols.map(c => `<td>${esc(r[c])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+    }
     async function createDatabase(ev) {
       ev.preventDefault();
-      const engine = document.getElementById('newDbEngine').value;
-      const database_name = document.getElementById('newDbName').value;
-      const res = await fetch('/api/databases/create', {
+      const res = await apiFetch('/api/databases/create', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ engine, database_name })
+        body: JSON.stringify({ engine: document.getElementById('newDbEngine').value, database_name: document.getElementById('newDbName').value })
       });
-      const data = await res.json();
-      if (!res.ok) { showToast('Error: ' + (data.detail || 'Gagal')); return; }
-      showToast(`Database ${database_name} (${engine}) siap!`);
-      ev.target.reset();
-      await loadDatabases();
+      const d = await res.json();
+      if (!res.ok) { showToast('Error: ' + (d.detail || 'Gagal')); return; }
+      ev.target.reset(); showToast('Database berhasil dibuat!'); await loadDatabases();
+    }
+    async function triggerDbBackup(engine) {
+      showToast(`Membuat backup ${engine} (.sql.gz)...`);
+      const res = await apiFetch('/api/databases/backup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ engine }) });
+      const d = await res.json();
+      showToast(`Backup ${d.database} (${d.method}, ${fmtBytes(d.size_bytes)}) selesai!`);
+      await loadStorage();
+    }
+    async function migratePsm() {
+      const res = await apiFetch('/api/databases/migrate-psm', { method: 'POST' });
+      const d = await res.json();
+      showToast(`Migrasi psm.db: ${d.imported_projects} project baru diimpor.`);
+      await loadOverviewAndTopology();
     }
 
-    // ------------------------------------------------------------------
     // Storage
-    // ------------------------------------------------------------------
     async function loadStorage() {
-      const [st, bk] = await Promise.all([
-        fetch('/api/storage').then(r => r.json()),
-        fetch('/api/storage/backups').then(r => r.json())
-      ]);
+      const [st, bk] = await Promise.all([fetch('/api/storage').then(r => r.json()), fetch('/api/storage/backups').then(r => r.json())]);
       state.storage = st;
-      const s3 = st.s3 || {};
-      const loc = st.local || {};
-      document.getElementById('kpiStorage').textContent = s3.status === 'online'
-        ? `${(s3.buckets || []).length} Bucket`
-        : `${loc.file_count || 0} File Lokal`;
-      document.getElementById('kpiStorageSub').textContent = s3.status === 'online'
-        ? `${s3.total_objects || 0} objek S3 (${fmtBytes(s3.total_size_bytes)})`
-        : `Lokal: ${fmtBytes(loc.total_size_bytes)}`;
-
-      document.getElementById('s3BucketsTbody').innerHTML = (s3.buckets || []).map(b => `
-        <tr>
-          <td><code>${esc(b.name)}</code></td>
-          <td>${b.object_count}</td>
-          <td>${fmtBytes(b.size_bytes)}</td>
-          <td><button class="btn" onclick="browseBucket('${esc(b.name)}')">Buka</button></td>
-        </tr>
-      `).join('') || `<tr><td colspan="4" style="color:var(--muted)">MinIO S3 (${esc(s3.endpoint || '')}) sedang ${esc(s3.status || 'offline')}</td></tr>`;
-
-      renderLocalFiles();
-
-      document.getElementById('backupsTbody').innerHTML = (bk.backups || []).map(b => `
-        <tr>
-          <td>${fmtTime(b.created_at)}</td>
-          <td><span class="pill pill-blue">${esc(b.backup_type)}</span></td>
-          <td>${esc(b.target_name)}</td>
-          <td><code>${esc(b.bucket_name)}</code></td>
-          <td><code>${esc(b.object_key)}</code></td>
-          <td>${fmtBytes(b.size_bytes)}</td>
-          <td>${esc(b.notes)}</td>
-        </tr>
-      `).join('') || '<tr><td colspan="7" style="color:var(--muted)">Belum ada riwayat backup via Aaron Core.</td></tr>';
+      const s3 = st.s3 || {}, loc = st.local || {};
+      document.getElementById('kpiStorageSub').textContent = s3.status === 'online' ? `${(s3.buckets || []).length} S3 bucket (${fmtBytes(s3.total_size_bytes)})` : `Lokal: ${loc.file_count || 0} file`;
+      document.getElementById('s3BucketsTbody').innerHTML = (s3.buckets || []).map(b => `<tr><td><code>${esc(b.name)}</code></td><td>${b.object_count}</td><td>${fmtBytes(b.size_bytes)}</td><td><button class="btn" onclick="browseBucket('${esc(b.name)}')">Buka</button></td></tr>`).join('') || `<tr><td colspan="4" style="color:var(--muted)">MinIO S3 (${esc(s3.status || 'offline')})</td></tr>`;
+      document.getElementById('storageFilesTbody').innerHTML = (loc.files || []).map(f => `<tr><td><code>${esc(f.path)}</code></td><td>${fmtBytes(f.size_bytes)}</td><td>${fmtTime(f.modified_at)}</td></tr>`).join('') || '<tr><td colspan="3">Kosong</td></tr>';
+      document.getElementById('backupsTbody').innerHTML = (bk.backups || []).map(b => `<tr><td>${fmtTime(b.created_at)}</td><td><span class="pill pill-blue">${esc(b.backup_type)}</span></td><td>${esc(b.target_name)}</td><td><code>${esc(b.bucket_name)}</code></td><td><code>${esc(b.object_key)}</code></td><td>${fmtBytes(b.size_bytes)}</td><td>${esc(b.notes)}</td></tr>`).join('') || '<tr><td colspan="7" style="color:var(--muted)">Belum ada backup.</td></tr>';
     }
-
-    function renderLocalFiles() {
-      document.getElementById('bucketViewTitle').textContent = 'Local ./storage/';
-      const files = state.storage?.local?.files || [];
-      document.getElementById('storageFilesTbody').innerHTML = files.map(f => `
-        <tr><td><code>${esc(f.path)}</code></td><td>${fmtBytes(f.size_bytes)}</td><td>${fmtTime(f.modified_at)}</td></tr>
-      `).join('') || '<tr><td colspan="3" style="color:var(--muted)">Kosong</td></tr>';
-    }
-
     async function browseBucket(bucket) {
       document.getElementById('bucketViewTitle').textContent = 'S3 Bucket: ' + bucket;
       const res = await fetch('/api/storage/buckets/' + encodeURIComponent(bucket));
-      const data = await res.json();
-      if (!res.ok) { showToast('Gagal membaca bucket'); return; }
-      document.getElementById('storageFilesTbody').innerHTML = (data.objects || []).map(o => `
-        <tr><td><code>${esc(o.key)}</code></td><td>${fmtBytes(o.size_bytes)}</td><td>${fmtTime(o.last_modified)}</td></tr>
-      `).join('') || '<tr><td colspan="3" style="color:var(--muted)">Bucket masih kosong.</td></tr>';
+      const d = await res.json();
+      document.getElementById('storageFilesTbody').innerHTML = (d.objects || []).map(o => `<tr><td><code>${esc(o.key)}</code></td><td>${fmtBytes(o.size_bytes)}</td><td>${fmtTime(o.last_modified)}</td></tr>`).join('') || '<tr><td colspan="3">Kosong</td></tr>';
     }
-
     async function uploadFile(ev) {
       ev.preventDefault();
       const fd = new FormData();
       fd.append('bucket', document.getElementById('uploadBucket').value);
       fd.append('file', document.getElementById('uploadFileInput').files[0]);
-      const res = await fetch('/api/storage/upload', { method: 'POST', body: fd });
-      const data = await res.json();
-      if (!res.ok) { showToast('Upload gagal: ' + (data.detail || '')); return; }
-      showToast(`File ${data.key} diupload ke ${data.bucket}!`);
-      await loadStorage();
+      const res = await apiFetch('/api/storage/upload', { method: 'POST', body: fd });
+      const d = await res.json();
+      if (!res.ok) { showToast('Upload gagal: ' + (d.detail || '')); return; }
+      showToast(`File ${d.key} diupload ke ${d.bucket}!`); await loadStorage();
     }
-
     async function triggerBackup() {
-      showToast('Membuat backup snapshot...');
-      const res = await fetch('/api/storage/backup', { method: 'POST' });
-      const data = await res.json();
-      showToast(`Backup selesai (${fmtBytes(data.size_bytes)})!`);
-      await loadStorage();
+      const res = await apiFetch('/api/storage/backup', { method: 'POST' });
+      const d = await res.json();
+      showToast(`Snapshot config selesai (${fmtBytes(d.size_bytes)})!`); await loadStorage();
     }
 
-    // ------------------------------------------------------------------
-    // MQTT History Logs
-    // ------------------------------------------------------------------
+    // MQTT
     let mqttDebounce;
-    function debounceMqtt() {
-      clearTimeout(mqttDebounce);
-      mqttDebounce = setTimeout(loadMqttLogs, 300);
-    }
-
+    function debounceMqtt() { clearTimeout(mqttDebounce); mqttDebounce = setTimeout(loadMqttLogs, 300); }
     async function loadMqttLogs() {
-      const group = document.getElementById('mqttGroupFilter').value;
-      const topic = document.getElementById('mqttTopicSearch').value.trim();
-      const device = document.getElementById('mqttDeviceSearch').value.trim();
-      const qs = new URLSearchParams({ group, limit: '100' });
-      if (topic) qs.set('topic', topic);
-      if (device) qs.set('device', device);
-
+      const qs = new URLSearchParams({ group: document.getElementById('mqttGroupFilter').value, limit: '100' });
+      const t = document.getElementById('mqttTopicSearch').value.trim(), dv = document.getElementById('mqttDeviceSearch').value.trim();
+      if (t) qs.set('topic', t); if (dv) qs.set('device', dv);
       const data = await fetch('/api/mqtt/logs?' + qs.toString()).then(r => r.json());
-      document.getElementById('mqttLogsTbody').innerHTML = (data.logs || []).map(l => `
-        <tr>
-          <td style="white-space:nowrap;">${fmtTime(l.received_at)}</td>
-          <td><span class="pill ${l.source_group === 'eternal' ? 'pill-ok' : l.source_group === 'pt' ? 'pill-warn' : 'pill-purple'}">${esc(l.source_group)}</span></td>
-          <td><code>${esc(l.device_id)}</code></td>
-          <td>${esc(l.event_type)}</td>
-          <td><code>${esc(l.topic)}</code></td>
-          <td><div class="payload-box">${esc(l.payload_json ? JSON.stringify(l.payload_json) : l.payload_raw)}</div></td>
-        </tr>
-      `).join('') || '<tr><td colspan="6" style="color:var(--muted)">Belum ada riwayat log MQTT. Kirim pesan test di bawah atau tunggu paket dari Mosquitto.</td></tr>';
+      document.getElementById('mqttLogsTbody').innerHTML = (data.logs || []).map(l => `<tr>
+        <td style="white-space:nowrap;">${fmtTime(l.received_at)}</td>
+        <td><span class="pill ${l.source_group === 'eternal' ? 'pill-ok' : l.source_group === 'pt' ? 'pill-warn' : 'pill-purple'}">${esc(l.source_group)}</span></td>
+        <td><code>${esc(l.device_id)}</code></td><td>${esc(l.event_type)}</td><td><code>${esc(l.topic)}</code></td>
+        <td><div class="payload-box">${esc(l.payload_json ? JSON.stringify(l.payload_json) : l.payload_raw)}</div></td></tr>`).join('') || '<tr><td colspan="6" style="color:var(--muted)">Belum ada log MQTT.</td></tr>';
     }
-
     async function publishMqtt(ev) {
       ev.preventDefault();
-      const topic = document.getElementById('pubTopic').value;
       let payload = document.getElementById('pubPayload').value;
       try { payload = JSON.parse(payload); } catch {}
-      const res = await fetch('/api/mqtt/publish', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ topic, payload })
-      });
-      const data = await res.json();
-      showToast(data.published ? `Terkirim ke ${topic}!` : `Tercatat di Aaron History (${data.reason || 'offline'})`);
+      const res = await apiFetch('/api/mqtt/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topic: document.getElementById('pubTopic').value, payload }) });
+      const d = await res.json();
+      showToast(d.published ? `Terkirim ke ${d.topic}!` : `Tercatat di Aaron History`);
       await Promise.all([loadMqttLogs(), loadOverviewAndTopology()]);
+    }
+    async function pruneMqttLogs() {
+      const res = await apiFetch('/api/mqtt/prune?days=30', { method: 'POST' });
+      const d = await res.json();
+      showToast(`Pruning selesai: ${d.deleted_rows} log lama dihapus.`); await loadMqttLogs();
+    }
+
+    // Docker (Tahap 2)
+    async function loadDocker() {
+      const d = await fetch('/api/docker/containers').then(r => r.json());
+      document.getElementById('dockerStatusMsg').textContent = d.status === 'online' ? `Total: ${d.total} container (${d.running} running)` : `Docker Engine tidak tersedia: ${d.error || ''}`;
+      document.getElementById('dockerTbody').innerHTML = (d.containers || []).map(c => `<tr>
+        <td><strong>${esc(c.name)}</strong><div style="font-size:11px;color:var(--muted)">${esc(c.image)}</div></td>
+        <td>${statusPill(c.state)}</td><td>${esc(c.status)}</td><td><code>${esc(c.ports || '-')}</code></td>
+        <td style="white-space:nowrap;">
+          <button class="btn" onclick="viewDockerLogs('${esc(c.name)}')">Logs</button>
+          <button class="btn btn-amber" onclick="dockerAct('${esc(c.name)}','restart')">Restart</button>
+          ${c.state === 'running' ? `<button class="btn btn-rose" onclick="dockerAct('${esc(c.name)}','stop')">Stop</button>` : `<button class="btn btn-emerald" onclick="dockerAct('${esc(c.name)}','start')">Start</button>`}
+        </td></tr>`).join('') || '<tr><td colspan="5" style="color:var(--muted)">Mount /var/run/docker.sock untuk mengaktifkan kontrol Docker.</td></tr>';
+    }
+    async function dockerAct(cid, action) {
+      await apiFetch(`/api/docker/containers/${encodeURIComponent(cid)}/${action}`, { method: 'POST' });
+      showToast(`Container ${cid} -> ${action}`); await loadDocker();
+    }
+    async function viewDockerLogs(cid) {
+      document.getElementById('dockerLogName').textContent = cid;
+      const res = await fetch(`/api/docker/containers/${encodeURIComponent(cid)}/logs?tail=100`);
+      const d = await res.json();
+      document.getElementById('dockerLogsBox').textContent = (d.lines || []).join('\n') || '(Kosong)';
+    }
+
+    // Aaron Brain Rules & Notifications (Tahap 1 & 3)
+    async function loadRules() {
+      const d = await fetch('/api/rules').then(r => r.json());
+      document.getElementById('rulesTbody').innerHTML = (d.rules || []).map(r => `<tr>
+        <td><strong>${esc(r.name)}</strong><div style="font-size:11px;color:var(--muted)">group=${esc(r.source_group)} ${r.topic_contains ? `• topic~${esc(r.topic_contains)}` : ''}</div></td>
+        <td><code>${esc(r.field_name)} ${esc(r.operator)} ${esc(r.threshold)}</code></td>
+        <td>${r.action_notify ? '<span class="pill pill-blue">Alert</span>' : ''} ${r.action_mqtt_topic ? `<code>${esc(r.action_mqtt_topic)}</code>` : ''}</td>
+        <td>${r.trigger_count || 0}x</td>
+        <td>${r.is_enabled ? '<span class="pill pill-ok">ON</span>' : '<span class="pill">OFF</span>'}</td>
+        <td style="white-space:nowrap;">
+          <button class="btn" onclick="toggleRule(${r.id})">Toggle</button>
+          <button class="btn btn-rose" onclick="deleteRule(${r.id})">Hapus</button>
+        </td></tr>`).join('') || '<tr><td colspan="6">Belum ada rule.</td></tr>';
+    }
+    async function createRule(ev) {
+      ev.preventDefault();
+      const payload = {
+        name: document.getElementById('rName').value, source_group: document.getElementById('rGroup').value,
+        topic_contains: document.getElementById('rTopic').value, field_name: document.getElementById('rField').value,
+        operator: document.getElementById('rOp').value, threshold: document.getElementById('rVal').value,
+        action_mqtt_topic: document.getElementById('rActTopic').value, action_mqtt_payload: document.getElementById('rActPay').value,
+        cooldown_sec: Number(document.getElementById('rCd').value || 300), action_notify: true
+      };
+      await apiFetch('/api/rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      ev.target.reset(); showToast('Rule baru ditambahkan ke Aaron Brain!'); await loadRules(); await loadOverviewAndTopology();
+    }
+    async function toggleRule(id) { await apiFetch(`/api/rules/${id}/toggle`, { method: 'POST' }); await loadRules(); }
+    async function deleteRule(id) { await apiFetch(`/api/rules/${id}`, { method: 'DELETE' }); await loadRules(); }
+
+    async function loadNotifConfig() {
+      const c = await fetch('/api/notifications/config').then(r => r.json());
+      document.getElementById('nfEnabled').checked = Boolean(c.enabled);
+      document.getElementById('nfDiscord').value = c.discord_webhook_url || '';
+      document.getElementById('nfTgToken').value = c.telegram_bot_token || '';
+      document.getElementById('nfTgChat').value = c.telegram_chat_id || '';
+    }
+    async function saveNotifConfig(ev) {
+      ev.preventDefault();
+      const payload = {
+        enabled: document.getElementById('nfEnabled').checked,
+        discord_webhook_url: document.getElementById('nfDiscord').value.trim(),
+        telegram_bot_token: document.getElementById('nfTgToken').value.trim(),
+        telegram_chat_id: document.getElementById('nfTgChat').value.trim()
+      };
+      await apiFetch('/api/notifications/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      showToast('Pengaturan notifikasi Discord/Telegram disimpan!');
+    }
+    async function testNotification() {
+      const res = await apiFetch('/api/notifications/test', { method: 'POST' });
+      const d = await res.json();
+      showToast(`Test Alert: Discord=${d.channels?.discord}, Telegram=${d.channels?.telegram}`);
     }
 
     async function refreshAll(toast = false) {
-      await Promise.all([
-        loadOverviewAndTopology(),
-        loadDatabases(),
-        loadStorage(),
-        loadMqttLogs()
-      ]);
-      if (toast) showToast('Semua data Aaron Core diperbarui.');
+      await Promise.all([checkAuth(), loadOverviewAndTopology(), loadDatabases(), loadStorage(), loadMqttLogs()]);
+      if (toast) showToast('Semua data Aaron Core v2.0 diperbarui.');
     }
 
     refreshAll(false);
-    setInterval(() => {
-      loadOverviewAndTopology();
-      loadMqttLogs();
-    }, 10000);
+    connectSSE();
+    setInterval(() => { loadOverviewAndTopology(); }, 25000);
   </script>
 </body>
 </html>

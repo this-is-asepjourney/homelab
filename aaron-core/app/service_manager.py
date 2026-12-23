@@ -11,6 +11,7 @@ import httpx
 from .config import settings
 from .db_manager import AaronDBManager
 from .mqtt_hub import AaronMQTTHub
+from .realtime import realtime_hub
 
 logger = logging.getLogger("aaron.services")
 
@@ -18,9 +19,11 @@ logger = logging.getLogger("aaron.services")
 class AaronServiceManager:
     """Manages all homelab services, web applications, health checks, and live flow topology."""
 
-    def __init__(self, db: AaronDBManager, mqtt_hub: AaronMQTTHub) -> None:
+    def __init__(self, db: AaronDBManager, mqtt_hub: AaronMQTTHub, notifier=None) -> None:
         self.db = db
         self.mqtt_hub = mqtt_hub
+        self.notifier = notifier
+        self._last_status: Dict[str, str] = {}
 
     def list_services(self, category: Optional[str] = None) -> List[Dict[str, Any]]:
         if category and category != "all":
@@ -151,13 +154,36 @@ class AaronServiceManager:
         svc["status"] = status
         svc["latency_ms"] = latency
         svc["last_checked_at"] = now_iso
+
+        # Tahap 1: Detect online <-> offline state transitions and notify via Discord/Telegram
+        prev = self._last_status.get(slug)
+        self._last_status[slug] = status
+        if self.notifier is not None and prev is not None and prev != status:
+            if status == "offline" and prev == "online":
+                await self.notifier.send_alert(
+                    title=f"Service Offline: {svc.get('name', slug)}",
+                    message=f"Komponen `{slug}` berubah status dari ONLINE menjadi OFFLINE.",
+                    level="error",
+                    dedup_key=f"svc_down:{slug}",
+                    cooldown_sec=300,
+                )
+            elif status == "online" and prev == "offline":
+                await self.notifier.send_alert(
+                    title=f"Service Recovered: {svc.get('name', slug)}",
+                    message=f"Komponen `{slug}` kembali ONLINE (latency {latency}ms).",
+                    level="info",
+                    dedup_key=f"svc_up:{slug}",
+                    cooldown_sec=60,
+                )
         return svc
 
     async def probe_all(self) -> List[Dict[str, Any]]:
         services = self.list_services()
         async with httpx.AsyncClient(timeout=2.0, follow_redirects=True, verify=False) as client:
             tasks = [self._probe_single(s, client) for s in services]
-            return list(await asyncio.gather(*tasks))
+            results = list(await asyncio.gather(*tasks))
+        await realtime_hub.publish("topology", self.build_topology())
+        return results
 
     # ------------------------------------------------------------------
     # Live Homelab Flow Topology (untuk animasi garis semut / marching ants)

@@ -1,17 +1,31 @@
 import asyncio
+import json
 import logging
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, PlainTextResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
+from .auth import (
+    SESSION_COOKIE_NAME,
+    SESSION_TTL_SEC,
+    create_session_token,
+    get_current_actor,
+    require_auth,
+    verify_credentials,
+)
 from .config import settings
 from .db_manager import AaronDBManager
+from .docker_manager import AaronDockerManager
 from .mqtt_hub import AaronMQTTHub
+from .notifier import AaronNotifier
+from .realtime import realtime_hub
+from .router_sync import AaronRouterSync
+from .rule_engine import AaronRuleEngine
 from .service_manager import AaronServiceManager
 from .storage_manager import AaronStorageManager
 
@@ -23,10 +37,14 @@ logger = logging.getLogger("aaron.main")
 
 db_manager = AaronDBManager()
 storage_manager = AaronStorageManager()
-mqtt_hub = AaronMQTTHub(db_manager)
-service_manager = AaronServiceManager(db_manager, mqtt_hub)
+notifier = AaronNotifier(db_manager)
+rule_engine = AaronRuleEngine(db_manager, notifier)
+mqtt_hub = AaronMQTTHub(db_manager, rule_engine=rule_engine)
+service_manager = AaronServiceManager(db_manager, mqtt_hub, notifier=notifier)
+router_sync = AaronRouterSync(db_manager)
+docker_manager = AaronDockerManager(db_manager)
 
-_probe_task: Optional[asyncio.Task] = None
+_bg_tasks = []
 
 
 async def _background_health_loop() -> None:
@@ -39,24 +57,53 @@ async def _background_health_loop() -> None:
         await asyncio.sleep(60)
 
 
+async def _background_maintenance_loop() -> None:
+    """Daily auto-backup (Tahap 1) & MQTT log retention pruning (Tahap 3)."""
+    await asyncio.sleep(300)
+    interval_sec = max(3600, settings.backup_interval_hours * 3600)
+    while True:
+        try:
+            prune_res = db_manager.prune_old_mqtt_logs()
+            logger.info("MQTT retention check: %s", prune_res)
+            if settings.backup_enabled:
+                b_pg = storage_manager.backup_database_dump(db_manager, engine="postgresql", target_db=settings.pg_db)
+                b_cfg = storage_manager.backup_configs_snapshot(db_manager)
+                await notifier.send_alert(
+                    title="Auto-Backup Harian Selesai",
+                    message=f"DB `{settings.pg_db}` ({b_pg['size_bytes']} B, {b_pg['method']}) & Config ({b_cfg['size_bytes']} B) berhasil dibackup.",
+                    level="info",
+                    dedup_key="daily_backup",
+                    cooldown_sec=3600,
+                )
+        except Exception as exc:
+            logger.warning("Maintenance loop warning: %s", exc)
+        await asyncio.sleep(interval_sec)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _probe_task
+    loop = asyncio.get_running_loop()
+    realtime_hub.bind_loop(loop)
+    rule_engine.bind(mqtt_publisher=mqtt_hub.publish, loop=loop)
+
     storage_manager.ensure_buckets()
     mqtt_hub.start()
     db_manager.record_event("info", "aaron-core", "startup", f"Aaron Core v{settings.version} online (backend={db_manager.backend})")
-    _probe_task = asyncio.create_task(_background_health_loop())
+
+    _bg_tasks.append(asyncio.create_task(_background_health_loop()))
+    _bg_tasks.append(asyncio.create_task(_background_maintenance_loop()))
     try:
         yield
     finally:
-        if _probe_task is not None:
-            _probe_task.cancel()
+        for t in _bg_tasks:
+            t.cancel()
+        _bg_tasks.clear()
         mqtt_hub.stop()
 
 
 app = FastAPI(
     title="Aaron Core — Homelab Central Orchestrator",
-    description="Sang Jenius sistem penghubung semua komponen, database, storage, web apps & MQTT IoT homelab.",
+    description="Sang Jenius sistem penghubung semua komponen, database, storage, web apps, Docker, Rules & MQTT IoT homelab.",
     version=settings.version,
     lifespan=lifespan,
 )
@@ -75,6 +122,11 @@ STATIC_INDEX = Path(__file__).resolve().parents[1] / "static" / "index.html"
 # ------------------------------------------------------------------
 # Request Models
 # ------------------------------------------------------------------
+class LoginRequest(BaseModel):
+    username: str
+    password: str
+
+
 class ServiceUpsertRequest(BaseModel):
     slug: str = Field(..., min_length=2, max_length=64)
     name: str = Field(..., min_length=2, max_length=120)
@@ -88,11 +140,24 @@ class ServiceUpsertRequest(BaseModel):
     health_endpoint: str = ""
     container_name: str = ""
     managed_by: str = "host"
+    auto_route: bool = False
 
 
 class DatabaseCreateRequest(BaseModel):
     engine: str = Field(..., pattern="^(postgresql|mysql)$")
     database_name: str = Field(..., min_length=2, max_length=63)
+
+
+class DatabaseQueryRequest(BaseModel):
+    engine: str = Field(..., pattern="^(postgresql|mysql|sqlite)$")
+    database_name: str
+    sql: str = Field(..., min_length=4, max_length=4000)
+    max_rows: int = Field(default=100, ge=1, le=200)
+
+
+class DatabaseBackupRequest(BaseModel):
+    engine: str = Field(default="postgresql", pattern="^(postgresql|mysql)$")
+    database_name: Optional[str] = None
 
 
 class MQTTIngestRequest(BaseModel):
@@ -109,14 +174,60 @@ class MQTTPublishRequest(BaseModel):
     retain: bool = False
 
 
+class RuleCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    source_group: str = "all"
+    topic_contains: str = ""
+    field_name: str = Field(..., min_length=1, max_length=64)
+    operator: str = Field(default=">", pattern="^(>|>=|<|<=|==|!=|contains)$")
+    threshold: str = ""
+    action_notify: bool = True
+    action_mqtt_topic: str = ""
+    action_mqtt_payload: str = ""
+    cooldown_sec: int = Field(default=300, ge=5, le=86400)
+    is_enabled: bool = True
+
+
 # ------------------------------------------------------------------
-# UI & Health
+# UI, Auth & Health (Tahap 1)
 # ------------------------------------------------------------------
 @app.get("/", response_class=HTMLResponse)
 async def serve_dashboard():
     if STATIC_INDEX.exists():
         return HTMLResponse(STATIC_INDEX.read_text(encoding="utf-8"))
     return HTMLResponse("<h1>Aaron Core Online</h1><p>UI file not found.</p>")
+
+
+@app.get("/api/auth/status")
+async def auth_status(request: Request):
+    actor = get_current_actor(request)
+    return {
+        "auth_enabled": settings.auth_enabled,
+        "authenticated": actor is not None,
+        "user": actor,
+    }
+
+
+@app.post("/api/auth/login")
+async def auth_login(req: LoginRequest, response: Response):
+    if not verify_credentials(req.username, req.password):
+        raise HTTPException(status_code=401, detail="Username atau password salah.")
+    token = create_session_token(req.username)
+    response.set_cookie(
+        key=SESSION_COOKIE_NAME,
+        value=token,
+        max_age=SESSION_TTL_SEC,
+        httponly=True,
+        samesite="lax",
+    )
+    db_manager.record_event("info", "auth", "login", f"User '{req.username}' login ke Aaron Core")
+    return {"ok": True, "user": req.username}
+
+
+@app.post("/api/auth/logout")
+async def auth_logout(response: Response):
+    response.delete_cookie(SESSION_COOKIE_NAME)
+    return {"ok": True}
 
 
 @app.get("/api/health")
@@ -128,6 +239,7 @@ async def health():
         "control_plane_db": db_manager.backend,
         "mqtt_connected": mqtt_hub.connected,
         "mqtt_received_session": mqtt_hub.total_received,
+        "sse_clients": realtime_hub.client_count,
     }
 
 
@@ -136,6 +248,7 @@ async def overview():
     services = service_manager.list_services()
     online = sum(1 for s in services if s.get("status") == "online")
     web_apps = [s for s in services if s.get("category") == "web-app"]
+    rules = rule_engine.list_rules()
     return {
         "service": "aaron-core",
         "version": settings.version,
@@ -144,6 +257,8 @@ async def overview():
             "total_services": len(services),
             "online_services": online,
             "web_apps_count": len(web_apps),
+            "rules_count": len(rules),
+            "sse_clients": realtime_hub.client_count,
             "mqtt_status": mqtt_hub.status(),
             "mqtt_db_stats": db_manager.mqtt_log_stats(),
         },
@@ -152,15 +267,24 @@ async def overview():
 
 
 # ------------------------------------------------------------------
-# Live Flow Topology ("Garis Semut" Data Transfer Map)
+# Real-Time SSE Stream & Live Topology (Tahap 3)
 # ------------------------------------------------------------------
+@app.get("/api/stream")
+async def sse_stream():
+    return StreamingResponse(
+        realtime_hub.subscribe(),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 @app.get("/api/topology")
 async def get_topology():
     return service_manager.build_topology()
 
 
 # ------------------------------------------------------------------
-# Web Apps & Services Registry
+# Web Apps, Services & Auto-Routing Sync (Tahap 2)
 # ------------------------------------------------------------------
 @app.get("/api/services")
 async def list_services(category: Optional[str] = Query(default=None)):
@@ -168,19 +292,27 @@ async def list_services(category: Optional[str] = Query(default=None)):
 
 
 @app.post("/api/services")
-async def upsert_service(req: ServiceUpsertRequest):
+async def upsert_service(req: ServiceUpsertRequest, _actor: str = Depends(require_auth)):
     try:
-        item = service_manager.upsert_service(req.model_dump())
-        return {"ok": True, "service": item}
+        data = req.model_dump()
+        auto_route = bool(data.pop("auto_route", False))
+        item = service_manager.upsert_service(data)
+        route_res = None
+        if auto_route:
+            route_res = router_sync.sync_service_routes(item)
+        return {"ok": True, "service": item, "routing": route_res}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.delete("/api/services/{slug}")
-async def delete_service(slug: str):
+async def delete_service(slug: str, remove_routes: bool = False, _actor: str = Depends(require_auth)):
     try:
+        rows = db_manager.query_all("SELECT public_domain FROM aaron_services WHERE slug = %s", "SELECT public_domain FROM aaron_services WHERE slug = ?", (slug,))
+        pub = rows[0].get("public_domain", "") if rows else ""
         service_manager.delete_service(slug)
-        return {"ok": True, "deleted": slug}
+        route_res = router_sync.remove_service_routes(slug, public_domain=pub) if remove_routes else None
+        return {"ok": True, "deleted": slug, "routing": route_res}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -191,8 +323,52 @@ async def probe_services():
     return {"ok": True, "count": len(results), "services": results}
 
 
+@app.get("/api/routing/status")
+async def routing_status():
+    return router_sync.routing_status()
+
+
+@app.post("/api/routing/sync/{slug}")
+async def sync_routing(slug: str, _actor: str = Depends(require_auth)):
+    rows = db_manager.query_all("SELECT * FROM aaron_services WHERE slug = %s", "SELECT * FROM aaron_services WHERE slug = ?", (slug,))
+    if not rows:
+        raise HTTPException(status_code=404, detail="Service tidak ditemukan.")
+    try:
+        return router_sync.sync_service_routes(rows[0])
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
 # ------------------------------------------------------------------
-# Unified Database Management (PostgreSQL, MySQL, Redis, SQLite)
+# Docker Container Control & Live Logs (Tahap 2)
+# ------------------------------------------------------------------
+@app.get("/api/docker/containers")
+async def docker_list():
+    return await docker_manager.list_containers()
+
+
+@app.post("/api/docker/containers/{cid}/{action}")
+async def docker_action(cid: str, action: str, _actor: str = Depends(require_auth)):
+    try:
+        return await docker_manager.container_action(cid, action)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+
+@app.get("/api/docker/containers/{cid}/logs")
+async def docker_logs(cid: str, tail: int = Query(default=100, ge=10, le=500)):
+    try:
+        return await docker_manager.container_logs(cid, tail=tail)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+
+# ------------------------------------------------------------------
+# Unified Database Management, SQL Runner, Backup & PSM Migration (Tahap 1 & 2)
 # ------------------------------------------------------------------
 @app.get("/api/databases")
 async def inspect_databases():
@@ -209,15 +385,34 @@ async def list_database_tables(engine: str, db_name: str):
 
 
 @app.post("/api/databases/create")
-async def create_database(req: DatabaseCreateRequest):
+async def create_database(req: DatabaseCreateRequest, _actor: str = Depends(require_auth)):
     try:
         return db_manager.create_database(req.engine, req.database_name)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
 
+@app.post("/api/databases/query")
+async def query_database(req: DatabaseQueryRequest, _actor: str = Depends(require_auth)):
+    try:
+        return db_manager.run_readonly_query(req.engine, req.database_name, req.sql, max_rows=req.max_rows)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/databases/backup")
+async def backup_database(req: DatabaseBackupRequest, _actor: str = Depends(require_auth)):
+    res = storage_manager.backup_database_dump(db_manager, engine=req.engine, target_db=req.database_name)
+    return res
+
+
+@app.post("/api/databases/migrate-psm")
+async def migrate_psm(_actor: str = Depends(require_auth)):
+    return db_manager.migrate_legacy_psm()
+
+
 # ------------------------------------------------------------------
-# Unified Storage Gateway (MinIO / Silo S3 + Local Storage + Backups)
+# Unified Storage Gateway & Notifications (Tahap 1)
 # ------------------------------------------------------------------
 @app.get("/api/storage")
 async def storage_overview():
@@ -233,7 +428,7 @@ async def list_bucket_objects(bucket: str, prefix: str = ""):
 
 
 @app.post("/api/storage/upload")
-async def upload_object(bucket: str = Form("homelab-storage"), file: UploadFile = File(...)):
+async def upload_object(bucket: str = Form("homelab-storage"), file: UploadFile = File(...), _actor: str = Depends(require_auth)):
     try:
         data = await file.read()
         key = file.filename or "upload.bin"
@@ -245,7 +440,7 @@ async def upload_object(bucket: str = Form("homelab-storage"), file: UploadFile 
 
 
 @app.post("/api/storage/backup")
-async def trigger_backup():
+async def trigger_backup(_actor: str = Depends(require_auth)):
     return storage_manager.backup_configs_snapshot(db_manager)
 
 
@@ -254,35 +449,37 @@ async def list_backups(limit: int = 30):
     return {"backups": db_manager.list_backups(limit=limit)}
 
 
-@app.get("/api/storage/config")
-async def get_storage_config():
-    return storage_manager.get_config_settings()
+@app.get("/api/notifications/config")
+async def get_notifications_config():
+    return notifier.get_config()
 
 
-@app.put("/api/storage/config/notifications")
-async def update_notification_config(payload: Dict[str, Any]):
-    updated = storage_manager.update_notification_settings(payload)
-    db_manager.record_event("action", "storage-manager", "config_updated", "Updated notification_settings.json via Aaron Core")
-    return {"ok": True, "notification_settings": updated}
+@app.put("/api/notifications/config")
+async def update_notifications_config(payload: Dict[str, Any], _actor: str = Depends(require_auth)):
+    return {"ok": True, "config": notifier.update_config(payload)}
+
+
+@app.post("/api/notifications/test")
+async def test_notification(_actor: str = Depends(require_auth)):
+    return await notifier.send_alert(
+        title="Test Notifikasi Aaron Core",
+        message="Pesan uji coba dari Aaron Core v2.0 berhasil dikirim!",
+        level="info",
+        force=True,
+    )
 
 
 # ------------------------------------------------------------------
-# MQTT Event & Persistent History Hub (also used by Node-RED)
+# MQTT Event Hub, Retention Pruning & Rule Engine (Tahap 3)
 # ------------------------------------------------------------------
 @app.get("/api/mqtt/status")
 async def mqtt_status():
-    return {
-        **mqtt_hub.status(),
-        "db_stats": db_manager.mqtt_log_stats(),
-    }
+    return {**mqtt_hub.status(), "db_stats": db_manager.mqtt_log_stats()}
 
 
 @app.get("/api/mqtt/live")
 async def mqtt_live(group: Optional[str] = Query(default="all"), limit: int = Query(default=60, ge=1, le=250)):
-    return {
-        "status": mqtt_hub.status(),
-        "items": mqtt_hub.recent_live(source_group=group, limit=limit),
-    }
+    return {"status": mqtt_hub.status(), "items": mqtt_hub.recent_live(source_group=group, limit=limit)}
 
 
 @app.get("/api/mqtt/logs")
@@ -293,24 +490,51 @@ async def mqtt_logs(
     limit: int = Query(default=100, ge=1, le=500),
 ):
     rows = db_manager.query_mqtt_logs(source_group=group, topic_filter=topic, device_id=device, limit=limit)
-    return {
-        "count": len(rows),
-        "backend": db_manager.backend,
-        "status": mqtt_hub.status(),
-        "logs": rows,
-    }
+    return {"count": len(rows), "backend": db_manager.backend, "status": mqtt_hub.status(), "logs": rows}
 
 
 @app.post("/api/mqtt/ingest")
 async def mqtt_ingest(req: MQTTIngestRequest):
-    raw = req.payload if isinstance(req.payload, str) else __import__("json").dumps(req.payload, ensure_ascii=False)
+    raw = req.payload if isinstance(req.payload, str) else json.dumps(req.payload, ensure_ascii=False)
     entry = mqtt_hub.ingest_message(topic=req.topic, payload_raw=raw, qos=req.qos, retained=req.retained)
     return {"ok": True, "entry": entry}
 
 
 @app.post("/api/mqtt/publish")
-async def mqtt_publish(req: MQTTPublishRequest):
+async def mqtt_publish(req: MQTTPublishRequest, _actor: str = Depends(require_auth)):
     return mqtt_hub.publish(topic=req.topic, payload=req.payload, qos=req.qos, retain=req.retain)
+
+
+@app.post("/api/mqtt/prune")
+async def mqtt_prune(days: int = Query(default=30, ge=1, le=365), _actor: str = Depends(require_auth)):
+    return db_manager.prune_old_mqtt_logs(retention_days=days)
+
+
+@app.get("/api/rules")
+async def list_rules():
+    return {"rules": rule_engine.list_rules()}
+
+
+@app.post("/api/rules")
+async def create_rule(req: RuleCreateRequest, _actor: str = Depends(require_auth)):
+    try:
+        return {"ok": True, "rule": rule_engine.create_rule(req.model_dump())}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/rules/{rule_id}/toggle")
+async def toggle_rule(rule_id: int, _actor: str = Depends(require_auth)):
+    try:
+        return {"ok": True, "rule": rule_engine.toggle_rule(rule_id)}
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.delete("/api/rules/{rule_id}")
+async def delete_rule(rule_id: int, _actor: str = Depends(require_auth)):
+    rule_engine.delete_rule(rule_id)
+    return {"ok": True, "deleted": rule_id}
 
 
 @app.get("/api/events")
@@ -344,5 +568,8 @@ async def prometheus_metrics():
         "# HELP aaron_mqtt_messages_per_min MQTT message rate per minute",
         "# TYPE aaron_mqtt_messages_per_min gauge",
         f"aaron_mqtt_messages_per_min {mqtt_hub.messages_per_minute():.2f}",
+        "# HELP aaron_sse_clients Active real-time SSE browser clients",
+        "# TYPE aaron_sse_clients gauge",
+        f"aaron_sse_clients {realtime_hub.client_count}",
     ]
     return PlainTextResponse("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4")

@@ -5,16 +5,33 @@ from typing import Any, Dict
 
 
 class Settings:
-    """Centralized configuration for Aaron Core."""
+    """Centralized configuration for Aaron Core (Tahap 1-3)."""
 
     def __init__(self) -> None:
         self.app_name: str = "Aaron Core"
-        self.version: str = "1.0.0"
+        self.version: str = "2.0.0"
         self.port: int = int(os.getenv("AARON_PORT", "8090"))
         self.tz: str = os.getenv("TZ", "Asia/Jakarta")
         self.server_lan_ip: str = os.getenv("SERVER_LAN_IP", "192.168.25.105")
         self.server_ts_ip: str = os.getenv("SERVER_TS_IP", "100.78.113.53")
         self.cloudflare_domain: str = os.getenv("CLOUDFLARE_DOMAIN", "homelabfa.com")
+
+        # Security / Auth (Tahap 1)
+        self.auth_enabled: bool = os.getenv("AARON_AUTH_ENABLED", "true").lower() == "true"
+        self.admin_user: str = os.getenv("AARON_ADMIN_USER", "admin")
+        self.admin_password: str = os.getenv("AARON_ADMIN_PASSWORD", "aaron123")
+        self.api_key: str = os.getenv("AARON_API_KEY", "aaron-homelab-key-2026")
+        self.secret_key: str = os.getenv("AARON_SECRET_KEY", "aaron-core-hmac-secret-2026")
+
+        # Backup & Retention Scheduler (Tahap 1 & 3)
+        self.backup_enabled: bool = os.getenv("AARON_BACKUP_ENABLED", "true").lower() == "true"
+        self.backup_interval_hours: int = int(os.getenv("AARON_BACKUP_INTERVAL_HOURS", "24"))
+        self.backup_retention: int = int(os.getenv("AARON_BACKUP_RETENTION", "7"))
+        self.mqtt_retention_days: int = int(os.getenv("AARON_MQTT_RETENTION_DAYS", "30"))
+
+        # Docker Engine Control (Tahap 2)
+        self.docker_socket: str = os.getenv("AARON_DOCKER_SOCKET", "/var/run/docker.sock")
+        self.docker_host: str = os.getenv("AARON_DOCKER_HOST", "")
 
         # PostgreSQL
         self.pg_host: str = os.getenv("POSTGRES_HOST", "postgres")
@@ -52,12 +69,18 @@ class Settings:
         self.prometheus_url: str = os.getenv("PROMETHEUS_URL", "http://prometheus:9090")
         self.nodered_url: str = os.getenv("NODERED_URL", "http://nodered:1880")
 
-        # Storage & Legacy paths
+        # Storage, Legacy & Routing paths (Tahap 2 auto-routing)
         default_root = Path(__file__).resolve().parents[2]
         self.storage_dir: Path = Path(os.getenv("AARON_STORAGE_DIR", str(default_root / "storage")))
         self.legacy_psm_db: Path = Path(os.getenv("AARON_LEGACY_PSM_DB", str(default_root / "psm.db")))
         self.routes_json_path: Path = Path(
             os.getenv("AARON_ROUTES_JSON", str(default_root / "cloudflared" / "routes.json"))
+        )
+        self.router_projects_dir: Path = Path(
+            os.getenv("AARON_ROUTER_PROJECTS_DIR", str(default_root / "router" / "conf.d" / "projects"))
+        )
+        self.dns_hosts_path: Path = Path(
+            os.getenv("AARON_DNS_HOSTS_PATH", str(default_root / "dns" / "homelab.hosts"))
         )
         self.fallback_sqlite_path: Path = Path(
             os.getenv("AARON_FALLBACK_SQLITE", str(self.storage_dir / "aaron_core_local.db"))

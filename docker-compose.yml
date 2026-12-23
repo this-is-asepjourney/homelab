@@ -320,10 +320,25 @@ services:
       AARON_STORAGE_DIR: /app/storage
       AARON_LEGACY_PSM_DB: /app/legacy/psm.db
       AARON_ROUTES_JSON: /app/routes.json
+      AARON_ROUTER_PROJECTS_DIR: /app/router-projects
+      AARON_DNS_HOSTS_PATH: /app/dns/homelab.hosts
+      AARON_DOCKER_SOCKET: /var/run/docker.sock
+      AARON_AUTH_ENABLED: ${AARON_AUTH_ENABLED:-true}
+      AARON_ADMIN_USER: ${AARON_ADMIN_USER:-admin}
+      AARON_ADMIN_PASSWORD: ${AARON_ADMIN_PASSWORD:-aaron123}
+      AARON_API_KEY: ${AARON_API_KEY:-aaron-homelab-key-2026}
+      AARON_SECRET_KEY: ${AARON_SECRET_KEY:-aaron-core-hmac-secret-2026}
+      AARON_BACKUP_ENABLED: ${AARON_BACKUP_ENABLED:-true}
+      AARON_BACKUP_INTERVAL_HOURS: ${AARON_BACKUP_INTERVAL_HOURS:-24}
+      AARON_BACKUP_RETENTION: ${AARON_BACKUP_RETENTION:-7}
+      AARON_MQTT_RETENTION_DAYS: ${AARON_MQTT_RETENTION_DAYS:-30}
     volumes:
       - ./storage:/app/storage
       - ./psm.db:/app/legacy/psm.db:ro
-      - ./cloudflared/routes.json:/app/routes.json:ro
+      - ./cloudflared/routes.json:/app/routes.json
+      - ./router/conf.d/projects:/app/router-projects
+      - ./dns/homelab.hosts:/app/dns/homelab.hosts
+      - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       postgres:
         condition: service_healthy

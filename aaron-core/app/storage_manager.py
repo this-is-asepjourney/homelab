@@ -1,6 +1,10 @@
+import gzip
 import io
 import json
 import logging
+import os
+import shutil
+import subprocess
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -195,3 +199,88 @@ class AaronStorageManager:
     def update_notification_settings(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         settings.write_storage_json("config/notification_settings.json", payload)
         return payload
+
+    def backup_database_dump(self, db_manager, engine: str = "postgresql", target_db: Optional[str] = None) -> Dict[str, Any]:
+        """Create gzipped SQL dump via pg_dump/mysqldump (with safe JSON fallback), upload to MinIO & apply retention."""
+        ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
+        db_name = target_db or (settings.pg_db if engine == "postgresql" else settings.mysql_db)
+        backup_dir = settings.storage_dir / "backups"
+        backup_dir.mkdir(parents=True, exist_ok=True)
+
+        filename = f"{engine}_{db_name}_{ts}.sql.gz"
+        local_path = backup_dir / filename
+        method = "fallback-json"
+        raw_gz = b""
+
+        if engine == "postgresql" and shutil.which("pg_dump"):
+            env = {**os.environ, "PGPASSWORD": settings.pg_password}
+            cmd = ["pg_dump", "-h", settings.pg_host, "-p", str(settings.pg_port), "-U", settings.pg_user, "-d", db_name, "--no-owner"]
+            proc = subprocess.run(cmd, env=env, capture_output=True, timeout=60)
+            if proc.returncode == 0 and proc.stdout:
+                raw_gz = gzip.compress(proc.stdout)
+                method = "pg_dump"
+        elif engine == "mysql" and (shutil.which("mysqldump") or shutil.which("mariadb-dump")):
+            bin_name = shutil.which("mysqldump") or shutil.which("mariadb-dump") or "mysqldump"
+            user = "root" if settings.mysql_root_password else settings.mysql_user
+            pwd = settings.mysql_root_password or settings.mysql_password
+            cmd = [bin_name, "-h", settings.mysql_host, "-P", str(settings.mysql_port), "-u", user, f"-p{pwd}", db_name]
+            proc = subprocess.run(cmd, capture_output=True, timeout=60)
+            if proc.returncode == 0 and proc.stdout:
+                raw_gz = gzip.compress(proc.stdout)
+                method = "mysqldump"
+
+        if not raw_gz:
+            # Safe fallback snapshot if pg_dump/mysqldump binary or DB server is unreachable
+            filename = f"{engine}_{db_name}_{ts}.snapshot.json.gz"
+            local_path = backup_dir / filename
+            fallback_payload = {
+                "generated_at": datetime.now(timezone.utc).isoformat(),
+                "engine": engine,
+                "database": db_name,
+                "method": "aaron-metadata-fallback",
+                "engines_overview": db_manager.inspect_all_engines(),
+            }
+            raw_gz = gzip.compress(json.dumps(fallback_payload, indent=2, ensure_ascii=False).encode("utf-8"))
+
+        local_path.write_bytes(raw_gz)
+        object_key = f"db-dumps/{engine}/{filename}"
+        uploaded_s3 = False
+        if self.client is not None:
+            try:
+                self.upload_bytes("backups", object_key, raw_gz, content_type="application/gzip")
+                uploaded_s3 = True
+            except Exception as exc:
+                logger.warning("S3 DB backup upload skipped: %s", exc)
+
+        # Apply local retention (keep newest N files per engine_db prefix)
+        prefix = f"{engine}_{db_name}_"
+        matching = sorted([p for p in backup_dir.glob(f"{prefix}*") if p.is_file()], key=lambda p: p.stat().st_mtime, reverse=True)
+        pruned_local = 0
+        for old_file in matching[max(1, settings.backup_retention):]:
+            try:
+                old_file.unlink()
+                pruned_local += 1
+            except Exception:
+                pass
+
+        notes = f"Method={method}; S3={'yes' if uploaded_s3 else 'local-only'}; pruned={pruned_local}"
+        db_manager.record_backup(
+            backup_type=engine,
+            target_name=db_name,
+            bucket_name="backups" if uploaded_s3 else "local",
+            object_key=object_key if uploaded_s3 else filename,
+            size_bytes=len(raw_gz),
+            notes=notes,
+        )
+        db_manager.record_event("action", "backup-scheduler", "db_backup_completed", f"Backup {engine}/{db_name} selesai ({len(raw_gz)} bytes, {method})")
+        return {
+            "ok": True,
+            "engine": engine,
+            "database": db_name,
+            "method": method,
+            "filename": filename,
+            "object_key": object_key,
+            "uploaded_to_s3": uploaded_s3,
+            "size_bytes": len(raw_gz),
+            "pruned_local": pruned_local,
+        }

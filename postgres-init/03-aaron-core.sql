@@ -87,6 +87,31 @@ CREATE TABLE IF NOT EXISTS aaron_events (
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 6. Rule Engine ("Aaron Brain" — If-This-Then-That untuk IoT & Sistem)
+CREATE TABLE IF NOT EXISTS aaron_rules (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(120) NOT NULL UNIQUE,
+    source_group VARCHAR(32) NOT NULL DEFAULT 'all', -- all, eternal, pt, sysctrl, aaron
+    topic_contains VARCHAR(128) DEFAULT '',
+    field_name VARCHAR(64) NOT NULL,                 -- mis. temperature_c, alert_type
+    operator VARCHAR(16) NOT NULL DEFAULT '>',       -- >, >=, <, <=, ==, !=, contains
+    threshold VARCHAR(128) NOT NULL,
+    action_notify BOOLEAN DEFAULT TRUE,
+    action_mqtt_topic VARCHAR(255) DEFAULT '',
+    action_mqtt_payload TEXT DEFAULT '',
+    cooldown_sec INT DEFAULT 300,
+    is_enabled BOOLEAN DEFAULT TRUE,
+    trigger_count INT DEFAULT 0,
+    last_triggered_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+INSERT INTO aaron_rules (name, source_group, topic_contains, field_name, operator, threshold, action_notify, cooldown_sec, is_enabled)
+VALUES
+  ('Eternal Suhu Tinggi (>35C)', 'eternal', '', 'temperature_c', '>', '35', TRUE, 300, TRUE),
+  ('PT Industrial Conflict Alert', 'pt', 'alert', 'alert_type', '!=', '', TRUE, 300, TRUE)
+ON CONFLICT (name) DO NOTHING;
+
 -- Indexes untuk performa query cepat
 CREATE INDEX IF NOT EXISTS idx_aaron_mqtt_logs_time ON aaron_mqtt_logs(received_at DESC);
 CREATE INDEX IF NOT EXISTS idx_aaron_mqtt_logs_group_time ON aaron_mqtt_logs(source_group, received_at DESC);

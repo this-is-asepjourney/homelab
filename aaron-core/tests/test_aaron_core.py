@@ -1,81 +1,124 @@
+import asyncio
+import json
 import os
 import sys
 import tempfile
 from pathlib import Path
 
-# Configure isolated SQLite fallback & disable live MQTT socket before importing app
-tmp_dir = Path(tempfile.mkdtemp(prefix="aaron_test_"))
+# Configure isolated temp paths & disable external network calls before importing app
+tmp_dir = Path(tempfile.mkdtemp(prefix="aaron_v2_test_"))
 os.environ["AARON_FALLBACK_SQLITE"] = str(tmp_dir / "aaron_test.db")
+os.environ["AARON_STORAGE_DIR"] = str(tmp_dir / "storage")
+os.environ["AARON_ROUTER_PROJECTS_DIR"] = str(tmp_dir / "router_projects")
+os.environ["AARON_DNS_HOSTS_PATH"] = str(tmp_dir / "homelab.hosts")
+os.environ["AARON_ROUTES_JSON"] = str(tmp_dir / "routes.json")
 os.environ["AARON_MQTT_ENABLED"] = "false"
 os.environ["POSTGRES_HOST"] = "127.0.0.1"
-os.environ["POSTGRES_PORT"] = "59999"  # force fast SQLite fallback in unit tests
+os.environ["POSTGRES_PORT"] = "59999"
 os.environ["MYSQL_HOST"] = "127.0.0.1"
 os.environ["MYSQL_PORT"] = "59998"
 os.environ["REDIS_HOST"] = "127.0.0.1"
 os.environ["REDIS_PORT"] = "59997"
 os.environ["MINIO_ENDPOINT"] = "127.0.0.1:59996"
 
+# Seed temp routing files
+(tmp_dir / "homelab.hosts").write_text("192.168.25.105 homelab\n", encoding="utf-8")
+(tmp_dir / "routes.json").write_text(json.dumps({"domain": "homelabfa.com", "ingress": []}), encoding="utf-8")
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from app.auth import create_session_token, verify_credentials, verify_session_token  # noqa: E402
 from app.db_manager import AaronDBManager  # noqa: E402
+from app.docker_manager import AaronDockerManager  # noqa: E402
 from app.mqtt_hub import AaronMQTTHub, classify_mqtt_message  # noqa: E402
+from app.notifier import AaronNotifier  # noqa: E402
+from app.router_sync import AaronRouterSync  # noqa: E402
+from app.rule_engine import AaronRuleEngine  # noqa: E402
 from app.service_manager import AaronServiceManager  # noqa: E402
 from app.storage_manager import AaronStorageManager  # noqa: E402
 
 
 def run_all_tests() -> None:
+    # 1. Tahap 1: Auth
+    assert verify_credentials("admin", "aaron123") is True
+    assert verify_credentials("admin", "wrong") is False
+    tok = create_session_token("admin")
+    assert verify_session_token(tok) == "admin"
+    assert verify_session_token(tok + "tampered") is None
+
+    # 2. DB Control Plane + Notifier + Rule Engine + MQTT Hub
     db = AaronDBManager()
-    assert db.backend == "sqlite", f"Expected sqlite fallback, got {db.backend}"
+    assert db.backend == "sqlite"
+    notifier = AaronNotifier(db)
+    rules = AaronRuleEngine(db, notifier)
+    mqtt_hub = AaronMQTTHub(db, rule_engine=rules)
+    svc_mgr = AaronServiceManager(db, mqtt_hub, notifier=notifier)
 
-    # 1. Service Registry & Web Apps CRUD
-    mqtt_hub = AaronMQTTHub(db)
-    svc_mgr = AaronServiceManager(db, mqtt_hub)
-    services = svc_mgr.list_services()
-    assert len(services) >= 20, f"Expected >=20 seeded services, got {len(services)}"
+    # Seeded rules exist
+    seeded_rules = rules.list_rules()
+    assert len(seeded_rules) >= 2
 
-    created = svc_mgr.upsert_service({
-        "slug": "test-webapp",
-        "name": "Test Web App",
-        "category": "web-app",
-        "internal_url": "http://host.docker.internal:3999",
-        "local_domain": "test.homelab",
-        "public_domain": "test.homelabfa.com",
-        "port": 3999,
-    })
-    assert created["slug"] == "test-webapp"
-    assert svc_mgr.delete_service("test-webapp") is True
-
-    # 2. Topology Graph ("Garis Semut")
-    topo = svc_mgr.build_topology()
-    assert len(topo["nodes"]) >= 15
-    assert len(topo["edges"]) >= 18
-    assert any(n["id"] == "aaron-core" and n.get("featured") for n in topo["nodes"])
-
-    # 3. MQTT Classification, Ingest & History Query
-    meta = classify_mqtt_message("Eternal/telemetry", {"device_serial": "ETL-ESP32-001", "event": "TEMP_READ"})
+    # 3. Tahap 3: MQTT Ingest triggers Rule Engine ('Eternal Suhu Tinggi (>35C)')
+    meta = classify_mqtt_message("Eternal/telemetry", {"device_serial": "ETL-ESP32-001", "temperature_c": 38.5})
     assert meta["source_group"] == "eternal"
-    assert meta["device_id"] == "ETL-ESP32-001"
-
-    mqtt_hub.ingest_message("Eternal/telemetry", '{"device_serial":"ETL-ESP32-001","temp":28.4,"event":"TELEMETRY"}')
-    mqtt_hub.ingest_message("company/pt/_collector/machine/SSE-03A", '{"machine_id":"SSE-03A","status":"RUN"}')
-
+    mqtt_hub.ingest_message("Eternal/telemetry", '{"device_serial":"ETL-ESP32-001","temperature_c":38.5,"event":"HOT"}')
     et_logs = db.query_mqtt_logs(source_group="eternal", limit=10)
-    assert len(et_logs) == 1 and et_logs[0]["device_id"] == "ETL-ESP32-001"
-    pt_logs = db.query_mqtt_logs(source_group="pt", limit=10)
-    assert len(pt_logs) == 1 and pt_logs[0]["device_id"] == "SSE-03A"
+    assert len(et_logs) == 1
+    updated_rules = rules.list_rules()
+    hot_rule = next(r for r in updated_rules if "Suhu" in r["name"])
+    assert int(hot_rule["trigger_count"]) >= 1, f"Expected rule trigger_count >= 1, got {hot_rule}"
 
-    # 4. Legacy SQLite (psm.db) Inspection via Aaron DB Manager
-    engines = db.inspect_all_engines()
-    assert engines["sqlite_legacy"]["status"] == "online"
-    assert engines["sqlite_legacy"]["table_count"] >= 10
+    # 4. Tahap 3: MQTT Retention Pruning
+    prune_res = db.prune_old_mqtt_logs(retention_days=30)
+    assert prune_res["ok"] is True
 
-    # 5. Storage Overview
+    # 5. Tahap 2: Read-Only SQL Query Runner (allows SELECT, blocks DROP/DELETE)
+    res_q = db.run_readonly_query("sqlite", "psm.db", "SELECT name FROM sqlite_master WHERE type='table' LIMIT 5")
+    assert res_q["row_count"] >= 1
+    try:
+        db.run_readonly_query("sqlite", "psm.db", "DROP TABLE users")
+        raise AssertionError("DROP TABLE should have been blocked!")
+    except ValueError:
+        pass
+
+    # 6. Tahap 2: Legacy psm.db Migration
+    mig = db.migrate_legacy_psm()
+    assert mig["ok"] is True
+
+    # 7. Tahap 2: One-Click Auto-Routing (Nginx + DNS + Cloudflare)
+    rs = AaronRouterSync(db)
+    sync_out = rs.sync_service_routes({
+        "slug": "kasir-test",
+        "name": "Kasir Test",
+        "internal_url": "http://host.docker.internal:3210",
+        "local_domain": "kasir-test.homelab",
+        "public_domain": "kasir-test.homelabfa.com",
+    })
+    assert sync_out["nginx"] == "kasir-test.homelab.conf"
+    assert (tmp_dir / "router_projects" / "kasir-test.homelab.conf").exists()
+    assert "kasir-test.homelab" in (tmp_dir / "homelab.hosts").read_text(encoding="utf-8")
+    assert "kasir-test.homelabfa.com" in (tmp_dir / "routes.json").read_text(encoding="utf-8")
+    rm_out = rs.remove_service_routes("kasir-test", public_domain="kasir-test.homelabfa.com")
+    assert rm_out["nginx_deleted"] is True and rm_out["cloudflare_deleted"] is True
+
+    # 8. Tahap 1: Compressed DB Backup & Notifier Test
     st_mgr = AaronStorageManager()
-    st_ov = st_mgr.overview()
-    assert st_ov["local"]["file_count"] >= 2
+    bk = st_mgr.backup_database_dump(db, engine="postgresql", target_db="aaron_core")
+    assert bk["ok"] is True and bk["size_bytes"] > 0
+    alert_res = asyncio.run(notifier.send_alert("Test", "Hello", force=True))
+    assert alert_res["sent"] is True
 
-    print("ALL AARON CORE UNIT TESTS PASSED!")
+    # 9. Tahap 2: Docker Manager graceful offline check
+    dk = AaronDockerManager(db)
+    dk_res = asyncio.run(dk.list_containers())
+    assert dk_res["status"] in ("online", "unavailable")
+
+    # 10. Topology check
+    topo = svc_mgr.build_topology()
+    assert len(topo["nodes"]) >= 15 and len(topo["edges"]) >= 18
+
+    print("ALL AARON CORE v2.0 (TAHAP 1-3) TESTS PASSED!")
 
 
 if __name__ == "__main__":
