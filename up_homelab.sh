@@ -20,7 +20,7 @@ echo "[2/5] Menyalakan Aaron Core & IoT/MQTT Pipeline (Aaron Core, Mosquitto, Te
 docker compose up -d --build mosquitto aaron-core telegraf nodered
 
 echo "[3/5] Menyalakan Observability & Applications..."
-docker compose up -d prometheus node-exporter rapl-exporter cadvisor uptime-kuma nextcloud
+docker compose up -d prometheus node-exporter rapl-exporter cadvisor uptime-kuma dozzle nextcloud
 
 echo "[4/5] Menyalakan Ingress Router & Local DNS..."
 docker compose up -d homelab-router homelab-dns

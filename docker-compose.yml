@@ -446,6 +446,20 @@ services:
     networks:
       - homelab
 
+  dozzle:
+    image: amir20/dozzle:latest
+    container_name: dozzle
+    restart: unless-stopped
+    mem_limit: 64m
+    logging: *default-logging
+    ports:
+      - "${DOZZLE_PORT:-8095}:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - dozzle_data:/data
+    networks:
+      - homelab
+
   # =============================================================================
   # INGRESS ROUTER (PORT 80 / 443) & LOCAL DNS (PORT 53)
   # =============================================================================
@@ -525,6 +539,7 @@ volumes:
   nextcloud_data:
   prometheus_data:
   uptime_kuma_data:
+  dozzle_data:
   mosquitto_data:
   nodered_data:
 
