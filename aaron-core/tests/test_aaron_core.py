@@ -175,7 +175,51 @@ def run_all_tests() -> None:
     # Cleanup test project
     pm.delete_project("smart-farm", actor="admin")
 
-    print("ALL AARON CORE v2.0 (TAHAP 1-3 + COLLABORATION) TESTS PASSED!")
+    # 12. MQTT_DATA_SPEC.md (VER 3.4.0) compliance checks
+    ignored = mqtt_hub.ingest_message("/Eternal/lock", "")
+    assert ignored.get("ignored") is True
+
+    m_sys_off = mqtt_hub.ingest_message("/SysCtrl", json.dumps({
+        "MCID": "ETL-ESP32-001", "MAC": "88:57:21:8E:59:54", "device": "Eternal",
+        "STS": "OFF", "online": 0, "disconnect_reason": "LWT_CONNECTION_LOST",
+    }))
+    assert m_sys_off["source_group"] == "eternal" and m_sys_off["event_type"] == "LWT_CONNECTION_LOST"
+
+    m_suhu = mqtt_hub.ingest_message("/Eternal/suhu", json.dumps({
+        "MCID": "ETL-ESP32-001", "device": "Eternal", "suhu": 36.2, "humidity": 62.0,
+    }))
+    assert m_suhu["event_type"] == "thermal" and m_suhu["device_id"] == "ETL-ESP32-001"
+
+    m_pt = mqtt_hub.ingest_message("/Eternal/Power_time", json.dumps({
+        "MCID": "ETL-ESP32-001", "device": "Eternal", "chip_temp": 72.5, "ram_used_pct": 43.1,
+    }))
+    assert m_pt["event_type"] == "power_health"
+
+    m_att_st = mqtt_hub.ingest_message("/Eternal/attendance/status", json.dumps({
+        "MCID": "ETL-ESP32-001", "device": "Eternal", "work_active": 1, "work_status": "WORKING",
+        "active_uid": "A3F72B91", "active_user": "Budi Santoso",
+    }))
+    assert m_att_st["event_type"] == "WORKING"
+
+    m_att = mqtt_hub.ingest_message("/Eternal/attendance", json.dumps({
+        "MCID": "ETL-ESP32-001", "device": "Eternal", "event": "WORK_CHECK_OUT",
+        "uid": "A3F72B91", "nama": "Budi Santoso", "work_duration_sec": 29160,
+    }))
+    assert m_att["event_type"] == "WORK_CHECK_OUT"
+
+    m_rfid = mqtt_hub.ingest_message("/Eternal/rfid", json.dumps({
+        "MCID": "ETL-ESP32-001", "device": "Eternal", "uid": "DEADBEEF",
+        "status": "denied", "action": "NFC_DENIED",
+    }))
+    assert m_rfid["event_type"] == "NFC_DENIED"
+
+    rules_after = {r["name"]: int(r["trigger_count"]) for r in rules.list_rules()}
+    assert rules_after["Eternal Suhu DHT11 Tinggi (>35C)"] >= 1
+    assert rules_after["Eternal Chip Temp Tinggi (>70C)"] >= 1
+    assert rules_after["Eternal Offline / LWT Alert"] >= 1
+    assert rules_after["Eternal Kartu RFID Ditolak"] >= 1
+
+    print("ALL AARON CORE v2.0 (TAHAP 1-3 + COLLABORATION + ETERNAL v3.4.0) TESTS PASSED!")
 
 
 if __name__ == "__main__":

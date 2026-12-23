@@ -171,6 +171,10 @@ CREATE TABLE IF NOT EXISTS aaron_rules (
 INSERT INTO aaron_rules (name, source_group, topic_contains, field_name, operator, threshold, action_notify, cooldown_sec, is_enabled)
 VALUES
   ('Eternal Suhu Tinggi (>35C)', 'eternal', '', 'temperature_c', '>', '35', TRUE, 300, TRUE),
+  ('Eternal Suhu DHT11 Tinggi (>35C)', 'eternal', '/Eternal/suhu', 'suhu', '>', '35', TRUE, 300, TRUE),
+  ('Eternal Chip Temp Tinggi (>70C)', 'eternal', '/Eternal/Power_time', 'chip_temp', '>', '70', TRUE, 300, TRUE),
+  ('Eternal Offline / LWT Alert', 'eternal', '/SysCtrl', 'STS', '==', 'OFF', TRUE, 180, TRUE),
+  ('Eternal Kartu RFID Ditolak', 'eternal', '/Eternal/rfid', 'status', '==', 'denied', TRUE, 60, TRUE),
   ('PT Industrial Conflict Alert', 'pt', 'alert', 'alert_type', '!=', '', TRUE, 300, TRUE)
 ON CONFLICT (name) DO NOTHING;
 

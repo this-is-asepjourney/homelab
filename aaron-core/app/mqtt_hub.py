@@ -38,7 +38,14 @@ def classify_mqtt_message(topic: str, payload_obj: Any) -> Dict[str, str]:
     elif "eternal" in t_lower:
         group = "eternal"
     elif "sysctrl" in t_lower:
-        group = "sysctrl"
+        # Route Eternal ESP32 /SysCtrl heartbeats & LWT to group 'eternal'
+        if isinstance(payload_obj, dict) and (
+            str(payload_obj.get("device", "")).strip().lower() == "eternal"
+            or str(payload_obj.get("MCID", "")).strip().upper().startswith("ETL-")
+        ):
+            group = "eternal"
+        else:
+            group = "sysctrl"
     elif t_lower.startswith("aaron/"):
         group = "aaron"
     else:
@@ -47,16 +54,38 @@ def classify_mqtt_message(topic: str, payload_obj: Any) -> Dict[str, str]:
     device_id = "-"
     event_type = "telemetry"
     if isinstance(payload_obj, dict):
-        for key in ("machine_id", "device_serial", "serial", "seri", "MCID", "mcid", "device", "device_id", "MAC", "IOT_MAC", "mac"):
+        for key in ("MCID", "mcid", "machine_id", "device_serial", "serial", "seri", "MAC", "IOT_MAC", "mac", "device_id", "device"):
             val = payload_obj.get(key)
             if val:
                 device_id = str(val).strip()
                 break
-        for key in ("event", "action", "trigger", "alert_type", "work_status", "lock_status", "status"):
-            val = payload_obj.get(key)
-            if val:
-                event_type = str(val).strip()
-                break
+
+        # Topic-aware event_type aligned with MQTT_DATA_SPEC.md (VER 3.4.0)
+        if t_lower.endswith("/suhu"):
+            event_type = "thermal"
+        elif t_lower.endswith("/power_time"):
+            event_type = "power_health"
+        elif t_lower.endswith("/sysctrl") or t_lower == "sysctrl":
+            sts = str(payload_obj.get("STS", "")).strip().upper()
+            online_flag = payload_obj.get("online")
+            if sts == "OFF" or online_flag == 0:
+                event_type = str(payload_obj.get("disconnect_reason") or "offline").strip()
+            elif sts == "ON" or online_flag == 1:
+                event_type = "online"
+            else:
+                event_type = "heartbeat"
+        elif t_lower.endswith("/attendance/status"):
+            event_type = str(payload_obj.get("work_status") or "session_status").strip()
+        elif t_lower.endswith("/attendance"):
+            event_type = str(payload_obj.get("event") or payload_obj.get("work_status") or "attendance").strip()
+        elif t_lower.endswith("/rfid"):
+            event_type = str(payload_obj.get("action") or payload_obj.get("status") or "rfid").strip()
+        else:
+            for key in ("event", "action", "trigger", "alert_type", "work_status", "lock_status", "status"):
+                val = payload_obj.get(key)
+                if val:
+                    event_type = str(val).strip()
+                    break
     elif "/" in topic:
         parts = [p for p in topic.split("/") if p]
         if len(parts) >= 2:
@@ -125,6 +154,10 @@ class AaronMQTTHub:
         self.ingest_message(topic=msg.topic, payload_raw=raw, qos=msg.qos, retained=bool(msg.retain))
 
     def ingest_message(self, topic: str, payload_raw: str, qos: int = 0, retained: bool = False) -> Dict[str, Any]:
+        # Ignore empty retained-clear cleanup packets sent by Eternal ESP32 on reconnect
+        if not payload_raw or not str(payload_raw).strip():
+            return {"ignored": True, "reason": "empty_retained_clear", "topic": topic}
+
         payload_obj: Any = payload_raw
         try:
             payload_obj = json.loads(payload_raw)

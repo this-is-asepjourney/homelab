@@ -59,7 +59,7 @@ SEED_SERVICES: List[Dict[str, Any]] = [
 
 SEED_PROJECTS: List[Dict[str, Any]] = [
     {"slug": "homelab-core", "name": "Homelab Core Infrastructure", "description": "Orkestrator utama, database, storage, DNS, router, dan observability homelab", "status": "active", "local_domain": "aaron.homelab", "public_domain": "aaron.homelabfa.com", "db_name": "aaron_core", "minio_bucket": "aaron-core", "mqtt_prefix": "", "service_slugs": ["aaron-core", "postgres", "mysql", "redis", "minio", "homelab-router", "homelab-dns", "prometheus", "uptime-kuma", "dozzle"]},
-    {"slug": "eternal-iot", "name": "Eternal IoT Platform", "description": "Pipeline telemetry MQTT, Node-RED dashboard, dan monitoring perangkat Eternal", "status": "active", "local_domain": "nodered.homelab", "public_domain": "nodered.homelabfa.com", "db_name": "eternal_iot", "minio_bucket": "homelab-storage", "mqtt_prefix": "Eternal/#", "service_slugs": ["mosquitto", "telegraf", "nodered", "iot-device-registry"]},
+    {"slug": "eternal-iot", "name": "Eternal IoT Platform", "description": "Pipeline telemetry MQTT, Node-RED dashboard, dan monitoring perangkat Eternal", "status": "active", "local_domain": "nodered.homelab", "public_domain": "nodered.homelabfa.com", "db_name": "eternal_iot", "minio_bucket": "homelab-storage", "mqtt_prefix": "/Eternal/#, /SysCtrl", "service_slugs": ["mosquitto", "telegraf", "nodered", "iot-device-registry"]},
     {"slug": "tio", "name": "TIO System", "description": "Backend API, worker, TimescaleDB, dan dashboard TIO", "status": "active", "local_domain": "", "public_domain": "tio.homelabfa.com", "db_name": "tio", "minio_bucket": "", "mqtt_prefix": "", "service_slugs": ["tio-dashboard", "tio-api"]},
     {"slug": "stock-umkm", "name": "Stock UMKM", "description": "Aplikasi inventaris & manajemen stok UMKM terhubung MinIO", "status": "active", "local_domain": "stock-umkm.homelab", "public_domain": "stock.homelabfa.com", "db_name": "fadb", "minio_bucket": "stock-umkm", "mqtt_prefix": "", "service_slugs": ["stock-umkm"]},
     {"slug": "financial-app", "name": "Financial App", "description": "Aplikasi manajemen keuangan pribadi", "status": "active", "local_domain": "financial-app.homelab", "public_domain": "finance.homelabfa.com", "db_name": "fadb", "minio_bucket": "", "mqtt_prefix": "", "service_slugs": ["financial-app"]},
@@ -266,6 +266,10 @@ class AaronDBManager:
                 INSERT INTO aaron_rules (name, source_group, topic_contains, field_name, operator, threshold, action_notify, cooldown_sec, is_enabled)
                 VALUES
                   ('Eternal Suhu Tinggi (>35C)', 'eternal', '', 'temperature_c', '>', '35', TRUE, 300, TRUE),
+                  ('Eternal Suhu DHT11 Tinggi (>35C)', 'eternal', '/Eternal/suhu', 'suhu', '>', '35', TRUE, 300, TRUE),
+                  ('Eternal Chip Temp Tinggi (>70C)', 'eternal', '/Eternal/Power_time', 'chip_temp', '>', '70', TRUE, 300, TRUE),
+                  ('Eternal Offline / LWT Alert', 'eternal', '/SysCtrl', 'STS', '==', 'OFF', TRUE, 180, TRUE),
+                  ('Eternal Kartu RFID Ditolak', 'eternal', '/Eternal/rfid', 'status', '==', 'denied', TRUE, 60, TRUE),
                   ('PT Industrial Conflict Alert', 'pt', 'alert', 'alert_type', '!=', '', TRUE, 300, TRUE)
                 ON CONFLICT (name) DO NOTHING;
                 CREATE INDEX IF NOT EXISTS idx_aaron_mqtt_logs_time ON aaron_mqtt_logs(received_at DESC);
@@ -447,6 +451,10 @@ class AaronDBManager:
             INSERT OR IGNORE INTO aaron_rules (name, source_group, topic_contains, field_name, operator, threshold, action_notify, cooldown_sec, is_enabled)
             VALUES
               ('Eternal Suhu Tinggi (>35C)', 'eternal', '', 'temperature_c', '>', '35', 1, 300, 1),
+              ('Eternal Suhu DHT11 Tinggi (>35C)', 'eternal', '/Eternal/suhu', 'suhu', '>', '35', 1, 300, 1),
+              ('Eternal Chip Temp Tinggi (>70C)', 'eternal', '/Eternal/Power_time', 'chip_temp', '>', '70', 1, 300, 1),
+              ('Eternal Offline / LWT Alert', 'eternal', '/SysCtrl', 'STS', '==', 'OFF', 1, 180, 1),
+              ('Eternal Kartu RFID Ditolak', 'eternal', '/Eternal/rfid', 'status', '==', 'denied', 1, 60, 1),
               ('PT Industrial Conflict Alert', 'pt', 'alert', 'alert_type', '!=', '', 1, 300, 1);
             CREATE INDEX IF NOT EXISTS idx_aaron_mqtt_logs_time ON aaron_mqtt_logs(received_at DESC);
         """)
