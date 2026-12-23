@@ -57,6 +57,15 @@ SEED_SERVICES: List[Dict[str, Any]] = [
     {"slug": "coolify", "name": "Coolify Platform", "category": "web-app", "description": "Self-hosted PaaS deployment platform", "internal_url": "http://host.docker.internal:8000", "local_domain": "", "public_domain": "coolify.homelabfa.com", "port": 8000, "protocol": "http", "health_endpoint": "http://host.docker.internal:8000", "container_name": "", "managed_by": "coolify"},
 ]
 
+SEED_PROJECTS: List[Dict[str, Any]] = [
+    {"slug": "homelab-core", "name": "Homelab Core Infrastructure", "description": "Orkestrator utama, database, storage, DNS, router, dan observability homelab", "status": "active", "local_domain": "aaron.homelab", "public_domain": "aaron.homelabfa.com", "db_name": "aaron_core", "minio_bucket": "aaron-core", "mqtt_prefix": "", "service_slugs": ["aaron-core", "postgres", "mysql", "redis", "minio", "homelab-router", "homelab-dns", "prometheus", "uptime-kuma", "dozzle"]},
+    {"slug": "eternal-iot", "name": "Eternal IoT Platform", "description": "Pipeline telemetry MQTT, Node-RED dashboard, dan monitoring perangkat Eternal", "status": "active", "local_domain": "nodered.homelab", "public_domain": "nodered.homelabfa.com", "db_name": "eternal_iot", "minio_bucket": "homelab-storage", "mqtt_prefix": "Eternal/#", "service_slugs": ["mosquitto", "telegraf", "nodered", "iot-device-registry"]},
+    {"slug": "tio", "name": "TIO System", "description": "Backend API, worker, TimescaleDB, dan dashboard TIO", "status": "active", "local_domain": "", "public_domain": "tio.homelabfa.com", "db_name": "tio", "minio_bucket": "", "mqtt_prefix": "", "service_slugs": ["tio-dashboard", "tio-api"]},
+    {"slug": "stock-umkm", "name": "Stock UMKM", "description": "Aplikasi inventaris & manajemen stok UMKM terhubung MinIO", "status": "active", "local_domain": "stock-umkm.homelab", "public_domain": "stock.homelabfa.com", "db_name": "fadb", "minio_bucket": "stock-umkm", "mqtt_prefix": "", "service_slugs": ["stock-umkm"]},
+    {"slug": "financial-app", "name": "Financial App", "description": "Aplikasi manajemen keuangan pribadi", "status": "active", "local_domain": "financial-app.homelab", "public_domain": "finance.homelabfa.com", "db_name": "fadb", "minio_bucket": "", "mqtt_prefix": "", "service_slugs": ["financial-app"]},
+    {"slug": "archflow", "name": "ArchFlow", "description": "Aplikasi workflow & arsitektur sistem", "status": "active", "local_domain": "archflow.homelab", "public_domain": "archflow.homelabfa.com", "db_name": "fadb", "minio_bucket": "", "mqtt_prefix": "", "service_slugs": ["archflow"]},
+]
+
 
 class AaronDBManager:
     """Unified Database Manager owned by Aaron Core (PostgreSQL, MySQL, Redis, SQLite)."""
@@ -179,8 +188,64 @@ class AaronDBManager:
                     event_type VARCHAR(64) NOT NULL,
                     message TEXT NOT NULL,
                     details JSONB DEFAULT '{}'::jsonb,
+                    actor VARCHAR(64) DEFAULT 'system',
+                    project_slug VARCHAR(64) DEFAULT '',
                     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
                 );
+                ALTER TABLE aaron_events ADD COLUMN IF NOT EXISTS actor VARCHAR(64) DEFAULT 'system';
+                ALTER TABLE aaron_events ADD COLUMN IF NOT EXISTS project_slug VARCHAR(64) DEFAULT '';
+                CREATE INDEX IF NOT EXISTS idx_aaron_events_project_time ON aaron_events(project_slug, created_at DESC);
+                CREATE TABLE IF NOT EXISTS aaron_users (
+                    id SERIAL PRIMARY KEY,
+                    username VARCHAR(64) NOT NULL UNIQUE,
+                    display_name VARCHAR(120) DEFAULT '',
+                    email VARCHAR(160) DEFAULT '',
+                    password_hash TEXT NOT NULL,
+                    role VARCHAR(24) NOT NULL DEFAULT 'developer',
+                    is_active BOOLEAN DEFAULT TRUE,
+                    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS aaron_projects (
+                    id SERIAL PRIMARY KEY,
+                    slug VARCHAR(64) NOT NULL UNIQUE,
+                    name VARCHAR(120) NOT NULL,
+                    description TEXT DEFAULT '',
+                    status VARCHAR(24) NOT NULL DEFAULT 'active',
+                    owner_username VARCHAR(64) DEFAULT 'admin',
+                    repo_url VARCHAR(255) DEFAULT '',
+                    docs_url VARCHAR(255) DEFAULT '',
+                    local_domain VARCHAR(255) DEFAULT '',
+                    public_domain VARCHAR(255) DEFAULT '',
+                    db_name VARCHAR(128) DEFAULT '',
+                    minio_bucket VARCHAR(128) DEFAULT '',
+                    mqtt_prefix VARCHAR(128) DEFAULT '',
+                    runbook_md TEXT DEFAULT '',
+                    service_slugs JSONB DEFAULT '[]'::jsonb,
+                    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE TABLE IF NOT EXISTS aaron_project_members (
+                    id SERIAL PRIMARY KEY,
+                    project_slug VARCHAR(64) NOT NULL,
+                    username VARCHAR(64) NOT NULL,
+                    role VARCHAR(24) NOT NULL DEFAULT 'viewer',
+                    added_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+                    UNIQUE (project_slug, username)
+                );
+                CREATE TABLE IF NOT EXISTS aaron_api_keys (
+                    id SERIAL PRIMARY KEY,
+                    name VARCHAR(120) NOT NULL,
+                    key_prefix VARCHAR(24) NOT NULL,
+                    key_hash VARCHAR(128) NOT NULL UNIQUE,
+                    project_slug VARCHAR(64) DEFAULT NULL,
+                    role VARCHAR(24) NOT NULL DEFAULT 'developer',
+                    created_by VARCHAR(64) DEFAULT 'admin',
+                    is_active BOOLEAN DEFAULT TRUE,
+                    last_used_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+                    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS idx_aaron_api_keys_project ON aaron_api_keys(project_slug);
                 CREATE TABLE IF NOT EXISTS aaron_rules (
                     id SERIAL PRIMARY KEY,
                     name VARCHAR(120) NOT NULL UNIQUE,
@@ -219,6 +284,38 @@ class AaronDBManager:
                         svc["port"], svc["protocol"], svc["health_endpoint"],
                         svc["container_name"], svc["managed_by"],
                     ),
+                )
+            from .auth import hash_password
+
+            cur.execute(
+                """
+                INSERT INTO aaron_users (username, display_name, email, password_hash, role, is_active)
+                VALUES (%s, %s, %s, %s, 'owner', TRUE)
+                ON CONFLICT (username) DO NOTHING
+                """,
+                (settings.admin_user, "Administrator", "", hash_password(settings.admin_password)),
+            )
+            for proj in SEED_PROJECTS:
+                cur.execute(
+                    """
+                    INSERT INTO aaron_projects (slug, name, description, status, owner_username, local_domain, public_domain, db_name, minio_bucket, mqtt_prefix, service_slugs)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s::jsonb)
+                    ON CONFLICT (slug) DO NOTHING
+                    """,
+                    (
+                        proj["slug"], proj["name"], proj["description"], proj["status"],
+                        settings.admin_user, proj["local_domain"], proj["public_domain"],
+                        proj["db_name"], proj["minio_bucket"], proj["mqtt_prefix"],
+                        json.dumps(proj["service_slugs"], ensure_ascii=False),
+                    ),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO aaron_project_members (project_slug, username, role)
+                    VALUES (%s, %s, 'owner')
+                    ON CONFLICT (project_slug, username) DO NOTHING
+                    """,
+                    (proj["slug"], settings.admin_user),
                 )
 
     def _bootstrap_sqlite_schema(self, conn: sqlite3.Connection) -> None:
@@ -275,8 +372,61 @@ class AaronDBManager:
                 event_type TEXT NOT NULL,
                 message TEXT NOT NULL,
                 details TEXT DEFAULT '{}',
+                actor TEXT DEFAULT 'system',
+                project_slug TEXT DEFAULT '',
                 created_at TEXT DEFAULT CURRENT_TIMESTAMP
             );
+            CREATE TABLE IF NOT EXISTS aaron_users (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT NOT NULL UNIQUE,
+                display_name TEXT DEFAULT '',
+                email TEXT DEFAULT '',
+                password_hash TEXT NOT NULL,
+                role TEXT NOT NULL DEFAULT 'developer',
+                is_active INTEGER DEFAULT 1,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS aaron_projects (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                slug TEXT NOT NULL UNIQUE,
+                name TEXT NOT NULL,
+                description TEXT DEFAULT '',
+                status TEXT NOT NULL DEFAULT 'active',
+                owner_username TEXT DEFAULT 'admin',
+                repo_url TEXT DEFAULT '',
+                docs_url TEXT DEFAULT '',
+                local_domain TEXT DEFAULT '',
+                public_domain TEXT DEFAULT '',
+                db_name TEXT DEFAULT '',
+                minio_bucket TEXT DEFAULT '',
+                mqtt_prefix TEXT DEFAULT '',
+                runbook_md TEXT DEFAULT '',
+                service_slugs TEXT DEFAULT '[]',
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE TABLE IF NOT EXISTS aaron_project_members (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                project_slug TEXT NOT NULL,
+                username TEXT NOT NULL,
+                role TEXT NOT NULL DEFAULT 'viewer',
+                added_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE (project_slug, username)
+            );
+            CREATE TABLE IF NOT EXISTS aaron_api_keys (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                key_prefix TEXT NOT NULL,
+                key_hash TEXT NOT NULL UNIQUE,
+                project_slug TEXT DEFAULT NULL,
+                role TEXT NOT NULL DEFAULT 'developer',
+                created_by TEXT DEFAULT 'admin',
+                is_active INTEGER DEFAULT 1,
+                last_used_at TEXT DEFAULT NULL,
+                created_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_aaron_api_keys_project ON aaron_api_keys(project_slug);
             CREATE TABLE IF NOT EXISTS aaron_rules (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL UNIQUE,
@@ -313,6 +463,43 @@ class AaronDBManager:
                     svc["port"], svc["protocol"], svc["health_endpoint"],
                     svc["container_name"], svc["managed_by"],
                 ),
+            )
+        # Safe migration for existing SQLite databases created before Tahap 1 collaboration
+        ev_cols = {row[1] for row in conn.execute("PRAGMA table_info(aaron_events)").fetchall()}
+        if "actor" not in ev_cols:
+            conn.execute("ALTER TABLE aaron_events ADD COLUMN actor TEXT DEFAULT 'system'")
+        if "project_slug" not in ev_cols:
+            conn.execute("ALTER TABLE aaron_events ADD COLUMN project_slug TEXT DEFAULT ''")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_aaron_events_project_time ON aaron_events(project_slug, created_at DESC)")
+
+        from .auth import hash_password
+
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO aaron_users (username, display_name, email, password_hash, role, is_active)
+            VALUES (?, ?, ?, ?, 'owner', 1)
+            """,
+            (settings.admin_user, "Administrator", "", hash_password(settings.admin_password)),
+        )
+        for proj in SEED_PROJECTS:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO aaron_projects (slug, name, description, status, owner_username, local_domain, public_domain, db_name, minio_bucket, mqtt_prefix, service_slugs)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?)
+                """,
+                (
+                    proj["slug"], proj["name"], proj["description"], proj["status"],
+                    settings.admin_user, proj["local_domain"], proj["public_domain"],
+                    proj["db_name"], proj["minio_bucket"], proj["mqtt_prefix"],
+                    json.dumps(proj["service_slugs"], ensure_ascii=False),
+                ),
+            )
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO aaron_project_members (project_slug, username, role)
+                VALUES (?, ?, 'owner')
+                """,
+                (proj["slug"], settings.admin_user),
             )
         conn.commit()
 
@@ -360,22 +547,50 @@ class AaronDBManager:
         finally:
             conn.close()
 
-    def record_event(self, level: str, source: str, event_type: str, message: str, details: Optional[Dict[str, Any]] = None) -> None:
+    def record_event(
+        self,
+        level: str,
+        source: str,
+        event_type: str,
+        message: str,
+        details: Optional[Dict[str, Any]] = None,
+        actor: str = "system",
+        project_slug: str = "",
+    ) -> None:
         payload = json.dumps(details or {}, ensure_ascii=False)
         try:
             self.execute(
-                "INSERT INTO aaron_events (level, source, event_type, message, details) VALUES (%s,%s,%s,%s,%s::jsonb)",
-                "INSERT INTO aaron_events (level, source, event_type, message, details) VALUES (?,?,?,?,?)",
-                (level, source, event_type, message, payload),
+                "INSERT INTO aaron_events (level, source, event_type, message, details, actor, project_slug) VALUES (%s,%s,%s,%s,%s::jsonb,%s,%s)",
+                "INSERT INTO aaron_events (level, source, event_type, message, details, actor, project_slug) VALUES (?,?,?,?,?,?,?)",
+                (level, source, event_type, message, payload, actor or "system", project_slug or ""),
             )
         except Exception as exc:
             logger.debug("Failed to record event: %s", exc)
 
-    def get_events(self, limit: int = 50) -> List[Dict[str, Any]]:
+    def get_events(
+        self,
+        limit: int = 50,
+        project_slug: Optional[str] = None,
+        actor: Optional[str] = None,
+    ) -> List[Dict[str, Any]]:
+        clauses_pg: List[str] = []
+        clauses_sq: List[str] = []
+        params: List[Any] = []
+        if project_slug:
+            clauses_pg.append("project_slug = %s")
+            clauses_sq.append("project_slug = ?")
+            params.append(project_slug)
+        if actor:
+            clauses_pg.append("actor = %s")
+            clauses_sq.append("actor = ?")
+            params.append(actor)
+        where_pg = ("WHERE " + " AND ".join(clauses_pg)) if clauses_pg else ""
+        where_sq = ("WHERE " + " AND ".join(clauses_sq)) if clauses_sq else ""
+        params.append(limit)
         return self.query_all(
-            "SELECT * FROM aaron_events ORDER BY created_at DESC LIMIT %s",
-            "SELECT * FROM aaron_events ORDER BY created_at DESC LIMIT ?",
-            (limit,),
+            f"SELECT * FROM aaron_events {where_pg} ORDER BY created_at DESC LIMIT %s",
+            f"SELECT * FROM aaron_events {where_sq} ORDER BY created_at DESC LIMIT ?",
+            tuple(params),
         )
 
     # ------------------------------------------------------------------

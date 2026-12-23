@@ -84,8 +84,70 @@ CREATE TABLE IF NOT EXISTS aaron_events (
     event_type VARCHAR(64) NOT NULL,
     message TEXT NOT NULL,
     details JSONB DEFAULT '{}'::jsonb,
+    actor VARCHAR(64) DEFAULT 'system',
+    project_slug VARCHAR(64) DEFAULT '',
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE aaron_events ADD COLUMN IF NOT EXISTS actor VARCHAR(64) DEFAULT 'system';
+ALTER TABLE aaron_events ADD COLUMN IF NOT EXISTS project_slug VARCHAR(64) DEFAULT '';
+CREATE INDEX IF NOT EXISTS idx_aaron_events_project_time ON aaron_events(project_slug, created_at DESC);
+
+-- 5b. Multi-User, RBAC, Project Workspaces & Scoped API Keys (Kolaborasi Tahap 1)
+CREATE TABLE IF NOT EXISTS aaron_users (
+    id SERIAL PRIMARY KEY,
+    username VARCHAR(64) NOT NULL UNIQUE,
+    display_name VARCHAR(120) DEFAULT '',
+    email VARCHAR(160) DEFAULT '',
+    password_hash TEXT NOT NULL,
+    role VARCHAR(24) NOT NULL DEFAULT 'developer', -- owner, developer, viewer
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS aaron_projects (
+    id SERIAL PRIMARY KEY,
+    slug VARCHAR(64) NOT NULL UNIQUE,
+    name VARCHAR(120) NOT NULL,
+    description TEXT DEFAULT '',
+    status VARCHAR(24) NOT NULL DEFAULT 'active', -- active, maintenance, archived
+    owner_username VARCHAR(64) DEFAULT 'admin',
+    repo_url VARCHAR(255) DEFAULT '',
+    docs_url VARCHAR(255) DEFAULT '',
+    local_domain VARCHAR(255) DEFAULT '',
+    public_domain VARCHAR(255) DEFAULT '',
+    db_name VARCHAR(128) DEFAULT '',
+    minio_bucket VARCHAR(128) DEFAULT '',
+    mqtt_prefix VARCHAR(128) DEFAULT '',
+    runbook_md TEXT DEFAULT '',
+    service_slugs JSONB DEFAULT '[]'::jsonb,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS aaron_project_members (
+    id SERIAL PRIMARY KEY,
+    project_slug VARCHAR(64) NOT NULL,
+    username VARCHAR(64) NOT NULL,
+    role VARCHAR(24) NOT NULL DEFAULT 'viewer', -- owner, developer, viewer
+    added_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (project_slug, username)
+);
+
+CREATE TABLE IF NOT EXISTS aaron_api_keys (
+    id SERIAL PRIMARY KEY,
+    name VARCHAR(120) NOT NULL,
+    key_prefix VARCHAR(24) NOT NULL,
+    key_hash VARCHAR(128) NOT NULL UNIQUE,
+    project_slug VARCHAR(64) DEFAULT NULL,
+    role VARCHAR(24) NOT NULL DEFAULT 'developer',
+    created_by VARCHAR(64) DEFAULT 'admin',
+    is_active BOOLEAN DEFAULT TRUE,
+    last_used_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX IF NOT EXISTS idx_aaron_api_keys_project ON aaron_api_keys(project_slug);
 
 -- 6. Rule Engine ("Aaron Brain" — If-This-Then-That untuk IoT & Sistem)
 CREATE TABLE IF NOT EXISTS aaron_rules (

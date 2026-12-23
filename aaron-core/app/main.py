@@ -13,16 +13,21 @@ from pydantic import BaseModel, Field
 from .auth import (
     SESSION_COOKIE_NAME,
     SESSION_TTL_SEC,
+    authenticate_user,
+    bind_auth_db,
+    check_project_access,
     create_session_token,
-    get_current_actor,
+    get_current_actor_info,
     require_auth,
-    verify_credentials,
+    require_auth_info,
+    require_role,
 )
 from .config import settings
 from .db_manager import AaronDBManager
 from .docker_manager import AaronDockerManager
 from .mqtt_hub import AaronMQTTHub
 from .notifier import AaronNotifier
+from .project_manager import AaronProjectManager
 from .realtime import realtime_hub
 from .router_sync import AaronRouterSync
 from .rule_engine import AaronRuleEngine
@@ -36,6 +41,8 @@ logging.basicConfig(
 logger = logging.getLogger("aaron.main")
 
 db_manager = AaronDBManager()
+bind_auth_db(db_manager)
+project_manager = AaronProjectManager(db_manager)
 storage_manager = AaronStorageManager()
 notifier = AaronNotifier(db_manager)
 rule_engine = AaronRuleEngine(db_manager, notifier)
@@ -188,6 +195,50 @@ class RuleCreateRequest(BaseModel):
     is_enabled: bool = True
 
 
+class ProjectUpsertRequest(BaseModel):
+    slug: str = Field(..., min_length=2, max_length=63)
+    name: str = Field(..., min_length=2, max_length=120)
+    description: str = ""
+    status: str = Field(default="active", pattern="^(active|maintenance|archived)$")
+    owner_username: str = ""
+    repo_url: str = ""
+    docs_url: str = ""
+    local_domain: str = ""
+    public_domain: str = ""
+    db_name: str = ""
+    minio_bucket: str = ""
+    mqtt_prefix: str = ""
+    runbook_md: str = ""
+    service_slugs: list[str] = Field(default_factory=list)
+
+
+class ProjectMemberRequest(BaseModel):
+    username: str = Field(..., min_length=2, max_length=63)
+    role: str = Field(default="developer", pattern="^(owner|developer|viewer)$")
+
+
+class UserCreateRequest(BaseModel):
+    username: str = Field(..., min_length=2, max_length=63)
+    password: str = Field(..., min_length=6, max_length=128)
+    display_name: str = ""
+    email: str = ""
+    role: str = Field(default="developer", pattern="^(owner|developer|viewer)$")
+
+
+class UserUpdateRequest(BaseModel):
+    display_name: Optional[str] = None
+    email: Optional[str] = None
+    role: Optional[str] = Field(default=None, pattern="^(owner|developer|viewer)$")
+    is_active: Optional[bool] = None
+    password: Optional[str] = None
+
+
+class ApiKeyCreateRequest(BaseModel):
+    name: str = Field(..., min_length=2, max_length=120)
+    project_slug: Optional[str] = None
+    role: str = Field(default="developer", pattern="^(owner|developer|viewer)$")
+
+
 # ------------------------------------------------------------------
 # UI, Auth & Health (Tahap 1)
 # ------------------------------------------------------------------
@@ -200,19 +251,23 @@ async def serve_dashboard():
 
 @app.get("/api/auth/status")
 async def auth_status(request: Request):
-    actor = get_current_actor(request)
+    info = get_current_actor_info(request)
     return {
         "auth_enabled": settings.auth_enabled,
-        "authenticated": actor is not None,
-        "user": actor,
+        "authenticated": info is not None,
+        "user": info["username"] if info else None,
+        "role": info["role"] if info else None,
+        "project_slug": info.get("project_slug") if info else None,
+        "auth_type": info.get("auth_type") if info else None,
     }
 
 
 @app.post("/api/auth/login")
 async def auth_login(req: LoginRequest, response: Response):
-    if not verify_credentials(req.username, req.password):
+    user = authenticate_user(req.username, req.password)
+    if not user:
         raise HTTPException(status_code=401, detail="Username atau password salah.")
-    token = create_session_token(req.username)
+    token = create_session_token(user["username"], role=user["role"])
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
@@ -220,8 +275,14 @@ async def auth_login(req: LoginRequest, response: Response):
         httponly=True,
         samesite="lax",
     )
-    db_manager.record_event("info", "auth", "login", f"User '{req.username}' login ke Aaron Core")
-    return {"ok": True, "user": req.username}
+    db_manager.record_event(
+        "info",
+        "auth",
+        "login",
+        f"User '{user['username']}' ({user['role']}) login ke Aaron Core",
+        actor=user["username"],
+    )
+    return {"ok": True, "user": user["username"], "role": user["role"]}
 
 
 @app.post("/api/auth/logout")
@@ -537,9 +598,137 @@ async def delete_rule(rule_id: int, _actor: str = Depends(require_auth)):
     return {"ok": True, "deleted": rule_id}
 
 
+# ------------------------------------------------------------------
+# Projects, Collaboration, Users/RBAC & Scoped API Keys
+# ------------------------------------------------------------------
+@app.get("/api/projects")
+async def list_projects(status: Optional[str] = Query(default="all")):
+    return {"projects": project_manager.list_projects(status=status)}
+
+
+@app.get("/api/projects/{slug}")
+async def get_project(slug: str):
+    proj = project_manager.get_project(slug)
+    if not proj:
+        raise HTTPException(status_code=404, detail=f"Project '{slug}' tidak ditemukan.")
+    return proj
+
+
+@app.post("/api/projects")
+async def create_project(req: ProjectUpsertRequest, actor_info: Dict[str, Any] = Depends(require_role("developer"))):
+    if not check_project_access(actor_info, req.slug, min_role="developer"):
+        raise HTTPException(status_code=403, detail=f"Akses ditolak untuk project '{req.slug}'.")
+    try:
+        proj = project_manager.upsert_project(req.model_dump(), actor=actor_info["username"])
+        return {"ok": True, "project": proj}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.put("/api/projects/{slug}")
+async def update_project(slug: str, req: ProjectUpsertRequest, actor_info: Dict[str, Any] = Depends(require_role("developer"))):
+    if not check_project_access(actor_info, slug, min_role="developer"):
+        raise HTTPException(status_code=403, detail=f"Akses ditolak untuk project '{slug}'.")
+    payload = req.model_dump()
+    payload["slug"] = slug
+    try:
+        proj = project_manager.upsert_project(payload, actor=actor_info["username"])
+        return {"ok": True, "project": proj}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.delete("/api/projects/{slug}")
+async def delete_project(slug: str, actor_info: Dict[str, Any] = Depends(require_role("owner"))):
+    try:
+        project_manager.delete_project(slug, actor=actor_info["username"])
+        return {"ok": True, "deleted": slug}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/api/projects/{slug}/members")
+async def list_project_members(slug: str):
+    return {"project_slug": slug, "members": project_manager.list_members(slug)}
+
+
+@app.post("/api/projects/{slug}/members")
+async def upsert_project_member(slug: str, req: ProjectMemberRequest, actor_info: Dict[str, Any] = Depends(require_role("owner"))):
+    try:
+        member = project_manager.upsert_member(slug, req.username, req.role, actor=actor_info["username"])
+        return {"ok": True, "member": member}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.delete("/api/projects/{slug}/members/{username}")
+async def remove_project_member(slug: str, username: str, actor_info: Dict[str, Any] = Depends(require_role("owner"))):
+    project_manager.remove_member(slug, username, actor=actor_info["username"])
+    return {"ok": True, "removed": username, "project_slug": slug}
+
+
+@app.get("/api/projects/{slug}/activity")
+async def get_project_activity(slug: str, limit: int = Query(default=50, ge=1, le=200)):
+    return {"project_slug": slug, "events": project_manager.get_project_activity(slug, limit=limit)}
+
+
+@app.get("/api/users")
+async def list_users(_actor_info: Dict[str, Any] = Depends(require_auth_info)):
+    return {"users": project_manager.list_users()}
+
+
+@app.post("/api/users")
+async def create_user(req: UserCreateRequest, actor_info: Dict[str, Any] = Depends(require_role("owner"))):
+    try:
+        user = project_manager.create_user(req.model_dump(), actor=actor_info["username"])
+        return {"ok": True, "user": user}
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.put("/api/users/{username}")
+async def update_user(username: str, req: UserUpdateRequest, actor_info: Dict[str, Any] = Depends(require_role("owner"))):
+    payload = {k: v for k, v in req.model_dump().items() if v is not None}
+    try:
+        user = project_manager.update_user(username, payload, actor=actor_info["username"])
+        return {"ok": True, "user": user}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.get("/api/api-keys")
+async def list_api_keys(
+    project: Optional[str] = Query(default=None),
+    _actor_info: Dict[str, Any] = Depends(require_role("owner")),
+):
+    return {"api_keys": project_manager.list_api_keys(project_slug=project)}
+
+
+@app.post("/api/api-keys")
+async def create_api_key(req: ApiKeyCreateRequest, actor_info: Dict[str, Any] = Depends(require_role("owner"))):
+    try:
+        created = project_manager.create_api_key(req.model_dump(), actor=actor_info["username"])
+        return {"ok": True, **created}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.delete("/api/api-keys/{key_id}")
+async def revoke_api_key(key_id: int, actor_info: Dict[str, Any] = Depends(require_role("owner"))):
+    try:
+        project_manager.revoke_api_key(key_id, actor=actor_info["username"])
+        return {"ok": True, "revoked": key_id}
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
 @app.get("/api/events")
-async def list_events(limit: int = Query(default=50, ge=1, le=200)):
-    return {"events": db_manager.get_events(limit=limit)}
+async def list_events(
+    limit: int = Query(default=50, ge=1, le=200),
+    project: Optional[str] = Query(default=None),
+    actor: Optional[str] = Query(default=None),
+):
+    return {"events": db_manager.get_events(limit=limit, project_slug=project, actor=actor)}
 
 
 # ------------------------------------------------------------------

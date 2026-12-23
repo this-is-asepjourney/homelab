@@ -28,11 +28,22 @@ os.environ["MINIO_ENDPOINT"] = "127.0.0.1:59996"
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from app.auth import create_session_token, verify_credentials, verify_session_token  # noqa: E402
+from app.auth import (  # noqa: E402
+    authenticate_user,
+    bind_auth_db,
+    check_project_access,
+    create_session_token,
+    hash_password,
+    has_role,
+    verify_credentials,
+    verify_password,
+    verify_session_token,
+)
 from app.db_manager import AaronDBManager  # noqa: E402
 from app.docker_manager import AaronDockerManager  # noqa: E402
 from app.mqtt_hub import AaronMQTTHub, classify_mqtt_message  # noqa: E402
 from app.notifier import AaronNotifier  # noqa: E402
+from app.project_manager import AaronProjectManager  # noqa: E402
 from app.router_sync import AaronRouterSync  # noqa: E402
 from app.rule_engine import AaronRuleEngine  # noqa: E402
 from app.service_manager import AaronServiceManager  # noqa: E402
@@ -118,7 +129,53 @@ def run_all_tests() -> None:
     topo = svc_mgr.build_topology()
     assert len(topo["nodes"]) >= 15 and len(topo["edges"]) >= 18
 
-    print("ALL AARON CORE v2.0 (TAHAP 1-3) TESTS PASSED!")
+    # 11. Collaboration Tahap 1: Multi-user RBAC, Projects, Scoped API Keys & Audit Trail
+    bind_auth_db(db)
+    pw_h = hash_password("secret123")
+    assert verify_password("secret123", pw_h) is True
+    assert verify_password("wrong", pw_h) is False
+
+    pm = AaronProjectManager(db)
+    seeded_projects = pm.list_projects()
+    assert any(p["slug"] == "homelab-core" for p in seeded_projects)
+
+    dev = pm.create_user({"username": "budi", "password": "password123", "display_name": "Budi Dev", "role": "developer"}, actor="admin")
+    assert dev["username"] == "budi" and "password_hash" not in dev
+    auth_budi = authenticate_user("budi", "password123")
+    assert auth_budi is not None and auth_budi["role"] == "developer"
+    assert has_role(auth_budi, "developer") is True and has_role(auth_budi, "owner") is False
+
+    proj = pm.upsert_project({
+        "slug": "smart-farm",
+        "name": "Smart Farm IoT",
+        "description": "Kolaborasi sensor kelembaban tanah",
+        "mqtt_prefix": "smart-farm/#",
+        "service_slugs": ["mosquitto", "nodered"],
+    }, actor="budi")
+    assert proj["slug"] == "smart-farm" and "mosquitto" in proj["service_slugs"]
+
+    pm.upsert_member("smart-farm", "budi", "developer", actor="admin")
+    assert check_project_access(auth_budi, "smart-farm", "developer") is True
+
+    key_res = pm.create_api_key({"name": "smart-farm-ci", "project_slug": "smart-farm", "role": "developer"}, actor="admin")
+    assert key_res["api_key"].startswith("aak_")
+    key_list = pm.list_api_keys(project_slug="smart-farm")
+    assert len(key_list) == 1 and "key_hash" not in key_list[0] and "api_key" not in key_list[0]
+
+    # Audit trail filtered by project and actor
+    sf_events = db.get_events(limit=20, project_slug="smart-farm")
+    assert len(sf_events) >= 2 and all(e["project_slug"] == "smart-farm" for e in sf_events)
+    budi_events = db.get_events(limit=20, actor="budi")
+    assert any(e["event_type"] == "project_upserted" for e in budi_events)
+
+    pm.revoke_api_key(key_res["id"], actor="admin")
+    revoked_list = pm.list_api_keys(project_slug="smart-farm")
+    assert bool(revoked_list[0]["is_active"]) is False
+
+    # Cleanup test project
+    pm.delete_project("smart-farm", actor="admin")
+
+    print("ALL AARON CORE v2.0 (TAHAP 1-3 + COLLABORATION) TESTS PASSED!")
 
 
 if __name__ == "__main__":

@@ -1,8 +1,9 @@
 import base64
 import hashlib
 import hmac
+import secrets
 import time
-from typing import Optional
+from typing import Any, Dict, Optional
 
 from fastapi import Header, HTTPException, Request
 
@@ -10,6 +11,60 @@ from .config import settings
 
 SESSION_COOKIE_NAME = "aaron_session"
 SESSION_TTL_SEC = 86400 * 7  # 7 hari
+VALID_ROLES = ("owner", "developer", "viewer")
+ROLE_RANK = {"viewer": 1, "developer": 2, "owner": 3}
+
+_PBKDF2_ITERATIONS = 120_000
+_auth_db = None
+
+
+def bind_auth_db(db_manager: Any) -> None:
+    """Bind AaronDBManager so auth can validate DB users and scoped API keys."""
+    global _auth_db
+    _auth_db = db_manager
+
+
+def hash_password(password: str, salt: Optional[str] = None) -> str:
+    salt_hex = salt or secrets.token_hex(16)
+    digest = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        salt_hex.encode("utf-8"),
+        _PBKDF2_ITERATIONS,
+    ).hex()
+    return f"pbkdf2_sha256${_PBKDF2_ITERATIONS}${salt_hex}${digest}"
+
+
+def verify_password(password: str, stored_hash: str) -> bool:
+    if not stored_hash or "$" not in stored_hash:
+        return False
+    try:
+        algo, iters_str, salt_hex, expected_hex = stored_hash.split("$", 3)
+        if algo != "pbkdf2_sha256":
+            return False
+        iters = int(iters_str)
+        actual_hex = hashlib.pbkdf2_hmac(
+            "sha256",
+            password.encode("utf-8"),
+            salt_hex.encode("utf-8"),
+            iters,
+        ).hex()
+        return hmac.compare_digest(actual_hex, expected_hex)
+    except Exception:
+        return False
+
+
+def generate_api_key(prefix: str = "aak") -> Dict[str, str]:
+    raw_key = f"{prefix}_{secrets.token_urlsafe(24)}"
+    return {
+        "raw_key": raw_key,
+        "key_prefix": raw_key[:10],
+        "key_hash": hash_api_key(raw_key),
+    }
+
+
+def hash_api_key(raw_key: str) -> str:
+    return hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
 
 
 def _sign(payload_b64: str) -> str:
@@ -20,15 +75,16 @@ def _sign(payload_b64: str) -> str:
     ).hexdigest()
 
 
-def create_session_token(username: str) -> str:
+def create_session_token(username: str, role: str = "owner") -> str:
     exp = int(time.time()) + SESSION_TTL_SEC
-    raw = f"{username}:{exp}".encode("utf-8")
+    safe_role = role if role in VALID_ROLES else "viewer"
+    raw = f"{username}:{safe_role}:{exp}".encode("utf-8")
     payload_b64 = base64.urlsafe_b64encode(raw).decode("ascii")
     sig = _sign(payload_b64)
     return f"{payload_b64}.{sig}"
 
 
-def verify_session_token(token: Optional[str]) -> Optional[str]:
+def verify_session_payload(token: Optional[str]) -> Optional[Dict[str, Any]]:
     if not token or "." not in token:
         return None
     payload_b64, sig = token.split(".", 1)
@@ -36,42 +92,226 @@ def verify_session_token(token: Optional[str]) -> Optional[str]:
         return None
     try:
         decoded = base64.urlsafe_b64decode(payload_b64.encode("ascii")).decode("utf-8")
-        username, exp_str = decoded.rsplit(":", 1)
+        parts = decoded.split(":")
+        if len(parts) == 2:
+            username, exp_str = parts
+            role = "owner"
+        elif len(parts) >= 3:
+            username = parts[0]
+            role = parts[1] if parts[1] in VALID_ROLES else "viewer"
+            exp_str = parts[-1]
+        else:
+            return None
         if int(exp_str) < int(time.time()):
             return None
-        return username
+        return {"username": username, "role": role}
     except Exception:
         return None
 
 
+def verify_session_token(token: Optional[str]) -> Optional[str]:
+    payload = verify_session_payload(token)
+    return payload["username"] if payload else None
+
+
+def authenticate_user(username: str, password: str) -> Optional[Dict[str, Any]]:
+    """Authenticate against aaron_users table, falling back to env admin credentials."""
+    uname = (username or "").strip()
+    if not uname or not password:
+        return None
+
+    if _auth_db is not None:
+        try:
+            rows = _auth_db.query_all(
+                "SELECT username, display_name, email, password_hash, role, is_active FROM aaron_users WHERE username = %s",
+                "SELECT username, display_name, email, password_hash, role, is_active FROM aaron_users WHERE username = ?",
+                (uname,),
+            )
+            if rows:
+                user = rows[0]
+                if not bool(user.get("is_active", True)):
+                    return None
+                if verify_password(password, str(user.get("password_hash") or "")):
+                    return {
+                        "username": user["username"],
+                        "display_name": user.get("display_name") or user["username"],
+                        "email": user.get("email") or "",
+                        "role": user.get("role") if user.get("role") in VALID_ROLES else "viewer",
+                        "project_slug": None,
+                        "auth_type": "session",
+                    }
+                return None
+        except Exception:
+            pass
+
+    if hmac.compare_digest(uname, settings.admin_user) and hmac.compare_digest(password, settings.admin_password):
+        return {
+            "username": uname,
+            "display_name": "Administrator",
+            "email": "",
+            "role": "owner",
+            "project_slug": None,
+            "auth_type": "session",
+        }
+    return None
+
+
 def verify_credentials(username: str, password: str) -> bool:
-    return (
-        hmac.compare_digest(username, settings.admin_user)
-        and hmac.compare_digest(password, settings.admin_password)
-    )
+    return authenticate_user(username, password) is not None
+
+
+def _lookup_scoped_api_key(raw_key: str) -> Optional[Dict[str, Any]]:
+    if _auth_db is None or not raw_key:
+        return None
+    digest = hash_api_key(raw_key)
+    try:
+        rows = _auth_db.query_all(
+            "SELECT id, name, key_prefix, project_slug, role, is_active FROM aaron_api_keys WHERE key_hash = %s",
+            "SELECT id, name, key_prefix, project_slug, role, is_active FROM aaron_api_keys WHERE key_hash = ?",
+            (digest,),
+        )
+        if not rows:
+            return None
+        row = rows[0]
+        if not bool(row.get("is_active", True)):
+            return None
+        try:
+            _auth_db.execute(
+                "UPDATE aaron_api_keys SET last_used_at = NOW() WHERE id = %s",
+                "UPDATE aaron_api_keys SET last_used_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (row["id"],),
+            )
+        except Exception:
+            pass
+        return {
+            "username": f"key:{row['name']}",
+            "role": row.get("role") if row.get("role") in VALID_ROLES else "viewer",
+            "project_slug": row.get("project_slug") or None,
+            "auth_type": "api_key",
+            "key_id": row["id"],
+            "key_prefix": row.get("key_prefix") or "",
+        }
+    except Exception:
+        return None
+
+
+def get_current_actor_info(request: Request, x_aaron_key: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    if not settings.auth_enabled:
+        return {
+            "username": "local-admin",
+            "role": "owner",
+            "project_slug": None,
+            "auth_type": "local",
+        }
+    api_key = x_aaron_key or request.headers.get("X-Aaron-Key")
+    if api_key:
+        if settings.api_key and hmac.compare_digest(api_key, settings.api_key):
+            return {
+                "username": "api-key",
+                "role": "owner",
+                "project_slug": None,
+                "auth_type": "env_key",
+            }
+        scoped = _lookup_scoped_api_key(api_key)
+        if scoped:
+            return scoped
+    cookie = request.cookies.get(SESSION_COOKIE_NAME)
+    payload = verify_session_payload(cookie)
+    if payload:
+        role = payload["role"]
+        if _auth_db is not None:
+            try:
+                rows = _auth_db.query_all(
+                    "SELECT role, is_active FROM aaron_users WHERE username = %s",
+                    "SELECT role, is_active FROM aaron_users WHERE username = ?",
+                    (payload["username"],),
+                )
+                if rows:
+                    if not bool(rows[0].get("is_active", True)):
+                        return None
+                    if rows[0].get("role") in VALID_ROLES:
+                        role = rows[0]["role"]
+            except Exception:
+                pass
+        return {
+            "username": payload["username"],
+            "role": role,
+            "project_slug": None,
+            "auth_type": "session",
+        }
+    return None
 
 
 def get_current_actor(request: Request, x_aaron_key: Optional[str] = None) -> Optional[str]:
-    if not settings.auth_enabled:
-        return "local-admin"
-    api_key = x_aaron_key or request.headers.get("X-Aaron-Key")
-    if api_key and settings.api_key and hmac.compare_digest(api_key, settings.api_key):
-        return "api-key"
-    cookie = request.cookies.get(SESSION_COOKIE_NAME)
-    user = verify_session_token(cookie)
-    if user:
-        return user
-    return None
+    info = get_current_actor_info(request, x_aaron_key=x_aaron_key)
+    return info["username"] if info else None
+
+
+def has_role(actor_info: Dict[str, Any], min_role: str = "viewer") -> bool:
+    actor_rank = ROLE_RANK.get(str(actor_info.get("role", "viewer")), 0)
+    required_rank = ROLE_RANK.get(min_role, 99)
+    return actor_rank >= required_rank
+
+
+def check_project_access(actor_info: Dict[str, Any], project_slug: str, min_role: str = "viewer") -> bool:
+    scoped_slug = actor_info.get("project_slug")
+    if scoped_slug and scoped_slug != project_slug:
+        return False
+    if has_role(actor_info, min_role):
+        # For project-scoped keys, role check above is sufficient.
+        if actor_info.get("auth_type") == "api_key":
+            return True
+        if actor_info.get("role") == "owner":
+            return True
+    # Check explicit project membership for non-owner users
+    if _auth_db is not None and actor_info.get("auth_type") == "session":
+        try:
+            rows = _auth_db.query_all(
+                "SELECT role FROM aaron_project_members WHERE project_slug = %s AND username = %s",
+                "SELECT role FROM aaron_project_members WHERE project_slug = ? AND username = ?",
+                (project_slug, actor_info["username"]),
+            )
+            if rows:
+                member_rank = ROLE_RANK.get(str(rows[0].get("role", "viewer")), 0)
+                return member_rank >= ROLE_RANK.get(min_role, 99)
+        except Exception:
+            pass
+    return has_role(actor_info, min_role)
+
+
+async def require_auth_info(
+    request: Request,
+    x_aaron_key: Optional[str] = Header(default=None, alias="X-Aaron-Key"),
+) -> Dict[str, Any]:
+    info = get_current_actor_info(request, x_aaron_key=x_aaron_key)
+    if not info:
+        raise HTTPException(
+            status_code=401,
+            detail="Autentikasi diperlukan. Login di Aaron Core atau kirim header X-Aaron-Key.",
+        )
+    return info
 
 
 async def require_auth(
     request: Request,
     x_aaron_key: Optional[str] = Header(default=None, alias="X-Aaron-Key"),
 ) -> str:
-    actor = get_current_actor(request, x_aaron_key=x_aaron_key)
-    if not actor:
-        raise HTTPException(
-            status_code=401,
-            detail="Autentikasi diperlukan. Login di Aaron Core atau kirim header X-Aaron-Key.",
-        )
-    return actor
+    info = await require_auth_info(request, x_aaron_key=x_aaron_key)
+    return info["username"]
+
+
+def require_role(min_role: str):
+    """FastAPI dependency enforcing a minimum RBAC role."""
+    async def _dep(
+        request: Request,
+        x_aaron_key: Optional[str] = Header(default=None, alias="X-Aaron-Key"),
+    ) -> Dict[str, Any]:
+        info = await require_auth_info(request, x_aaron_key=x_aaron_key)
+        if not has_role(info, min_role):
+            raise HTTPException(
+                status_code=403,
+                detail=f"Akses ditolak. Membutuhkan role minimal '{min_role}' (role Anda: '{info.get('role')}').",
+            )
+        return info
+
+    return _dep
