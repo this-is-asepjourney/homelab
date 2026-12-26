@@ -400,11 +400,91 @@ class AaronRouterSync:
             raise RuntimeError(f"Cloudflare API error: {payload.get('errors')}")
         return payload.get("result")
 
-    def sync_to_cloudflare(self, actor: str = "system") -> Dict[str, Any]:
+    def cleanup_stale_cloudflare_dns(self, dry_run: bool = False, actor: str = "system") -> Dict[str, Any]:
+        """Remove stale .homelabfa.com / .homelab.com DNS records inside the configured Cloudflare zone."""
+        if not settings.cloudflare_tunnel_token or not settings.cloudflare_api_token:
+            raise RuntimeError("CLOUDFLARE_TUNNEL_TOKEN dan CLOUDFLARE_API_TOKEN belum diset di environment Aaron Core.")
+        ids = self._decode_tunnel_token(settings.cloudflare_tunnel_token)
+        tunnel_id = ids["tunnel_id"]
+        target_cname = f"{tunnel_id}.cfargotunnel.com"
+        domain = settings.cloudflare_domain.strip().lower()
+
+        zones = self._cf_api("GET", f"/zones?name={urllib.parse.quote(domain)}")
+        if not zones:
+            raise RuntimeError(f"Zone '{domain}' tidak ditemukan di Cloudflare.")
+        zone_id = zones[0]["id"]
+
+        allowed_hosts = set()
+        if settings.routes_json_path.exists():
+            try:
+                data = json.loads(settings.routes_json_path.read_text(encoding="utf-8"))
+                allowed_hosts = {str(r.get("hostname", "")).strip().lower() for r in data.get("ingress", []) if r.get("hostname")}
+            except Exception:
+                pass
+
+        # Fetch DNS records (up to 500 across pages)
+        all_recs: List[Dict[str, Any]] = []
+        page = 1
+        while page <= 5:
+            batch = self._cf_api("GET", f"/zones/{zone_id}/dns_records?per_page=100&page={page}")
+            if not batch:
+                break
+            all_recs.extend(batch)
+            if len(batch) < 100:
+                break
+            page += 1
+
+        stale_recs = []
+        for r in all_recs:
+            rtype = str(r.get("type") or "").upper()
+            rname = str(r.get("name") or "").strip().lower()
+            rcontent = str(r.get("content") or "").strip().lower()
+            if rtype not in ("CNAME", "A", "AAAA"):
+                continue
+            is_bad_suffix = ("homelabfa.com" in rname) or ("homelab.com" in rname)
+            is_orphan_tunnel = (rtype == "CNAME" and rcontent == target_cname and allowed_hosts and rname not in allowed_hosts)
+            if is_bad_suffix or is_orphan_tunnel:
+                stale_recs.append({
+                    "id": r["id"],
+                    "type": rtype,
+                    "name": rname,
+                    "content": rcontent,
+                    "reason": "stale_com_domain" if is_bad_suffix else "orphan_tunnel_cname",
+                })
+
+        deleted = []
+        if not dry_run:
+            for item in stale_recs:
+                self._cf_api("DELETE", f"/zones/{zone_id}/dns_records/{item['id']}")
+                deleted.append(item["name"])
+            if deleted:
+                self.db.record_event(
+                    "action",
+                    "dns-manager",
+                    "cloudflare_dns_cleaned",
+                    f"Menghapus {len(deleted)} record DNS lama/duplikat dari Cloudflare",
+                    details={"deleted": deleted},
+                    actor=actor,
+                )
+
+        return {
+            "ok": True,
+            "domain": domain,
+            "dry_run": dry_run,
+            "found_stale": len(stale_recs),
+            "deleted_count": len(deleted),
+            "stale_records": stale_recs,
+        }
+
+    def sync_to_cloudflare(self, actor: str = "system", clean_stale: bool = False) -> Dict[str, Any]:
         if not settings.cloudflare_tunnel_token or not settings.cloudflare_api_token:
             raise RuntimeError("CLOUDFLARE_TUNNEL_TOKEN dan CLOUDFLARE_API_TOKEN belum diset di environment Aaron Core.")
         if not settings.routes_json_path.exists():
             raise RuntimeError("File cloudflared/routes.json tidak ditemukan.")
+
+        cleanup_res = None
+        if clean_stale:
+            cleanup_res = self.cleanup_stale_cloudflare_dns(dry_run=False, actor=actor)
 
         ids = self._decode_tunnel_token(settings.cloudflare_tunnel_token)
         account_id, tunnel_id = ids["account_id"], ids["tunnel_id"]
@@ -463,6 +543,7 @@ class AaronRouterSync:
             "updated": updated,
             "unchanged": skipped,
             "removed_conflicts": removed_conflicts,
+            "cleaned_stale": cleanup_res["deleted_count"] if cleanup_res else 0,
         }
         self.db.record_event(
             "action",

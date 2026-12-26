@@ -518,6 +518,7 @@
             <span id="dnsCfBadge" class="pill pill-warn">CF API: ...</span>
             <input id="dnsSearch" placeholder="Cari hostname / service..." oninput="renderDnsRoutes()" style="padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12px;" />
             <button class="btn btn-primary" onclick="loadDnsRoutes()">Refresh</button>
+            <button class="btn btn-amber" onclick="cleanupAndSyncCf()">Rapikan .com &amp; Sync</button>
             <button class="btn btn-emerald" onclick="syncCloudflareDns()">Sync ke Cloudflare</button>
           </div>
         </div>
@@ -1302,6 +1303,16 @@
       const data = await res.json();
       if (!res.ok) { showToast(data.detail || 'Gagal menghapus route.'); return; }
       showToast(`Dihapus: ${host}`);
+      loadDnsRoutes();
+    }
+
+    async function cleanupAndSyncCf() {
+      if (!confirm('Hapus semua DNS record lama (.homelabfa.com / .homelab.com / duplikat tunnel) di Cloudflare lalu sync ulang sesuai routes.json?')) return;
+      showToast('Merapikan DNS lama & sync ke Cloudflare...');
+      const res = await fetch('/api/dns/sync?clean=true', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) { showToast(data.detail || 'Rapikan DNS gagal.'); return; }
+      showToast(`Selesai! Dihapus lama:${data.cleaned_stale || 0}, Total:${data.total_hostnames} (new:${data.created}, upd:${data.updated})`);
       loadDnsRoutes();
     }
 

@@ -527,10 +527,24 @@ async def delete_dns_route(hostname: str, actor_info: Dict[str, Any] = Depends(r
         raise HTTPException(status_code=404, detail=str(exc))
 
 
-@app.post("/api/dns/sync")
-async def sync_cloudflare_dns(actor_info: Dict[str, Any] = Depends(require_role("owner"))):
+@app.post("/api/dns/cleanup")
+async def cleanup_cloudflare_dns(
+    dry_run: bool = Query(default=False),
+    actor_info: Dict[str, Any] = Depends(require_role("owner")),
+):
     try:
-        return router_sync.sync_to_cloudflare(actor=actor_info["username"])
+        return router_sync.cleanup_stale_cloudflare_dns(dry_run=dry_run, actor=actor_info["username"])
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/dns/sync")
+async def sync_cloudflare_dns(
+    clean: bool = Query(default=False),
+    actor_info: Dict[str, Any] = Depends(require_role("owner")),
+):
+    try:
+        return router_sync.sync_to_cloudflare(actor=actor_info["username"], clean_stale=clean)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
