@@ -253,6 +253,7 @@ services:
       RAPL_EXPORTER_URL: http://rapl-exporter:9112
       FLOWS: /data/homelab-nodered/flows.json
       AARON_CORE_URL: http://aaron-core:8090
+      AARON_API_KEY: ${AARON_API_KEY:-aaron-homelab-key-2026}
       POSTGRES_HOST: postgres
       MYSQL_HOST: mysql
     volumes:

@@ -9,7 +9,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .auth import (
@@ -126,8 +126,27 @@ app.add_middleware(
 )
 
 
+_PUBLIC_API_PATHS = {
+    "/api/health",
+    "/api/auth/status",
+    "/api/auth/login",
+    "/api/auth/logout",
+}
+
+
 @app.middleware("http")
 async def security_headers_middleware(request: Request, call_next):
+    path = request.url.path
+    if settings.auth_enabled and path.startswith("/api/") and path not in _PUBLIC_API_PATHS:
+        if request.method != "OPTIONS" and get_current_actor_info(request) is None:
+            resp = JSONResponse(
+                status_code=401,
+                content={"detail": "Autentikasi diperlukan. Silakan login terlebih dahulu."},
+            )
+            resp.headers["X-Content-Type-Options"] = "nosniff"
+            resp.headers["X-Frame-Options"] = "SAMEORIGIN"
+            resp.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+            return resp
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
@@ -462,6 +481,7 @@ async def sync_routing(slug: str, _actor: str = Depends(require_auth)):
 # DNS & Cloudflare Tunnel Manager
 # ------------------------------------------------------------------
 class DnsRouteRequest(BaseModel):
+    old_hostname: Optional[str] = None
     hostname: Optional[str] = None
     subdomain: Optional[str] = None
     service: str = Field(..., min_length=4, max_length=255)
@@ -480,6 +500,16 @@ async def list_dns_routes():
 async def upsert_dns_route(req: DnsRouteRequest, actor_info: Dict[str, Any] = Depends(require_role("developer"))):
     try:
         return router_sync.upsert_dns_route(req.model_dump(), actor=actor_info["username"])
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.put("/api/dns/routes/{hostname}")
+async def update_dns_route(hostname: str, req: DnsRouteRequest, actor_info: Dict[str, Any] = Depends(require_role("developer"))):
+    payload = req.model_dump()
+    payload["old_hostname"] = hostname
+    try:
+        return router_sync.upsert_dns_route(payload, actor=actor_info["username"])
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 

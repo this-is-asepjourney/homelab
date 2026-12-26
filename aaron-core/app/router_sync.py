@@ -230,7 +230,10 @@ class AaronRouterSync:
         else:
             data = {"domain": domain, "description": f"Cloudflare Tunnel routes for {domain}", "ingress": []}
         data["domain"] = domain
+        old_host = str(payload.get("old_hostname") or "").strip().lower()
         ingress: List[Dict[str, Any]] = data.get("ingress", [])
+        if old_host and old_host != hostname:
+            ingress = [i for i in ingress if str(i.get("hostname", "")).lower() != old_host]
         existing = next((i for i in ingress if str(i.get("hostname", "")).lower() == hostname), None)
         if existing:
             existing["service"] = service_url
@@ -239,7 +242,7 @@ class AaronRouterSync:
             action = "updated"
         else:
             ingress.append({"hostname": hostname, "service": service_url, "note": note or f"Added by {actor}"})
-            action = "created"
+            action = "renamed" if (old_host and old_host != hostname) else "created"
         data["ingress"] = ingress
         cf_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 

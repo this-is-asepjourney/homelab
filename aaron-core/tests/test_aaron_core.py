@@ -231,7 +231,18 @@ def run_all_tests() -> None:
     dns_list = rs.list_dns_routes()
     assert any(r["hostname"] == added["hostname"] and r["otp_recommended"] is True for r in dns_list["public_routes"])
     assert any(h["hostname"] == "demo.homelab" for h in dns_list["local_hosts"])
-    deleted = rs.delete_dns_route(added["hostname"], actor="admin")
+    renamed = rs.upsert_dns_route({
+        "old_hostname": added["hostname"],
+        "subdomain": "demo-fixed",
+        "service": "http://host.docker.internal:4000",
+        "note": "Demo Fixed",
+        "sync_local": False,
+        "sync_cloudflare": False,
+    }, actor="admin")
+    assert renamed["ok"] is True and renamed["action"] == "renamed"
+    after_rename = {r["hostname"]: r["service"] for r in rs.list_dns_routes()["public_routes"]}
+    assert added["hostname"] not in after_rename and after_rename[renamed["hostname"]] == "http://host.docker.internal:4000"
+    deleted = rs.delete_dns_route(renamed["hostname"], actor="admin")
     assert deleted["ok"] is True
 
     print("ALL AARON CORE v2.0 (TAHAP 1-3 + COLLABORATION + ETERNAL v3.4.0 + DNS MANAGER) TESTS PASSED!")

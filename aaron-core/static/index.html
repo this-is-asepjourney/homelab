@@ -536,9 +536,11 @@
       <div class="grid-main-side">
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Tambah / Update DNS Project Baru</div>
+            <div class="card-title" id="dnsFormTitle">Tambah / Update DNS Project Baru</div>
+            <button type="button" class="btn" id="btnDnsCancelEdit" style="display:none;" onclick="cancelEditDns()">Batal</button>
           </div>
-          <form onsubmit="saveDnsRoute(event)">
+          <form id="dnsForm" onsubmit="saveDnsRoute(event)">
+            <input type="hidden" id="dnsOldHostname" value="" />
             <div class="form-grid">
               <div class="field">
                 <label>Subdomain (tanpa domain, mis. api atau @)</label>
@@ -561,7 +563,7 @@
               <label><input type="checkbox" id="dnsSyncLocal" checked /> Update Nginx vhost &amp; CoreDNS lokal</label>
               <label><input type="checkbox" id="dnsSyncCf" /> Langsung push ke Cloudflare API</label>
             </div>
-            <button type="submit" class="btn btn-primary">Simpan DNS Route</button>
+            <button type="submit" class="btn btn-primary" id="btnDnsSubmit">Simpan DNS Route</button>
           </form>
         </div>
 
@@ -653,7 +655,7 @@
     <div class="modal-box">
       <div class="card-header">
         <div class="card-title">Login Aaron Core Admin</div>
-        <button class="btn" onclick="closeLoginModal()">Tutup</button>
+        <button class="btn" id="btnCloseLogin" onclick="closeLoginModal()">Tutup</button>
       </div>
       <form onsubmit="submitLogin(event)">
         <div class="field" style="margin-bottom:8px;">
@@ -730,37 +732,59 @@
       return res;
     }
 
-    // Auth
+    // Auth (Mandatory Login Gate)
     async function checkAuth() {
       const d = await fetch('/api/auth/status').then(r => r.json());
       state.authenticated = d.authenticated;
       state.authEnabled = d.auth_enabled;
       const btn = document.getElementById('btnAuth');
-      if (d.authenticated) {
-        btn.textContent = `Logout (${d.user})`;
-        btn.onclick = logout;
+      const closeBtn = document.getElementById('btnCloseLogin');
+      const modal = document.getElementById('loginModal');
+      if (!d.auth_enabled || d.authenticated) {
+        btn.textContent = d.authenticated ? `Logout (${d.user})` : 'Local Mode';
+        btn.onclick = d.authenticated ? logout : openLoginModal;
         btn.className = 'btn btn-emerald';
+        if (closeBtn) closeBtn.style.display = 'inline-block';
+        modal.style.background = '';
+        modal.style.backdropFilter = '';
+        modal.classList.remove('open');
+        return true;
       } else {
         btn.textContent = 'Login Admin';
         btn.onclick = openLoginModal;
         btn.className = 'btn btn-purple';
+        if (closeBtn) closeBtn.style.display = 'none';
+        modal.style.background = 'rgba(2,6,23,0.96)';
+        modal.style.backdropFilter = 'blur(10px)';
+        modal.classList.add('open');
+        return false;
       }
     }
     function openLoginModal() { document.getElementById('loginModal').classList.add('open'); }
-    function closeLoginModal() { document.getElementById('loginModal').classList.remove('open'); }
+    function closeLoginModal() {
+      if (state.authEnabled && !state.authenticated) return;
+      document.getElementById('loginModal').classList.remove('open');
+    }
     async function submitLogin(ev) {
       ev.preventDefault();
       const res = await fetch('/api/auth/login', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: document.getElementById('loginUser').value, password: document.getElementById('loginPass').value })
       });
-      if (!res.ok) { showToast('Login gagal: username/password salah.'); return; }
-      closeLoginModal();
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        showToast(err.detail || 'Login gagal: username/password salah.');
+        return;
+      }
+      document.getElementById('loginPass').value = '';
       await checkAuth();
+      await refreshAll(false);
+      connectSSE();
       showToast('Berhasil login ke Aaron Core!');
     }
     async function logout() {
       await fetch('/api/auth/logout', { method: 'POST' });
+      if (state.sse) { state.sse.close(); state.sse = null; }
       await checkAuth();
       showToast('Anda telah logout.');
     }
@@ -1204,7 +1228,10 @@
             <td><code>${esc(r.service)}</code></td>
             <td><span class="pill ${r.otp_recommended ? 'pill-warn' : 'pill-ok'}">${r.otp_recommended ? 'OTP Disarankan' : 'Publik'}</span></td>
             <td style="color:var(--muted);font-size:12px;">${esc(r.note || '-')}</td>
-            <td><button class="btn btn-rose" style="padding:4px 8px;font-size:11px;" onclick="deleteDnsRoute('${esc(r.hostname)}')">Hapus</button></td>
+            <td style="white-space:nowrap;">
+              <button class="btn btn-primary" style="padding:4px 8px;font-size:11px;margin-right:4px;" onclick="editDnsRoute('${esc(r.hostname)}')">Edit</button>
+              <button class="btn btn-rose" style="padding:4px 8px;font-size:11px;" onclick="deleteDnsRoute('${esc(r.hostname)}')">Hapus</button>
+            </td>
           </tr>`).join('');
       }
 
@@ -1217,8 +1244,34 @@
         : '<tr><td colspan="2" style="color:var(--muted);">Tidak ada host lokal.</td></tr>';
     }
 
+    function editDnsRoute(host) {
+      const item = (dnsCache.public_routes || []).find(r => r.hostname === host);
+      if (!item) return;
+      const domain = (dnsCache.domain || 'homelabfa.online').toLowerCase();
+      const sub = host === domain ? '@' : (host.endsWith('.' + domain) ? host.slice(0, -(domain.length + 1)) : host);
+      document.getElementById('dnsOldHostname').value = host;
+      document.getElementById('dnsSubdomain').value = sub;
+      document.getElementById('dnsService').value = item.service || '';
+      document.getElementById('dnsLocalDomain').value = '';
+      document.getElementById('dnsNote').value = item.note || '';
+      document.getElementById('dnsFormTitle').textContent = `Edit DNS: ${host}`;
+      document.getElementById('btnDnsSubmit').textContent = 'Update DNS Route';
+      document.getElementById('btnDnsCancelEdit').style.display = 'inline-block';
+      document.getElementById('dnsForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    function cancelEditDns() {
+      document.getElementById('dnsOldHostname').value = '';
+      document.getElementById('dnsForm').reset();
+      document.getElementById('dnsSyncLocal').checked = true;
+      document.getElementById('dnsFormTitle').textContent = 'Tambah / Update DNS Project Baru';
+      document.getElementById('btnDnsSubmit').textContent = 'Simpan DNS Route';
+      document.getElementById('btnDnsCancelEdit').style.display = 'none';
+    }
+
     async function saveDnsRoute(ev) {
       ev.preventDefault();
+      const oldHost = document.getElementById('dnsOldHostname').value.trim();
       const payload = {
         subdomain: document.getElementById('dnsSubdomain').value.trim(),
         service: document.getElementById('dnsService').value.trim(),
@@ -1227,14 +1280,15 @@
         sync_local: document.getElementById('dnsSyncLocal').checked,
         sync_cloudflare: document.getElementById('dnsSyncCf').checked,
       };
-      const res = await fetch('/api/dns/routes', {
-        method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)
+      const url = oldHost ? `/api/dns/routes/${encodeURIComponent(oldHost)}` : '/api/dns/routes';
+      const method = oldHost ? 'PUT' : 'POST';
+      const res = await fetch(url, {
+        method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)
       });
       const data = await res.json();
       if (!res.ok) { showToast(data.detail || 'Gagal menyimpan DNS route.'); return; }
       showToast(`DNS ${data.action}: ${data.hostname}`);
-      ev.target.reset();
-      document.getElementById('dnsSyncLocal').checked = true;
+      cancelEditDns();
       loadDnsRoutes();
     }
 
@@ -1273,13 +1327,20 @@
     }
 
     async function refreshAll(toast = false) {
-      await Promise.all([checkAuth(), loadOverviewAndTopology(), loadDatabases(), loadStorage(), loadMqttLogs()]);
+      const ok = await checkAuth();
+      if (!ok) return;
+      await Promise.all([loadOverviewAndTopology(), loadDatabases(), loadStorage(), loadMqttLogs()]);
       if (toast) showToast('Semua data Aaron Core v2.0 diperbarui.');
     }
 
-    refreshAll(false);
-    connectSSE();
-    setInterval(() => { loadOverviewAndTopology(); }, 25000);
+    (async () => {
+      const ok = await checkAuth();
+      if (ok) {
+        await refreshAll(false);
+        connectSSE();
+      }
+    })();
+    setInterval(() => { if (!state.authEnabled || state.authenticated) loadOverviewAndTopology(); }, 25000);
   </script>
 </body>
 </html>
