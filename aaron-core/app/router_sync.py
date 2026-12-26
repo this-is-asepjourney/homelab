@@ -18,22 +18,80 @@ CF_API_BASE = "https://api.cloudflare.com/client/v4"
 
 
 class AaronRouterSync:
-    """One-Click Auto-Routing generator for Nginx vhosts, CoreDNS hosts, and Cloudflare routes.json."""
+    """Smart One-Click Auto-Routing generator for Nginx vhosts, CoreDNS hosts, routes.json & Cloudflare API."""
 
     def __init__(self, db_manager) -> None:
         self.db = db_manager
 
-    def sync_service_routes(self, svc: Dict[str, Any]) -> Dict[str, Any]:
+    def normalize_internal_url(self, raw_url: str, port: Any = None) -> str:
+        url = str(raw_url or "").strip()
+        if not url and port:
+            return f"http://host.docker.internal:{int(port)}"
+        if not url:
+            return ""
+        # Add missing http:// scheme (e.g. "192.168.25.105:3105" -> "http://192.168.25.105:3105")
+        if not url.startswith(("http://", "https://")):
+            url = f"http://{url}"
+        # Rewrite localhost/127.0.0.1 to host.docker.internal so container/tunnel can reach it
+        url = re.sub(r"^(https?://)(localhost|127\.0\.0\.1)(?=[/:]|$)", r"\1host.docker.internal", url, flags=re.IGNORECASE)
+        return url.rstrip("/")
+
+    def normalize_public_domain(self, raw_domain: str, slug: str) -> str:
+        target = settings.cloudflare_domain.strip().lower()
+        dom = str(raw_domain or "").strip().lower()
+        dom = re.sub(r"^https?://", "", dom).strip("/")
+        if not dom:
+            return f"{slug}.{target}"
+        # Auto-heal stale or typo suffixes (.homelabfa.com, .homelab.com)
+        for stale in ("homelabfa.com", "homelab.com"):
+            if dom == stale:
+                return target
+            if dom.endswith("." + stale):
+                return dom[: -(len(stale) + 1)] + "." + target
+        # Plain subdomain without dot -> append configured domain
+        if "." not in dom:
+            return f"{dom}.{target}"
+        return dom
+
+    def sync_service_routes(self, svc: Dict[str, Any], push_cloudflare: bool = True) -> Dict[str, Any]:
         slug = str(svc.get("slug") or "").strip().lower()
         if not SAFE_SLUG_RE.match(slug):
             raise ValueError("Slug tidak valid untuk auto-routing.")
 
-        internal_url = str(svc.get("internal_url") or "").strip()
+        raw_internal = str(svc.get("internal_url") or "").strip()
+        raw_public = str(svc.get("public_domain") or "").strip()
+        internal_url = self.normalize_internal_url(raw_internal, port=svc.get("port"))
         local_domain = str(svc.get("local_domain") or "").strip() or f"{slug}.homelab"
         tailscale_domain = local_domain.replace(".homelab", ".tailscale.homelab") if local_domain.endswith(".homelab") else f"{slug}.tailscale.homelab"
-        public_domain = str(svc.get("public_domain") or "").strip()
+        public_domain = self.normalize_public_domain(raw_public, slug)
 
-        changes: Dict[str, Any] = {"slug": slug, "nginx": "skipped", "dns": "skipped", "cloudflare": "skipped"}
+        # Persist auto-healed URL/domain back to aaron_services DB so UI stays accurate
+        healed = []
+        if internal_url and internal_url != raw_internal:
+            healed.append(f"internal_url->{internal_url}")
+        if public_domain and public_domain != raw_public:
+            healed.append(f"public_domain->{public_domain}")
+        if healed:
+            try:
+                self.db.execute(
+                    "UPDATE aaron_services SET internal_url = %s, local_domain = %s, public_domain = %s, updated_at = NOW() WHERE slug = %s",
+                    "UPDATE aaron_services SET internal_url = ?, local_domain = ?, public_domain = ?, updated_at = CURRENT_TIMESTAMP WHERE slug = ?",
+                    (internal_url, local_domain, public_domain, slug),
+                )
+            except Exception as exc:
+                logger.debug("Auto-heal DB update skipped: %s", exc)
+
+        changes: Dict[str, Any] = {
+            "slug": slug,
+            "internal_url": internal_url,
+            "local_domain": local_domain,
+            "public_domain": public_domain,
+            "auto_healed": healed,
+            "nginx": "skipped",
+            "dns": "skipped",
+            "cloudflare": "skipped",
+            "cloudflare_live": "skipped",
+        }
 
         # 1. Nginx Virtual Host (router/conf.d/projects/<slug>.homelab.conf)
         if internal_url.startswith(("http://", "https://")):
@@ -109,7 +167,18 @@ class AaronRouterSync:
             except Exception as exc:
                 changes["cloudflare"] = f"error: {exc}"
 
-        self.db.record_event("action", "router-sync", "routes_synced", f"Auto-routing disinkronkan untuk '{slug}'", changes)
+        # 4. Push directly to Cloudflare Tunnel Ingress & DNS CNAME API (if configured)
+        if push_cloudflare and public_domain and internal_url.startswith(("http://", "https://")):
+            if settings.cloudflare_tunnel_token and settings.cloudflare_api_token:
+                try:
+                    cf_live = self.sync_to_cloudflare(actor="auto-sync")
+                    changes["cloudflare_live"] = f"live ({cf_live['total_hostnames']} host, new:{cf_live['created']}, upd:{cf_live['updated']})"
+                except Exception as exc:
+                    changes["cloudflare_live"] = f"error: {exc}"
+            else:
+                changes["cloudflare_live"] = "token_not_set"
+
+        self.db.record_event("action", "router-sync", "routes_synced", f"Auto-routing disinkronkan untuk '{slug}' -> https://{public_domain}", changes)
         return {"ok": True, **changes}
 
     def remove_service_routes(self, slug: str, public_domain: str = "") -> Dict[str, Any]:

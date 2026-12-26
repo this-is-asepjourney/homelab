@@ -434,10 +434,15 @@ async def upsert_service(req: ServiceUpsertRequest, _actor: str = Depends(requir
     try:
         data = req.model_dump()
         auto_route = bool(data.pop("auto_route", False))
+        if data.get("protocol", "http") == "http":
+            data["internal_url"] = router_sync.normalize_internal_url(data.get("internal_url", ""), port=data.get("port"))
+            data["health_endpoint"] = router_sync.normalize_internal_url(data.get("health_endpoint") or data["internal_url"], port=data.get("port"))
+        if data.get("public_domain") or auto_route:
+            data["public_domain"] = router_sync.normalize_public_domain(data.get("public_domain", ""), data["slug"])
         item = service_manager.upsert_service(data)
         route_res = None
         if auto_route:
-            route_res = router_sync.sync_service_routes(item)
+            route_res = router_sync.sync_service_routes(item, push_cloudflare=True)
         return {"ok": True, "service": item, "routing": route_res}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))

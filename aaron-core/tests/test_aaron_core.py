@@ -245,6 +245,22 @@ def run_all_tests() -> None:
     deleted = rs.delete_dns_route(renamed["hostname"], actor="admin")
     assert deleted["ok"] is True
 
+    # 14. Smart URL/Domain auto-healing on sync_service_routes
+    assert rs.normalize_internal_url("192.168.25.105:3105") == "http://192.168.25.105:3105"
+    assert rs.normalize_internal_url("localhost:3200") == "http://host.docker.internal:3200"
+    assert rs.normalize_public_domain("atlaspedia.homelab.com", "atlaspedia").startswith("atlaspedia.")
+    assert not rs.normalize_public_domain("atlaspedia.homelab.com", "atlaspedia").endswith("homelab.com")
+    healed = rs.sync_service_routes({
+        "slug": "atlaspedia",
+        "name": "AtlasPedia",
+        "internal_url": "192.168.25.105:3105",
+        "public_domain": "atlaspedia.homelab.com",
+    }, push_cloudflare=False)
+    assert healed["internal_url"] == "http://192.168.25.105:3105"
+    assert healed["nginx"] == "atlaspedia.homelab.conf"
+    assert "added:" in healed["cloudflare"]
+    assert len(healed["auto_healed"]) >= 2
+
     print("ALL AARON CORE v2.0 (TAHAP 1-3 + COLLABORATION + ETERNAL v3.4.0 + DNS MANAGER) TESTS PASSED!")
 
 

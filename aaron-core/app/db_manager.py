@@ -321,6 +321,12 @@ class AaronDBManager:
                     """,
                     (proj["slug"], settings.admin_user),
                 )
+            # Auto-migrate stale .homelabfa.com / .homelab.com domains to configured domain
+            target_dom = settings.cloudflare_domain
+            cur.execute("UPDATE aaron_services SET public_domain = REPLACE(public_domain, 'homelabfa.com', %s) WHERE public_domain LIKE '%%homelabfa.com%%'", (target_dom,))
+            cur.execute("UPDATE aaron_services SET public_domain = REPLACE(public_domain, 'homelab.com', %s) WHERE public_domain LIKE '%%homelab.com%%'", (target_dom,))
+            cur.execute("UPDATE aaron_services SET internal_url = 'http://' || internal_url WHERE internal_url <> '' AND internal_url NOT LIKE 'http://%%' AND internal_url NOT LIKE 'https://%%' AND protocol = 'http'")
+            cur.execute("UPDATE aaron_projects SET public_domain = REPLACE(public_domain, 'homelabfa.com', %s) WHERE public_domain LIKE '%%homelabfa.com%%'", (target_dom,))
 
     def _bootstrap_sqlite_schema(self, conn: sqlite3.Connection) -> None:
         conn.executescript("""
@@ -509,6 +515,11 @@ class AaronDBManager:
                 """,
                 (proj["slug"], settings.admin_user),
             )
+        target_dom = settings.cloudflare_domain
+        conn.execute("UPDATE aaron_services SET public_domain = REPLACE(public_domain, 'homelabfa.com', ?) WHERE public_domain LIKE '%homelabfa.com%'", (target_dom,))
+        conn.execute("UPDATE aaron_services SET public_domain = REPLACE(public_domain, 'homelab.com', ?) WHERE public_domain LIKE '%homelab.com%'", (target_dom,))
+        conn.execute("UPDATE aaron_services SET internal_url = 'http://' || internal_url WHERE internal_url <> '' AND internal_url NOT LIKE 'http://%' AND internal_url NOT LIKE 'https://%' AND protocol = 'http'")
+        conn.execute("UPDATE aaron_projects SET public_domain = REPLACE(public_domain, 'homelabfa.com', ?) WHERE public_domain LIKE '%homelabfa.com%'", (target_dom,))
         conn.commit()
 
     # ------------------------------------------------------------------

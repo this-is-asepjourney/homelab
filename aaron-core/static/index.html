@@ -977,9 +977,13 @@
       await loadOverviewAndTopology();
     }
     async function syncRoute(slug) {
+      showToast(`Menyinkronkan ${slug} (Nginx + CoreDNS + Cloudflare)...`);
       const res = await apiFetch('/api/routing/sync/' + encodeURIComponent(slug), { method: 'POST' });
       const d = await res.json();
-      showToast(`Routing ${slug}: Nginx=${d.nginx}, DNS=${d.dns}, CF=${d.cloudflare}`);
+      if (!res.ok) { showToast(d.detail || `Gagal sync route ${slug}`); return; }
+      const healedTxt = (d.auto_healed && d.auto_healed.length) ? ` | Auto-fix: ${d.auto_healed.join(', ')}` : '';
+      showToast(`Routing ${slug}: Nginx=${d.nginx}, DNS=${d.dns}, File=${d.cloudflare}, CF=${d.cloudflare_live || '-'}${healedTxt}`);
+      loadOverviewAndTopology();
     }
     async function deleteService(slug) {
       if (!confirm(`Hapus layanan "${slug}"?`)) return;
