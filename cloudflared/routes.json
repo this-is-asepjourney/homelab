@@ -1,94 +1,94 @@
 {
-  "domain": "homelabfa.com",
-  "description": "Declarative Cloudflare Tunnel Public Hostnames for homelabfa.com. Sync ke Cloudflare dengan: ./scripts/sync-cloudflare-routes.sh",
+  "domain": "homelabfa.online",
+  "description": "Declarative Cloudflare Tunnel Public Hostnames for homelabfa.online. Sync ke Cloudflare dengan: ./scripts/sync-cloudflare-routes.sh",
   "ingress": [
     {
-      "hostname": "homelabfa.com",
+      "hostname": "homelabfa.online",
       "service": "http://uptime-kuma:3001",
       "note": "Apex domain -> Uptime Kuma status page (ubah sesuai kebutuhan)"
     },
     {
-      "hostname": "aaron.homelabfa.com",
+      "hostname": "aaron.homelabfa.online",
       "service": "http://aaron-core:8090",
       "note": "Aaron Core Central Orchestrator, Flow Map, DB & Storage Manager (disarankan pasang Cloudflare Access OTP)"
     },
     {
-      "hostname": "cloud.homelabfa.com",
+      "hostname": "cloud.homelabfa.online",
       "service": "http://nextcloud:80",
       "note": "Nextcloud"
     },
     {
-      "hostname": "status.homelabfa.com",
+      "hostname": "status.homelabfa.online",
       "service": "http://uptime-kuma:3001",
       "note": "Uptime Kuma"
     },
     {
-      "hostname": "nodered.homelabfa.com",
+      "hostname": "nodered.homelabfa.online",
       "service": "http://nodered:1880",
       "note": "Node-RED Editor & Dashboards (disarankan pasang Cloudflare Access OTP)"
     },
     {
-      "hostname": "minio.homelabfa.com",
+      "hostname": "minio.homelabfa.online",
       "service": "http://minio:9001",
       "note": "MinIO Console (disarankan pasang Cloudflare Access OTP)"
     },
     {
-      "hostname": "s3.homelabfa.com",
+      "hostname": "s3.homelabfa.online",
       "service": "http://minio:9000",
       "note": "MinIO / Silo S3 API"
     },
     {
-      "hostname": "prom.homelabfa.com",
+      "hostname": "prom.homelabfa.online",
       "service": "http://prometheus:9090",
       "note": "Prometheus (WAJIB pasang Cloudflare Access OTP)"
     },
     {
-      "hostname": "cadvisor.homelabfa.com",
+      "hostname": "cadvisor.homelabfa.online",
       "service": "http://cadvisor:8080",
       "note": "cAdvisor (WAJIB pasang Cloudflare Access OTP)"
     },
     {
-      "hostname": "router.homelabfa.com",
+      "hostname": "router.homelabfa.online",
       "service": "http://homelab-router:80",
       "note": "Nginx Homelab Router"
     },
     {
-      "hostname": "finance.homelabfa.com",
+      "hostname": "finance.homelabfa.online",
       "service": "http://host.docker.internal:3100",
       "note": "financial-app"
     },
     {
-      "hostname": "stock.homelabfa.com",
+      "hostname": "stock.homelabfa.online",
       "service": "http://host.docker.internal:3101",
       "note": "stock-umkm"
     },
     {
-      "hostname": "archflow.homelabfa.com",
+      "hostname": "archflow.homelabfa.online",
       "service": "http://host.docker.internal:3103",
       "note": "archflow"
     },
     {
-      "hostname": "iot.homelabfa.com",
+      "hostname": "iot.homelabfa.online",
       "service": "http://host.docker.internal:3104",
       "note": "iot-device-registry"
     },
     {
-      "hostname": "tio.homelabfa.com",
+      "hostname": "tio.homelabfa.online",
       "service": "http://host.docker.internal:3010",
       "note": "TIO Dashboard (disarankan pasang Cloudflare Access OTP)"
     },
     {
-      "hostname": "tio-api.homelabfa.com",
+      "hostname": "tio-api.homelabfa.online",
       "service": "http://host.docker.internal:8010",
       "note": "TIO Backend API"
     },
     {
-      "hostname": "logs.homelabfa.com",
-      "service": "http://host.docker.internal:8095",
+      "hostname": "logs.homelabfa.online",
+      "service": "http://dozzle:8080",
       "note": "Dozzle Container Logs (WAJIB pasang Cloudflare Access OTP)"
     },
     {
-      "hostname": "coolify.homelabfa.com",
+      "hostname": "coolify.homelabfa.online",
       "service": "http://host.docker.internal:8000",
       "note": "Coolify Dashboard (WAJIB pasang Cloudflare Access OTP)"
     }

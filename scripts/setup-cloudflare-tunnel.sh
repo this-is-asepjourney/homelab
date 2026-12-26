@@ -60,10 +60,10 @@ else
   echo "[OK] CLOUDFLARE_TUNNEL_TOKEN sudah ada di ${ENV_FILE}"
 fi
 
-# 2. Baca atau minta CLOUDFLARE_DOMAIN (default: homelabfa.com)
+# 2. Baca atau minta CLOUDFLARE_DOMAIN (default: homelabfa.online)
 DOMAIN="$(get_env CLOUDFLARE_DOMAIN)"
 if [ -z "${DOMAIN}" ]; then
-  DOMAIN="homelabfa.com"
+  DOMAIN="homelabfa.online"
   set_env "CLOUDFLARE_DOMAIN" "${DOMAIN}"
   echo "[OK] CLOUDFLARE_DOMAIN diset ke ${DOMAIN}"
 fi
@@ -108,7 +108,7 @@ if [ -n "$(get_env CLOUDFLARE_API_TOKEN)" ] && [ -x "${ROOT_DIR}/scripts/sync-cl
   "${ROOT_DIR}/scripts/sync-cloudflare-routes.sh"
 fi
 
-D="${DOMAIN:-homelabfa.com}"
+D="${DOMAIN:-homelabfa.online}"
 echo ""
 echo "=========================================================="
 echo " Public Hostnames (Cloudflare One > Networks > Tunnels)"

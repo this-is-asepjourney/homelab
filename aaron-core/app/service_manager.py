@@ -203,7 +203,7 @@ class AaronServiceManager:
         # Layout coordinates on a clean 1280x680 canvas organized in 5 architectural layers
         nodes = [
             # Layer 1: Edge / External Sources (x=110)
-            {"id": "internet", "label": "Internet / User", "sub": "*.homelabfa.com", "layer": "edge", "x": 95, "y": 110, "status": "online", "icon": "globe"},
+            {"id": "internet", "label": "Internet / User", "sub": "*.homelabfa.online", "layer": "edge", "x": 95, "y": 110, "status": "online", "icon": "globe"},
             {"id": "esp32-eternal", "label": "ESP32 Eternal IoT", "sub": "NFC & DHT22 Sensor", "layer": "edge", "x": 95, "y": 310, "status": "online" if mqtt_active else "unknown", "icon": "chip"},
             {"id": "pt-collector", "label": "PT MQTT Collector", "sub": "Tailscale Bridge :9108", "layer": "edge", "x": 95, "y": 490, "status": "online" if self.mqtt_hub.group_counts.get("pt", 0) > 0 else "unknown", "icon": "factory"},
 
@@ -225,9 +225,9 @@ class AaronServiceManager:
             {"id": "prometheus", "label": "Prometheus + Exporters", "sub": "Node, RAPL, cAdvisor", "layer": "observability", "x": 935, "y": 595, "status": st("prometheus"), "icon": "chart"},
 
             # Layer 5: Web Applications & Cloud (x=1175)
-            {"id": "nextcloud", "label": "Nextcloud", "sub": "cloud.homelabfa.com", "layer": "web-app", "x": 1175, "y": 110, "status": st("nextcloud"), "icon": "cloud"},
+            {"id": "nextcloud", "label": "Nextcloud", "sub": "cloud.homelabfa.online", "layer": "web-app", "x": 1175, "y": 110, "status": st("nextcloud"), "icon": "cloud"},
             {"id": "web-apps", "label": "Web Apps Suite", "sub": "Finance, Stock, ArchFlow, TIO", "layer": "web-app", "x": 1175, "y": 280, "status": "online" if any(st(x) == "online" for x in ("financial-app", "stock-umkm", "archflow", "tio-dashboard")) else "unknown", "icon": "apps"},
-            {"id": "uptime-kuma", "label": "Uptime Kuma", "sub": "status.homelabfa.com", "layer": "observability", "x": 1175, "y": 450, "status": st("uptime-kuma"), "icon": "heart"},
+            {"id": "uptime-kuma", "label": "Uptime Kuma", "sub": "status.homelabfa.online", "layer": "observability", "x": 1175, "y": 450, "status": st("uptime-kuma"), "icon": "heart"},
         ]
 
         edges = [

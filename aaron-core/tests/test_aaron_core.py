@@ -23,7 +23,7 @@ os.environ["MINIO_ENDPOINT"] = "127.0.0.1:59996"
 
 # Seed temp routing files
 (tmp_dir / "homelab.hosts").write_text("192.168.25.105 homelab\n", encoding="utf-8")
-(tmp_dir / "routes.json").write_text(json.dumps({"domain": "homelabfa.com", "ingress": []}), encoding="utf-8")
+(tmp_dir / "routes.json").write_text(json.dumps({"domain": "homelabfa.online", "ingress": []}), encoding="utf-8")
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -104,13 +104,13 @@ def run_all_tests() -> None:
         "name": "Kasir Test",
         "internal_url": "http://host.docker.internal:3210",
         "local_domain": "kasir-test.homelab",
-        "public_domain": "kasir-test.homelabfa.com",
+        "public_domain": "kasir-test.homelabfa.online",
     })
     assert sync_out["nginx"] == "kasir-test.homelab.conf"
     assert (tmp_dir / "router_projects" / "kasir-test.homelab.conf").exists()
     assert "kasir-test.homelab" in (tmp_dir / "homelab.hosts").read_text(encoding="utf-8")
-    assert "kasir-test.homelabfa.com" in (tmp_dir / "routes.json").read_text(encoding="utf-8")
-    rm_out = rs.remove_service_routes("kasir-test", public_domain="kasir-test.homelabfa.com")
+    assert "kasir-test.homelabfa.online" in (tmp_dir / "routes.json").read_text(encoding="utf-8")
+    rm_out = rs.remove_service_routes("kasir-test", public_domain="kasir-test.homelabfa.online")
     assert rm_out["nginx_deleted"] is True and rm_out["cloudflare_deleted"] is True
 
     # 8. Tahap 1: Compressed DB Backup & Notifier Test

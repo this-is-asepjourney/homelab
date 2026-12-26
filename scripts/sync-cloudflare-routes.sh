@@ -156,10 +156,15 @@ print(f"[2/3] Ingress configuration tunnel diperbarui ({len(hostnames)} hostname
 
 # 3. Upsert proxied CNAME DNS records -> <tunnel_id>.cfargotunnel.com
 target_cname = f"{tunnel_id}.cfargotunnel.com"
-created = updated = skipped = 0
+created = updated = skipped = deleted_conflicts = 0
 for host in hostnames:
     recs = cf_req("GET", f"/zones/{zone_id}/dns_records?name={urllib.parse.quote(host)}")
     match_cname = next((r for r in recs if r.get("type") == "CNAME"), None)
+    conflicts = [r for r in recs if r.get("type") in ("A", "AAAA")]
+    for old_rec in conflicts:
+        cf_req("DELETE", f"/zones/{zone_id}/dns_records/{old_rec['id']}")
+        deleted_conflicts += 1
+        print(f"      -> Hapus konflik {old_rec['type']} lama untuk {host}")
     if match_cname:
         if match_cname.get("content") == target_cname and match_cname.get("proxied") is True:
             skipped += 1
@@ -178,6 +183,6 @@ for host in hostnames:
         )
         created += 1
 
-print(f"[3/3] DNS CNAME sync selesai -> created: {created}, updated: {updated}, unchanged: {skipped}")
+print(f"[3/3] DNS CNAME sync selesai -> created: {created}, updated: {updated}, unchanged: {skipped}, removed_conflicts: {deleted_conflicts}")
 print("OK! Semua hostname siap diakses lewat https://<hostname>")
 PY

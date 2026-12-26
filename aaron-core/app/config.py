@@ -14,7 +14,7 @@ class Settings:
         self.tz: str = os.getenv("TZ", "Asia/Jakarta")
         self.server_lan_ip: str = os.getenv("SERVER_LAN_IP", "192.168.25.105")
         self.server_ts_ip: str = os.getenv("SERVER_TS_IP", "100.78.113.53")
-        self.cloudflare_domain: str = os.getenv("CLOUDFLARE_DOMAIN", "homelabfa.com")
+        self.cloudflare_domain: str = os.getenv("CLOUDFLARE_DOMAIN", "homelabfa.online")
 
         # Security / Auth (Tahap 1)
         self.auth_enabled: bool = os.getenv("AARON_AUTH_ENABLED", "true").lower() == "true"
