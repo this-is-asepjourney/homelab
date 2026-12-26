@@ -91,6 +91,11 @@
       "hostname": "coolify.homelabfa.online",
       "service": "http://host.docker.internal:8000",
       "note": "Coolify Dashboard (WAJIB pasang Cloudflare Access OTP)"
+    },
+    {
+      "hostname": "atlaspedia.homelabfa.online",
+      "service": "http://host.docker.internal:3105",
+      "note": "AtlasPedia Web App"
     }
   ]
 }

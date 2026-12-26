@@ -261,10 +261,10 @@
           <div style="display:flex; gap:8px; align-items:center;">
             <button class="btn" id="btnToggleAnts" onclick="toggleAnts()">Jeda Garis Semut</button>
             <button class="btn btn-emerald" onclick="probeServices()">Probe Health Live</button>
-            <a class="btn btn-purple" href="http://nodered.homelab/dashboard" target="_blank">Node-RED Dashboard</a>
+            <a class="btn btn-purple" href="https://nodered.homelabfa.online/dashboard" target="_blank">Node-RED Dashboard</a>
           </div>
         </div>
-        <svg id="topologySvg" viewBox="0 0 1300 660" preserveAspectRatio="xMidYMid meet"></svg>
+        <svg id="topologySvg" viewBox="0 0 1340 700" preserveAspectRatio="xMidYMid meet"></svg>
       </div>
 
       <div class="grid-main-side" style="margin-top:12px;">
@@ -814,7 +814,7 @@
     }
 
     function pulseMqttEdges() {
-      ['path-e6','path-e7','path-e8','path-e9','path-e11'].forEach(id => {
+      ['path-e8','path-e9','path-e10','path-e11','path-e13'].forEach(id => {
         const el = document.getElementById(id);
         if (!el) return;
         el.classList.add('pulse-hit');
@@ -830,8 +830,8 @@
       const nodeMap = {};
       topo.nodes.forEach(n => { nodeMap[n.id] = n; });
       const layerHeaders = [
-        { x: 95, label: '1. EDGE & IOT' }, { x: 330, label: '2. INGRESS & MQTT' },
-        { x: 635, label: '3. AARON CORE & FLOWS' }, { x: 935, label: '4. DATABASE & STORAGE' }, { x: 1175, label: '5. APPS & CLOUD' }
+        { x: 105, label: '1. EDGE & IOT' }, { x: 365, label: '2. INGRESS & MQTT' },
+        { x: 670, label: '3. AARON CORE & FLOWS' }, { x: 965, label: '4. DATABASE & STORAGE' }, { x: 1225, label: '5. APPS & OBSERVABILITY' }
       ];
       let html = `<defs>
         <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" /></marker>
@@ -888,6 +888,17 @@
       const inc = state.topology.edges.filter(e => e.to === nodeId);
       const out = state.topology.edges.filter(e => e.from === nodeId);
       badge.textContent = node ? node.label : nodeId;
+      const appsHtml = (node && Array.isArray(node.apps) && node.apps.length)
+        ? `<div style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border);">
+            <strong>Aplikasi Terdaftar (${node.apps.length}):</strong>
+            <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:6px; margin-top:6px;">
+              ${node.apps.map(a => `<div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 8px; border-radius:6px; background:rgba(15,23,42,0.65); border:1px solid var(--border); font-size:12px;">
+                <span>${statusPill(a.status)} <b>${esc(a.name)}</b></span>
+                ${a.public_domain ? `<a href="https://${esc(a.public_domain)}" target="_blank" style="color:#38bdf8; text-decoration:none; font-size:11px;">↗</a>` : ''}
+              </div>`).join('')}
+            </div>
+          </div>`
+        : '';
       box.innerHTML = `
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
           ${statusPill(node?.status, svc?.latency_ms)}
@@ -898,7 +909,7 @@
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:12px;">
           <div><strong>Masuk (${inc.length}):</strong><br>${inc.map(e => `• ${esc(e.from)} → <code>${esc(e.label)}</code>`).join('<br>') || '-'}</div>
           <div><strong>Keluar (${out.length}):</strong><br>${out.map(e => `• <code>${esc(e.label)}</code> → ${esc(e.to)}`).join('<br>') || '-'}</div>
-        </div>`;
+        </div>${appsHtml}`;
     }
     function toggleAnts() {
       state.antsPaused = !state.antsPaused;

@@ -122,6 +122,15 @@ class AaronServiceManager:
             except Exception:
                 latency = None
                 status = "offline"
+        elif svc.get("protocol") == "tunnel" or slug == "cloudflared":
+            t0 = time.perf_counter()
+            try:
+                socket.getaddrinfo("cloudflared", None)
+                latency = round((time.perf_counter() - t0) * 1000.0, 1)
+                status = "online"
+            except Exception:
+                latency = None
+                status = "offline"
         elif svc.get("protocol") in ("tcp", "udp") and svc.get("internal_url") and ":" in svc["internal_url"]:
             host, port_str = svc["internal_url"].split(":", 1)
             t0 = time.perf_counter()
@@ -199,69 +208,109 @@ class AaronServiceManager:
 
         mqtt_rate = self.mqtt_hub.messages_per_minute()
         mqtt_active = self.mqtt_hub.connected or mqtt_rate > 0
+        domain = settings.cloudflare_domain.strip().lower()
 
-        # Layout coordinates on a clean 1280x680 canvas organized in 5 architectural layers
+        cf_routes_count = 0
+        if settings.routes_json_path.exists():
+            try:
+                cf_routes_count = len(json.loads(settings.routes_json_path.read_text(encoding="utf-8")).get("ingress", []))
+            except Exception:
+                cf_routes_count = 0
+        if cf_routes_count == 0:
+            cf_routes_count = sum(1 for s in services if s.get("public_domain"))
+
+        web_apps = [s for s in services if s.get("category") == "web-app" and s.get("slug") != "coolify"]
+        web_apps_online = sum(1 for s in web_apps if s.get("status") == "online")
+        web_apps_status = (
+            "online"
+            if web_apps_online > 0
+            else ("offline" if web_apps and all(s.get("status") == "offline" for s in web_apps) else "unknown")
+        )
+        preview_names = [s.get("name", s["slug"]).split()[0] for s in web_apps]
+        if any(s["slug"] == "atlaspedia" for s in web_apps):
+            preview_names = ["AtlasPedia"] + [n for n in preview_names if n.lower() != "atlaspedia"]
+        web_apps_sub = f"{web_apps_online}/{len(web_apps)} online • {', '.join(preview_names[:2])}"
+        if len(preview_names) > 2:
+            web_apps_sub += ", ..."
+        web_apps_summary = [
+            {
+                "slug": s["slug"],
+                "name": s.get("name", s["slug"]),
+                "status": s.get("status", "unknown"),
+                "public_domain": s.get("public_domain", ""),
+                "local_domain": s.get("local_domain", ""),
+            }
+            for s in web_apps
+        ]
+
+        # Layout coordinates on a clean 1340x700 canvas organized in 5 architectural layers
         nodes = [
-            # Layer 1: Edge / External Sources (x=110)
-            {"id": "internet", "label": "Internet / User", "sub": "*.homelabfa.online", "layer": "edge", "x": 95, "y": 110, "status": "online", "icon": "globe"},
-            {"id": "esp32-eternal", "label": "ESP32 Eternal IoT", "sub": "NFC & DHT22 Sensor", "layer": "edge", "x": 95, "y": 310, "status": "online" if mqtt_active else "unknown", "icon": "chip"},
-            {"id": "pt-collector", "label": "PT MQTT Collector", "sub": "Tailscale Bridge :9108", "layer": "edge", "x": 95, "y": 490, "status": "online" if self.mqtt_hub.group_counts.get("pt", 0) > 0 else "unknown", "icon": "factory"},
+            # Layer 1: Edge / External Sources (x=105)
+            {"id": "internet", "label": "Internet / User", "sub": f"*.{domain}", "layer": "edge", "x": 105, "y": 115, "status": "online", "icon": "globe"},
+            {"id": "esp32-eternal", "label": "ESP32 Eternal IoT", "sub": "v3.4.0 • NFC & DHT11", "layer": "edge", "x": 105, "y": 335, "status": "online" if mqtt_active else "unknown", "icon": "chip"},
+            {"id": "pt-collector", "label": "PT MQTT Collector", "sub": "Tailscale Bridge :9108", "layer": "edge", "x": 105, "y": 525, "status": "online" if self.mqtt_hub.group_counts.get("pt", 0) > 0 else "unknown", "icon": "factory"},
 
-            # Layer 2: Ingress & Messaging Bus (x=340)
-            {"id": "cloudflared", "label": "Cloudflare Tunnel", "sub": "Zero-Trust Ingress", "layer": "ingress", "x": 330, "y": 90, "status": st("cloudflared"), "icon": "cloud"},
-            {"id": "homelab-router", "label": "Nginx Router + DNS", "sub": "*.homelab (:8088)", "layer": "ingress", "x": 330, "y": 215, "status": st("homelab-router"), "icon": "router"},
-            {"id": "mosquitto", "label": "Mosquitto MQTT", "sub": "Broker :1883", "layer": "iot", "x": 330, "y": 395, "status": st("mosquitto"), "icon": "radio"},
-            {"id": "telegraf", "label": "Telegraf Agent", "sub": "MQTT -> Prom :9273", "layer": "iot", "x": 330, "y": 555, "status": st("telegraf"), "icon": "bolt"},
+            # Layer 2: Ingress & Messaging Bus (x=365)
+            {"id": "cloudflared", "label": "Cloudflare Tunnel", "sub": f"Zero-Trust • {cf_routes_count} Routes", "layer": "ingress", "x": 365, "y": 95, "status": st("cloudflared"), "icon": "cloud"},
+            {"id": "homelab-router", "label": "Nginx Router + DNS", "sub": "*.homelab (:8088/:53)", "layer": "ingress", "x": 365, "y": 225, "status": st("homelab-router"), "icon": "router"},
+            {"id": "mosquitto", "label": "Mosquitto MQTT", "sub": "Broker :1883", "layer": "iot", "x": 365, "y": 395, "status": st("mosquitto"), "icon": "radio"},
+            {"id": "telegraf", "label": "Telegraf Agent", "sub": "MQTT -> Prom :9273", "layer": "iot", "x": 365, "y": 555, "status": st("telegraf"), "icon": "bolt"},
 
-            # Layer 3: THE BRAIN — AARON CORE & NODE-RED (x=630)
-            {"id": "aaron-core", "label": "AARON CORE", "sub": "Central Orchestrator :8090", "layer": "orchestrator", "x": 635, "y": 250, "status": "online", "icon": "brain", "featured": True},
-            {"id": "nodered", "label": "Node-RED Flows", "sub": "IoT UI & Automation :1880", "layer": "iot", "x": 635, "y": 470, "status": st("nodered"), "icon": "flow"},
+            # Layer 3: THE BRAIN — AARON CORE & NODE-RED (x=670)
+            {"id": "aaron-core", "label": "AARON CORE", "sub": "Auth • DNS • DB • MQTT :8090", "layer": "orchestrator", "x": 670, "y": 245, "status": "online", "icon": "brain", "featured": True},
+            {"id": "nodered", "label": "Node-RED Flows", "sub": "Eternal v3.4 & PT :1880", "layer": "iot", "x": 670, "y": 465, "status": st("nodered"), "icon": "flow"},
 
-            # Layer 4: Databases & Unified Storage (x=930)
-            {"id": "postgres", "label": "PostgreSQL 16", "sub": "aaron_core, eternal_iot, +4", "layer": "core-db", "x": 935, "y": 100, "status": st("postgres"), "icon": "db"},
-            {"id": "mysql", "label": "MySQL 8.4", "sub": "Web Apps DB (fadb)", "layer": "core-db", "x": 935, "y": 225, "status": st("mysql"), "icon": "db"},
-            {"id": "redis", "label": "Redis 7", "sub": "Cache & Event Bus", "layer": "core-db", "x": 935, "y": 350, "status": st("redis"), "icon": "bolt"},
-            {"id": "minio", "label": "MinIO / Silo S3", "sub": "Unified Object Storage", "layer": "storage", "x": 935, "y": 475, "status": st("minio"), "icon": "box"},
-            {"id": "prometheus", "label": "Prometheus + Exporters", "sub": "Node, RAPL, cAdvisor", "layer": "observability", "x": 935, "y": 595, "status": st("prometheus"), "icon": "chart"},
+            # Layer 4: Databases & Unified Storage (x=965)
+            {"id": "postgres", "label": "PostgreSQL 16", "sub": "aaron_core, eternal_iot, +4", "layer": "core-db", "x": 965, "y": 95, "status": st("postgres"), "icon": "db"},
+            {"id": "mysql", "label": "MySQL 8.4", "sub": "Web Apps DB (fadb)", "layer": "core-db", "x": 965, "y": 215, "status": st("mysql"), "icon": "db"},
+            {"id": "redis", "label": "Redis 7", "sub": "Cache & Event Bus", "layer": "core-db", "x": 965, "y": 335, "status": st("redis"), "icon": "bolt"},
+            {"id": "minio", "label": "MinIO / Silo S3", "sub": "S3 :9000 / Console :9001", "layer": "storage", "x": 965, "y": 455, "status": st("minio"), "icon": "box"},
+            {"id": "prometheus", "label": "Prometheus + Exporters", "sub": "Node, RAPL, cAdvisor", "layer": "observability", "x": 965, "y": 585, "status": st("prometheus"), "icon": "chart"},
 
-            # Layer 5: Web Applications & Cloud (x=1175)
-            {"id": "nextcloud", "label": "Nextcloud", "sub": "cloud.homelabfa.online", "layer": "web-app", "x": 1175, "y": 110, "status": st("nextcloud"), "icon": "cloud"},
-            {"id": "web-apps", "label": "Web Apps Suite", "sub": "Finance, Stock, ArchFlow, TIO", "layer": "web-app", "x": 1175, "y": 280, "status": "online" if any(st(x) == "online" for x in ("financial-app", "stock-umkm", "archflow", "tio-dashboard")) else "unknown", "icon": "apps"},
-            {"id": "uptime-kuma", "label": "Uptime Kuma", "sub": "status.homelabfa.online", "layer": "observability", "x": 1175, "y": 450, "status": st("uptime-kuma"), "icon": "heart"},
+            # Layer 5: Apps, PaaS & Observability (x=1225)
+            {"id": "nextcloud", "label": "Nextcloud", "sub": f"cloud.{domain}", "layer": "web-app", "x": 1225, "y": 95, "status": st("nextcloud"), "icon": "cloud"},
+            {"id": "web-apps", "label": "Web Apps Suite", "sub": web_apps_sub, "layer": "web-app", "x": 1225, "y": 225, "status": web_apps_status, "icon": "apps", "apps": web_apps_summary},
+            {"id": "coolify", "label": "Coolify Platform", "sub": f"coolify.{domain}", "layer": "web-app", "x": 1225, "y": 355, "status": st("coolify"), "icon": "rocket"},
+            {"id": "uptime-kuma", "label": "Uptime Kuma", "sub": f"status.{domain}", "layer": "observability", "x": 1225, "y": 485, "status": st("uptime-kuma"), "icon": "heart"},
+            {"id": "dozzle", "label": "Dozzle Logs", "sub": f"logs.{domain}", "layer": "observability", "x": 1225, "y": 605, "status": st("dozzle"), "icon": "logs"},
         ]
 
         edges = [
             # Ingress & Web routing
-            {"id": "e1", "from": "internet", "to": "cloudflared", "label": "HTTPS / TLS", "protocol": "https", "color": "#38bdf8", "speed": "fast"},
-            {"id": "e2", "from": "cloudflared", "to": "aaron-core", "label": "Tunnel -> Aaron", "protocol": "http", "color": "#38bdf8", "speed": "fast"},
-            {"id": "e3", "from": "internet", "to": "homelab-router", "label": "LAN / Tailscale", "protocol": "http", "color": "#22d3ee", "speed": "normal"},
-            {"id": "e4", "from": "homelab-router", "to": "aaron-core", "label": "aaron.homelab", "protocol": "http", "color": "#22d3ee", "speed": "fast"},
-            {"id": "e5", "from": "homelab-router", "to": "nodered", "label": "nodered.homelab", "protocol": "http", "color": "#22d3ee", "speed": "normal"},
+            {"id": "e1", "from": "internet", "to": "cloudflared", "label": "HTTPS / Zero-Trust", "protocol": "https", "color": "#38bdf8", "speed": "fast"},
+            {"id": "e2", "from": "cloudflared", "to": "aaron-core", "label": f"aaron.{domain}", "protocol": "http", "color": "#38bdf8", "speed": "fast"},
+            {"id": "e3", "from": "aaron-core", "to": "cloudflared", "label": "DNS & CF API Sync", "protocol": "http", "color": "#a78bfa", "speed": "normal"},
+            {"id": "e4", "from": "cloudflared", "to": "nodered", "label": f"nodered.{domain}", "protocol": "http", "color": "#38bdf8", "speed": "normal"},
+            {"id": "e5", "from": "internet", "to": "homelab-router", "label": "LAN / Tailscale", "protocol": "http", "color": "#22d3ee", "speed": "normal"},
+            {"id": "e6", "from": "homelab-router", "to": "aaron-core", "label": "aaron.homelab", "protocol": "http", "color": "#22d3ee", "speed": "fast"},
+            {"id": "e7", "from": "homelab-router", "to": "nodered", "label": "nodered.homelab", "protocol": "http", "color": "#22d3ee", "speed": "normal"},
 
             # IoT & MQTT Stream
-            {"id": "e6", "from": "esp32-eternal", "to": "mosquitto", "label": "MQTT Eternal/#", "protocol": "mqtt", "color": "#10b981", "speed": "fast"},
-            {"id": "e7", "from": "pt-collector", "to": "mosquitto", "label": "MQTT company/pt/#", "protocol": "mqtt", "color": "#10b981", "speed": "fast"},
-            {"id": "e8", "from": "mosquitto", "to": "aaron-core", "label": f"MQTT History ({int(mqtt_rate)}/m)", "protocol": "mqtt", "color": "#10b981", "speed": "fast"},
-            {"id": "e9", "from": "mosquitto", "to": "nodered", "label": "Live IoT Stream", "protocol": "mqtt", "color": "#34d399", "speed": "fast"},
-            {"id": "e10", "from": "mosquitto", "to": "telegraf", "label": "Metrics Sub", "protocol": "mqtt", "color": "#f59e0b", "speed": "normal"},
-            {"id": "e11", "from": "nodered", "to": "aaron-core", "label": "REST / History Sync", "protocol": "http", "color": "#a78bfa", "speed": "fast"},
+            {"id": "e8", "from": "esp32-eternal", "to": "mosquitto", "label": "MQTT /Eternal/#, /SysCtrl", "protocol": "mqtt", "color": "#10b981", "speed": "fast"},
+            {"id": "e9", "from": "pt-collector", "to": "mosquitto", "label": "MQTT company/pt/#", "protocol": "mqtt", "color": "#10b981", "speed": "fast"},
+            {"id": "e10", "from": "mosquitto", "to": "aaron-core", "label": f"MQTT History ({int(mqtt_rate)}/m)", "protocol": "mqtt", "color": "#10b981", "speed": "fast"},
+            {"id": "e11", "from": "mosquitto", "to": "nodered", "label": "Live IoT & Cmd", "protocol": "mqtt", "color": "#34d399", "speed": "fast"},
+            {"id": "e12", "from": "mosquitto", "to": "telegraf", "label": "Metrics Sub", "protocol": "mqtt", "color": "#f59e0b", "speed": "normal"},
+            {"id": "e13", "from": "nodered", "to": "aaron-core", "label": "History Sync (API Key)", "protocol": "http", "color": "#a78bfa", "speed": "fast"},
 
-            # Aaron Core -> Databases & Unified Storage (Managed by Aaron)
-            {"id": "e12", "from": "aaron-core", "to": "postgres", "label": "DB Control & Logs", "protocol": "sql", "color": "#a78bfa", "speed": "fast"},
-            {"id": "e13", "from": "aaron-core", "to": "mysql", "label": "DB Gateway", "protocol": "sql", "color": "#a78bfa", "speed": "normal"},
-            {"id": "e14", "from": "aaron-core", "to": "redis", "label": "Cache & Event Bus", "protocol": "redis", "color": "#f43f5e", "speed": "fast"},
-            {"id": "e15", "from": "aaron-core", "to": "minio", "label": "S3 Storage & Backups", "protocol": "s3", "color": "#f59e0b", "speed": "normal"},
+            # Aaron Core -> Databases & Unified Storage
+            {"id": "e14", "from": "aaron-core", "to": "postgres", "label": "DB Control, RBAC & Logs", "protocol": "sql", "color": "#a78bfa", "speed": "fast"},
+            {"id": "e15", "from": "aaron-core", "to": "mysql", "label": "DB Gateway", "protocol": "sql", "color": "#a78bfa", "speed": "normal"},
+            {"id": "e16", "from": "aaron-core", "to": "redis", "label": "Cache & Event Bus", "protocol": "redis", "color": "#f43f5e", "speed": "fast"},
+            {"id": "e17", "from": "aaron-core", "to": "minio", "label": "S3 Storage & Backups", "protocol": "s3", "color": "#f59e0b", "speed": "normal"},
 
             # Observability & Metrics
-            {"id": "e16", "from": "telegraf", "to": "prometheus", "label": "Scrape :9273", "protocol": "prom", "color": "#f59e0b", "speed": "normal"},
-            {"id": "e17", "from": "nodered", "to": "prometheus", "label": "PromQL Dash", "protocol": "http", "color": "#f59e0b", "speed": "normal"},
-            {"id": "e18", "from": "aaron-core", "to": "prometheus", "label": "/metrics Scrape", "protocol": "prom", "color": "#f59e0b", "speed": "normal"},
+            {"id": "e18", "from": "telegraf", "to": "prometheus", "label": "Scrape :9273", "protocol": "prom", "color": "#f59e0b", "speed": "normal"},
+            {"id": "e19", "from": "nodered", "to": "prometheus", "label": "PromQL Dash", "protocol": "http", "color": "#f59e0b", "speed": "normal"},
+            {"id": "e20", "from": "aaron-core", "to": "prometheus", "label": "/metrics Scrape", "protocol": "prom", "color": "#f59e0b", "speed": "normal"},
 
-            # Downstream Applications
-            {"id": "e19", "from": "postgres", "to": "nextcloud", "label": "nextcloud DB", "protocol": "sql", "color": "#38bdf8", "speed": "normal"},
-            {"id": "e20", "from": "aaron-core", "to": "web-apps", "label": "App Registry & Health", "protocol": "http", "color": "#38bdf8", "speed": "normal"},
-            {"id": "e21", "from": "minio", "to": "web-apps", "label": "S3 Assets (stock-umkm)", "protocol": "s3", "color": "#f59e0b", "speed": "normal"},
-            {"id": "e22", "from": "uptime-kuma", "to": "aaron-core", "label": "Health Monitor", "protocol": "http", "color": "#10b981", "speed": "slow"},
+            # Downstream Applications & Observability
+            {"id": "e21", "from": "postgres", "to": "nextcloud", "label": "nextcloud DB", "protocol": "sql", "color": "#38bdf8", "speed": "normal"},
+            {"id": "e22", "from": "aaron-core", "to": "web-apps", "label": "Registry & Health", "protocol": "http", "color": "#38bdf8", "speed": "normal"},
+            {"id": "e23", "from": "minio", "to": "web-apps", "label": "S3 Assets (stock-umkm)", "protocol": "s3", "color": "#f59e0b", "speed": "normal"},
+            {"id": "e24", "from": "coolify", "to": "web-apps", "label": "PaaS Deploy", "protocol": "http", "color": "#a78bfa", "speed": "slow"},
+            {"id": "e25", "from": "uptime-kuma", "to": "aaron-core", "label": "Health Monitors", "protocol": "http", "color": "#10b981", "speed": "slow"},
+            {"id": "e26", "from": "aaron-core", "to": "dozzle", "label": "Docker Logs", "protocol": "http", "color": "#f59e0b", "speed": "slow"},
         ]
 
         return {

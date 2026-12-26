@@ -125,9 +125,17 @@ def run_all_tests() -> None:
     dk_res = asyncio.run(dk.list_containers())
     assert dk_res["status"] in ("online", "unavailable")
 
-    # 10. Topology check
+    # 10. Topology & updated homelab schema check
+    svcs_by_slug = {s["slug"]: s for s in svc_mgr.list_services()}
+    assert "atlaspedia" in svcs_by_slug and svcs_by_slug["atlaspedia"]["public_domain"].endswith("homelabfa.online")
+    assert "dozzle" in svcs_by_slug and svcs_by_slug["dozzle"]["internal_url"] == "http://dozzle:8080"
     topo = svc_mgr.build_topology()
-    assert len(topo["nodes"]) >= 15 and len(topo["edges"]) >= 18
+    assert len(topo["nodes"]) >= 19 and len(topo["edges"]) >= 24
+    node_map = {n["id"]: n for n in topo["nodes"]}
+    for nid in ("dozzle", "coolify", "cloudflared", "web-apps"):
+        assert nid in node_map, f"Missing topology node: {nid}"
+    assert any(a["slug"] == "atlaspedia" for a in node_map["web-apps"].get("apps", []))
+    assert any(e["from"] == "aaron-core" and e["to"] == "cloudflared" for e in topo["edges"])
 
     # 11. Collaboration Tahap 1: Multi-user RBAC, Projects, Scoped API Keys & Audit Trail
     bind_auth_db(db)

@@ -53,7 +53,8 @@ SEED_SERVICES: List[Dict[str, Any]] = [
     {"slug": "iot-device-registry", "name": "IoT Device Registry", "category": "web-app", "description": "Registry perangkat IoT & integrasi Eternal", "internal_url": "http://host.docker.internal:3104", "local_domain": "", "public_domain": "iot.homelabfa.online", "port": 3104, "protocol": "http", "health_endpoint": "http://host.docker.internal:3104", "container_name": "", "managed_by": "host"},
     {"slug": "tio-dashboard", "name": "TIO Dashboard", "category": "web-app", "description": "Frontend dashboard TIO", "internal_url": "http://host.docker.internal:3010", "local_domain": "", "public_domain": "tio.homelabfa.online", "port": 3010, "protocol": "http", "health_endpoint": "http://host.docker.internal:3010", "container_name": "", "managed_by": "host"},
     {"slug": "tio-api", "name": "TIO Backend API", "category": "web-app", "description": "Backend API service TIO", "internal_url": "http://host.docker.internal:8010", "local_domain": "", "public_domain": "tio-api.homelabfa.online", "port": 8010, "protocol": "http", "health_endpoint": "http://host.docker.internal:8010", "container_name": "", "managed_by": "host"},
-    {"slug": "dozzle", "name": "Dozzle Logs", "category": "observability", "description": "Real-time Docker container log viewer", "internal_url": "http://host.docker.internal:8095", "local_domain": "", "public_domain": "logs.homelabfa.online", "port": 8095, "protocol": "http", "health_endpoint": "http://host.docker.internal:8095", "container_name": "", "managed_by": "host"},
+    {"slug": "dozzle", "name": "Dozzle Logs", "category": "observability", "description": "Real-time Docker container log viewer", "internal_url": "http://dozzle:8080", "local_domain": "dozzle.homelab", "public_domain": "logs.homelabfa.online", "port": 8095, "protocol": "http", "health_endpoint": "http://dozzle:8080", "container_name": "dozzle", "managed_by": "docker-compose"},
+    {"slug": "atlaspedia", "name": "AtlasPedia", "category": "web-app", "description": "AtlasPedia Framework Web App", "internal_url": "http://host.docker.internal:3105", "local_domain": "atlaspedia.homelab", "public_domain": "atlaspedia.homelabfa.online", "port": 3105, "protocol": "http", "health_endpoint": "http://host.docker.internal:3105", "container_name": "atlaspedia-web", "managed_by": "docker"},
     {"slug": "coolify", "name": "Coolify Platform", "category": "web-app", "description": "Self-hosted PaaS deployment platform", "internal_url": "http://host.docker.internal:8000", "local_domain": "", "public_domain": "coolify.homelabfa.online", "port": 8000, "protocol": "http", "health_endpoint": "http://host.docker.internal:8000", "container_name": "", "managed_by": "coolify"},
 ]
 
@@ -64,6 +65,7 @@ SEED_PROJECTS: List[Dict[str, Any]] = [
     {"slug": "stock-umkm", "name": "Stock UMKM", "description": "Aplikasi inventaris & manajemen stok UMKM terhubung MinIO", "status": "active", "local_domain": "stock-umkm.homelab", "public_domain": "stock.homelabfa.online", "db_name": "fadb", "minio_bucket": "stock-umkm", "mqtt_prefix": "", "service_slugs": ["stock-umkm"]},
     {"slug": "financial-app", "name": "Financial App", "description": "Aplikasi manajemen keuangan pribadi", "status": "active", "local_domain": "financial-app.homelab", "public_domain": "finance.homelabfa.online", "db_name": "fadb", "minio_bucket": "", "mqtt_prefix": "", "service_slugs": ["financial-app"]},
     {"slug": "archflow", "name": "ArchFlow", "description": "Aplikasi workflow & arsitektur sistem", "status": "active", "local_domain": "archflow.homelab", "public_domain": "archflow.homelabfa.online", "db_name": "fadb", "minio_bucket": "", "mqtt_prefix": "", "service_slugs": ["archflow"]},
+    {"slug": "atlaspedia", "name": "AtlasPedia Framework", "description": "AtlasPedia Framework Web App", "status": "active", "local_domain": "atlaspedia.homelab", "public_domain": "atlaspedia.homelabfa.online", "db_name": "", "minio_bucket": "", "mqtt_prefix": "", "service_slugs": ["atlaspedia"]},
 ]
 
 
@@ -327,6 +329,7 @@ class AaronDBManager:
             cur.execute("UPDATE aaron_services SET public_domain = REPLACE(public_domain, 'homelab.com', %s) WHERE public_domain LIKE '%%homelab.com%%'", (target_dom,))
             cur.execute("UPDATE aaron_services SET internal_url = 'http://' || internal_url WHERE internal_url <> '' AND internal_url NOT LIKE 'http://%%' AND internal_url NOT LIKE 'https://%%' AND protocol = 'http'")
             cur.execute("UPDATE aaron_projects SET public_domain = REPLACE(public_domain, 'homelabfa.com', %s) WHERE public_domain LIKE '%%homelabfa.com%%'", (target_dom,))
+            cur.execute("UPDATE aaron_services SET internal_url = 'http://dozzle:8080', health_endpoint = 'http://dozzle:8080', local_domain = 'dozzle.homelab', container_name = 'dozzle', managed_by = 'docker-compose' WHERE slug = 'dozzle' AND internal_url = 'http://host.docker.internal:8095'")
 
     def _bootstrap_sqlite_schema(self, conn: sqlite3.Connection) -> None:
         conn.executescript("""
@@ -520,6 +523,7 @@ class AaronDBManager:
         conn.execute("UPDATE aaron_services SET public_domain = REPLACE(public_domain, 'homelab.com', ?) WHERE public_domain LIKE '%homelab.com%'", (target_dom,))
         conn.execute("UPDATE aaron_services SET internal_url = 'http://' || internal_url WHERE internal_url <> '' AND internal_url NOT LIKE 'http://%' AND internal_url NOT LIKE 'https://%' AND protocol = 'http'")
         conn.execute("UPDATE aaron_projects SET public_domain = REPLACE(public_domain, 'homelabfa.com', ?) WHERE public_domain LIKE '%homelabfa.com%'", (target_dom,))
+        conn.execute("UPDATE aaron_services SET internal_url = 'http://dozzle:8080', health_endpoint = 'http://dozzle:8080', local_domain = 'dozzle.homelab', container_name = 'dozzle', managed_by = 'docker-compose' WHERE slug = 'dozzle' AND internal_url = 'http://host.docker.internal:8095'")
         conn.commit()
 
     # ------------------------------------------------------------------

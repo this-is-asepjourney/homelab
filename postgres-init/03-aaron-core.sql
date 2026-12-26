@@ -213,7 +213,8 @@ VALUES
   ('iot-device-registry', 'IoT Device Registry', 'web-app', 'Registry perangkat IoT & integrasi Eternal', 'http://host.docker.internal:3104', '', 'iot.homelabfa.online', 3104, 'http', 'http://host.docker.internal:3104', '', 'host'),
   ('tio-dashboard', 'TIO Dashboard', 'web-app', 'Frontend dashboard TIO', 'http://host.docker.internal:3010', '', 'tio.homelabfa.online', 3010, 'http', 'http://host.docker.internal:3010', '', 'host'),
   ('tio-api', 'TIO Backend API', 'web-app', 'Backend API service TIO', 'http://host.docker.internal:8010', '', 'tio-api.homelabfa.online', 8010, 'http', 'http://host.docker.internal:8010', '', 'host'),
-  ('dozzle', 'Dozzle Logs', 'observability', 'Real-time Docker container log viewer', 'http://host.docker.internal:8095', '', 'logs.homelabfa.online', 8095, 'http', 'http://host.docker.internal:8095', '', 'host'),
+  ('dozzle', 'Dozzle Logs', 'observability', 'Real-time Docker container log viewer', 'http://dozzle:8080', 'dozzle.homelab', 'logs.homelabfa.online', 8095, 'http', 'http://dozzle:8080', 'dozzle', 'docker-compose'),
+  ('atlaspedia', 'AtlasPedia', 'web-app', 'AtlasPedia Framework Web App', 'http://host.docker.internal:3105', 'atlaspedia.homelab', 'atlaspedia.homelabfa.online', 3105, 'http', 'http://host.docker.internal:3105', 'atlaspedia-web', 'docker'),
   ('coolify', 'Coolify Platform', 'web-app', 'Self-hosted PaaS deployment platform', 'http://host.docker.internal:8000', '', 'coolify.homelabfa.online', 8000, 'http', 'http://host.docker.internal:8000', '', 'coolify')
 ON CONFLICT (slug) DO NOTHING;
 
