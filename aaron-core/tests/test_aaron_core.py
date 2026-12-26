@@ -219,7 +219,22 @@ def run_all_tests() -> None:
     assert rules_after["Eternal Offline / LWT Alert"] >= 1
     assert rules_after["Eternal Kartu RFID Ditolak"] >= 1
 
-    print("ALL AARON CORE v2.0 (TAHAP 1-3 + COLLABORATION + ETERNAL v3.4.0) TESTS PASSED!")
+    # 13. DNS & Cloudflare Route Manager tests
+    added = rs.upsert_dns_route({
+        "subdomain": "demo",
+        "service": "http://host.docker.internal:3999",
+        "note": "Demo Project (OTP)",
+        "sync_local": True,
+        "sync_cloudflare": False,
+    }, actor="admin")
+    assert added["ok"] is True and added["hostname"].startswith("demo.")
+    dns_list = rs.list_dns_routes()
+    assert any(r["hostname"] == added["hostname"] and r["otp_recommended"] is True for r in dns_list["public_routes"])
+    assert any(h["hostname"] == "demo.homelab" for h in dns_list["local_hosts"])
+    deleted = rs.delete_dns_route(added["hostname"], actor="admin")
+    assert deleted["ok"] is True
+
+    print("ALL AARON CORE v2.0 (TAHAP 1-3 + COLLABORATION + ETERNAL v3.4.0 + DNS MANAGER) TESTS PASSED!")
 
 
 if __name__ == "__main__":

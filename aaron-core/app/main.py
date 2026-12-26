@@ -1,6 +1,8 @@
 import asyncio
 import json
 import logging
+import time
+from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -117,11 +119,55 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.cors_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "SAMEORIGIN"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+    return response
+
+
+_LOGIN_FAILS: Dict[str, deque] = defaultdict(deque)
+
+
+def _client_ip(request: Request) -> str:
+    cf_ip = request.headers.get("CF-Connecting-IP")
+    if cf_ip:
+        return cf_ip.strip()
+    xff = request.headers.get("X-Forwarded-For")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
+
+
+def _check_login_rate_limit(ip: str) -> None:
+    now = time.time()
+    q = _LOGIN_FAILS[ip]
+    while q and now - q[0] > settings.login_window_sec:
+        q.popleft()
+    if len(q) >= settings.login_max_attempts:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Terlalu banyak percobaan login gagal. Coba lagi dalam {settings.login_window_sec} detik.",
+        )
+
+
+def _mask_secret(value: str) -> str:
+    v = (value or "").strip()
+    if not v:
+        return ""
+    if len(v) <= 8:
+        return "****"
+    return f"{v[:4]}****{v[-4:]}"
 
 STATIC_INDEX = Path(__file__).resolve().parents[1] / "static" / "index.html"
 
@@ -263,23 +309,35 @@ async def auth_status(request: Request):
 
 
 @app.post("/api/auth/login")
-async def auth_login(req: LoginRequest, response: Response):
+async def auth_login(req: LoginRequest, request: Request, response: Response):
+    ip = _client_ip(request)
+    _check_login_rate_limit(ip)
     user = authenticate_user(req.username, req.password)
     if not user:
+        _LOGIN_FAILS[ip].append(time.time())
+        db_manager.record_event(
+            "warn",
+            "auth",
+            "login_failed",
+            f"Percobaan login gagal untuk '{req.username}' dari {ip}",
+            actor=req.username,
+        )
         raise HTTPException(status_code=401, detail="Username atau password salah.")
+    _LOGIN_FAILS.pop(ip, None)
     token = create_session_token(user["username"], role=user["role"])
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
         max_age=SESSION_TTL_SEC,
         httponly=True,
+        secure=settings.cookie_secure,
         samesite="lax",
     )
     db_manager.record_event(
         "info",
         "auth",
         "login",
-        f"User '{user['username']}' ({user['role']}) login ke Aaron Core",
+        f"User '{user['username']}' ({user['role']}) login ke Aaron Core dari {ip}",
         actor=user["username"],
     )
     return {"ok": True, "user": user["username"], "role": user["role"]}
@@ -401,6 +459,48 @@ async def sync_routing(slug: str, _actor: str = Depends(require_auth)):
 
 
 # ------------------------------------------------------------------
+# DNS & Cloudflare Tunnel Manager
+# ------------------------------------------------------------------
+class DnsRouteRequest(BaseModel):
+    hostname: Optional[str] = None
+    subdomain: Optional[str] = None
+    service: str = Field(..., min_length=4, max_length=255)
+    local_domain: str = ""
+    note: str = ""
+    sync_local: bool = True
+    sync_cloudflare: bool = False
+
+
+@app.get("/api/dns/routes")
+async def list_dns_routes():
+    return router_sync.list_dns_routes()
+
+
+@app.post("/api/dns/routes")
+async def upsert_dns_route(req: DnsRouteRequest, actor_info: Dict[str, Any] = Depends(require_role("developer"))):
+    try:
+        return router_sync.upsert_dns_route(req.model_dump(), actor=actor_info["username"])
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.delete("/api/dns/routes/{hostname}")
+async def delete_dns_route(hostname: str, actor_info: Dict[str, Any] = Depends(require_role("owner"))):
+    try:
+        return router_sync.delete_dns_route(hostname, actor=actor_info["username"])
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.post("/api/dns/sync")
+async def sync_cloudflare_dns(actor_info: Dict[str, Any] = Depends(require_role("owner"))):
+    try:
+        return router_sync.sync_to_cloudflare(actor=actor_info["username"])
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+# ------------------------------------------------------------------
 # Docker Container Control & Live Logs (Tahap 2)
 # ------------------------------------------------------------------
 @app.get("/api/docker/containers")
@@ -419,7 +519,7 @@ async def docker_action(cid: str, action: str, _actor: str = Depends(require_aut
 
 
 @app.get("/api/docker/containers/{cid}/logs")
-async def docker_logs(cid: str, tail: int = Query(default=100, ge=10, le=500)):
+async def docker_logs(cid: str, tail: int = Query(default=100, ge=10, le=500), _actor: str = Depends(require_auth)):
     try:
         return await docker_manager.container_logs(cid, tail=tail)
     except ValueError as exc:
@@ -511,8 +611,13 @@ async def list_backups(limit: int = 30):
 
 
 @app.get("/api/notifications/config")
-async def get_notifications_config():
-    return notifier.get_config()
+async def get_notifications_config(_actor: str = Depends(require_auth)):
+    cfg = dict(notifier.get_config())
+    if cfg.get("discord_webhook_url"):
+        cfg["discord_webhook_url"] = _mask_secret(str(cfg["discord_webhook_url"]))
+    if cfg.get("telegram_bot_token"):
+        cfg["telegram_bot_token"] = _mask_secret(str(cfg["telegram_bot_token"]))
+    return cfg
 
 
 @app.put("/api/notifications/config")

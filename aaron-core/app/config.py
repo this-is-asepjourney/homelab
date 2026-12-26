@@ -16,12 +16,32 @@ class Settings:
         self.server_ts_ip: str = os.getenv("SERVER_TS_IP", "100.78.113.53")
         self.cloudflare_domain: str = os.getenv("CLOUDFLARE_DOMAIN", "homelabfa.online")
 
-        # Security / Auth (Tahap 1)
+        # Security / Auth (Tahap 1 & Hardening)
         self.auth_enabled: bool = os.getenv("AARON_AUTH_ENABLED", "true").lower() == "true"
         self.admin_user: str = os.getenv("AARON_ADMIN_USER", "admin")
         self.admin_password: str = os.getenv("AARON_ADMIN_PASSWORD", "aaron123")
         self.api_key: str = os.getenv("AARON_API_KEY", "aaron-homelab-key-2026")
         self.secret_key: str = os.getenv("AARON_SECRET_KEY", "aaron-core-hmac-secret-2026")
+        self.cookie_secure: bool = os.getenv("AARON_COOKIE_SECURE", "false").lower() == "true"
+        self.login_max_attempts: int = int(os.getenv("AARON_LOGIN_MAX_ATTEMPTS", "5"))
+        self.login_window_sec: int = int(os.getenv("AARON_LOGIN_WINDOW_SEC", "60"))
+        raw_cors = os.getenv("AARON_CORS_ORIGINS", "").strip()
+        if raw_cors:
+            self.cors_origins = [o.strip() for o in raw_cors.split(",") if o.strip()]
+        else:
+            self.cors_origins = [
+                f"https://aaron.{self.cloudflare_domain}",
+                f"https://{self.cloudflare_domain}",
+                f"http://aaron.homelab",
+                f"http://{self.server_lan_ip}:{self.port}",
+                f"http://{self.server_ts_ip}:{self.port}",
+                f"http://localhost:{self.port}",
+                f"http://127.0.0.1:{self.port}",
+            ]
+
+        # Cloudflare DNS & Tunnel Management
+        self.cloudflare_tunnel_token: str = os.getenv("CLOUDFLARE_TUNNEL_TOKEN", "").strip()
+        self.cloudflare_api_token: str = os.getenv("CLOUDFLARE_API_TOKEN", "").strip()
 
         # Backup & Retention Scheduler (Tahap 1 & 3)
         self.backup_enabled: bool = os.getenv("AARON_BACKUP_ENABLED", "true").lower() == "true"

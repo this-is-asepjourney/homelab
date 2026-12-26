@@ -1,6 +1,10 @@
+import base64
 import json
 import logging
 import re
+import urllib.error
+import urllib.parse
+import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List
 
@@ -9,6 +13,8 @@ from .config import settings
 logger = logging.getLogger("aaron.routing")
 
 SAFE_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,62}$")
+SAFE_HOST_RE = re.compile(r"^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
+CF_API_BASE = "https://api.cloudflare.com/client/v4"
 
 
 class AaronRouterSync:
@@ -141,4 +147,257 @@ class AaronRouterSync:
             "nginx_project_vhosts": nginx_files,
             "dns_hosts_available": settings.dns_hosts_path.exists(),
             "cloudflare_routes_count": cf_count,
+            "cloudflare_api_configured": bool(settings.cloudflare_tunnel_token and settings.cloudflare_api_token),
+            "domain": settings.cloudflare_domain,
         }
+
+    # ------------------------------------------------------------------
+    # DNS & Cloudflare Tunnel Manager
+    # ------------------------------------------------------------------
+    def list_dns_routes(self) -> Dict[str, Any]:
+        public_routes: List[Dict[str, Any]] = []
+        domain = settings.cloudflare_domain
+        if settings.routes_json_path.exists():
+            try:
+                data = json.loads(settings.routes_json_path.read_text(encoding="utf-8"))
+                domain = str(data.get("domain") or settings.cloudflare_domain)
+                for item in data.get("ingress", []):
+                    host = str(item.get("hostname") or "").strip().lower()
+                    if not host:
+                        continue
+                    note = str(item.get("note") or "")
+                    public_routes.append({
+                        "hostname": host,
+                        "url": f"https://{host}",
+                        "service": str(item.get("service") or ""),
+                        "note": note,
+                        "otp_recommended": any(k in note.lower() for k in ("otp", "wajib", "admin", "access")),
+                    })
+            except Exception as exc:
+                logger.warning("Failed reading routes.json: %s", exc)
+
+        local_hosts: List[Dict[str, str]] = []
+        if settings.dns_hosts_path.exists():
+            try:
+                for raw in settings.dns_hosts_path.read_text(encoding="utf-8").splitlines():
+                    line = raw.split("#", 1)[0].strip()
+                    if not line:
+                        continue
+                    parts = line.split()
+                    if len(parts) >= 2:
+                        ip = parts[0]
+                        for host in parts[1:]:
+                            local_hosts.append({"ip": ip, "hostname": host, "url": f"http://{host}"})
+            except Exception as exc:
+                logger.warning("Failed reading homelab.hosts: %s", exc)
+
+        return {
+            "domain": domain,
+            "cloudflare_api_configured": bool(settings.cloudflare_tunnel_token and settings.cloudflare_api_token),
+            "public_count": len(public_routes),
+            "local_count": len(local_hosts),
+            "public_routes": public_routes,
+            "local_hosts": local_hosts,
+        }
+
+    def upsert_dns_route(self, payload: Dict[str, Any], actor: str = "system") -> Dict[str, Any]:
+        domain = settings.cloudflare_domain.strip().lower()
+        raw_host = str(payload.get("hostname") or payload.get("subdomain") or "").strip().lower()
+        if not raw_host:
+            raise ValueError("Subdomain atau hostname wajib diisi.")
+        if raw_host == "@":
+            hostname = domain
+        elif "." not in raw_host:
+            hostname = f"{raw_host}.{domain}"
+        else:
+            hostname = raw_host
+        if not SAFE_HOST_RE.match(hostname):
+            raise ValueError(f"Hostname '{hostname}' tidak valid.")
+
+        service_url = str(payload.get("service") or payload.get("internal_url") or "").strip()
+        if not service_url.startswith(("http://", "https://")):
+            raise ValueError("Target service URL wajib diawali http:// atau https://.")
+
+        note = str(payload.get("note") or payload.get("name") or "").strip()
+        local_domain = str(payload.get("local_domain") or "").strip()
+        slug = hostname.split(".", 1)[0] if hostname != domain else "root"
+
+        # Update cloudflared/routes.json
+        cf_path: Path = settings.routes_json_path
+        cf_path.parent.mkdir(parents=True, exist_ok=True)
+        if cf_path.exists():
+            data = json.loads(cf_path.read_text(encoding="utf-8"))
+        else:
+            data = {"domain": domain, "description": f"Cloudflare Tunnel routes for {domain}", "ingress": []}
+        data["domain"] = domain
+        ingress: List[Dict[str, Any]] = data.get("ingress", [])
+        existing = next((i for i in ingress if str(i.get("hostname", "")).lower() == hostname), None)
+        if existing:
+            existing["service"] = service_url
+            if note:
+                existing["note"] = note
+            action = "updated"
+        else:
+            ingress.append({"hostname": hostname, "service": service_url, "note": note or f"Added by {actor}"})
+            action = "created"
+        data["ingress"] = ingress
+        cf_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+
+        extra_sync: Dict[str, Any] = {}
+        if payload.get("sync_local", True):
+            extra_sync = self.sync_service_routes({
+                "slug": slug if SAFE_SLUG_RE.match(slug) else "project",
+                "name": note or slug,
+                "internal_url": service_url,
+                "local_domain": local_domain or f"{slug}.homelab",
+                "public_domain": hostname,
+            })
+
+        cf_sync_res = None
+        if payload.get("sync_cloudflare", False):
+            cf_sync_res = self.sync_to_cloudflare(actor=actor)
+
+        self.db.record_event(
+            "action",
+            "dns-manager",
+            f"dns_route_{action}",
+            f"DNS route '{hostname}' -> {service_url} ({action})",
+            details={"hostname": hostname, "service": service_url},
+            actor=actor,
+        )
+        return {
+            "ok": True,
+            "action": action,
+            "hostname": hostname,
+            "url": f"https://{hostname}",
+            "service": service_url,
+            "local_sync": extra_sync,
+            "cloudflare_sync": cf_sync_res,
+        }
+
+    def delete_dns_route(self, hostname: str, actor: str = "system") -> Dict[str, Any]:
+        host = (hostname or "").strip().lower()
+        if not host:
+            raise ValueError("Hostname wajib diisi.")
+        cf_path: Path = settings.routes_json_path
+        if not cf_path.exists():
+            raise ValueError("File routes.json tidak ditemukan.")
+        data = json.loads(cf_path.read_text(encoding="utf-8"))
+        before = len(data.get("ingress", []))
+        data["ingress"] = [r for r in data.get("ingress", []) if str(r.get("hostname", "")).lower() != host]
+        if len(data["ingress"]) == before:
+            raise ValueError(f"Hostname '{host}' tidak ditemukan di routes.json.")
+        cf_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        self.db.record_event(
+            "action",
+            "dns-manager",
+            "dns_route_deleted",
+            f"DNS route '{host}' dihapus oleh {actor}",
+            actor=actor,
+        )
+        return {"ok": True, "deleted": host}
+
+    def _decode_tunnel_token(self, token: str) -> Dict[str, str]:
+        padded = token + "=" * ((4 - len(token) % 4) % 4)
+        obj = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
+        account_id = str(obj.get("a") or "")
+        tunnel_id = str(obj.get("t") or "")
+        if not account_id or not tunnel_id:
+            raise ValueError("CLOUDFLARE_TUNNEL_TOKEN tidak valid (gagal ekstrak account/tunnel ID).")
+        return {"account_id": account_id, "tunnel_id": tunnel_id}
+
+    def _cf_api(self, method: str, path: str, body: Any = None) -> Any:
+        data = json.dumps(body).encode("utf-8") if body is not None else None
+        req = urllib.request.Request(
+            CF_API_BASE + path,
+            data=data,
+            method=method,
+            headers={
+                "Authorization": f"Bearer {settings.cloudflare_api_token}",
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=20) as resp:
+                payload = json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as exc:
+            raw = exc.read().decode("utf-8", errors="replace")
+            raise RuntimeError(f"Cloudflare API {method} {path} HTTP {exc.code}: {raw}") from exc
+        if not payload.get("success"):
+            raise RuntimeError(f"Cloudflare API error: {payload.get('errors')}")
+        return payload.get("result")
+
+    def sync_to_cloudflare(self, actor: str = "system") -> Dict[str, Any]:
+        if not settings.cloudflare_tunnel_token or not settings.cloudflare_api_token:
+            raise RuntimeError("CLOUDFLARE_TUNNEL_TOKEN dan CLOUDFLARE_API_TOKEN belum diset di environment Aaron Core.")
+        if not settings.routes_json_path.exists():
+            raise RuntimeError("File cloudflared/routes.json tidak ditemukan.")
+
+        ids = self._decode_tunnel_token(settings.cloudflare_tunnel_token)
+        account_id, tunnel_id = ids["account_id"], ids["tunnel_id"]
+        data = json.loads(settings.routes_json_path.read_text(encoding="utf-8"))
+        domain = str(settings.cloudflare_domain or data.get("domain") or "").strip()
+        ingress_list = data.get("ingress", [])
+        ingress_payload = [
+            {"hostname": r["hostname"], "service": r["service"]}
+            for r in ingress_list if r.get("hostname") and r.get("service")
+        ]
+        hostnames = [r["hostname"] for r in ingress_payload]
+        ingress_payload.append({"service": "http_status:404"})
+
+        zones = self._cf_api("GET", f"/zones?name={urllib.parse.quote(domain)}")
+        if not zones:
+            raise RuntimeError(f"Zone '{domain}' tidak ditemukan di Cloudflare.")
+        zone_id = zones[0]["id"]
+
+        self._cf_api(
+            "PUT",
+            f"/accounts/{account_id}/cfd_tunnel/{tunnel_id}/configurations",
+            {"config": {"ingress": ingress_payload}},
+        )
+
+        target_cname = f"{tunnel_id}.cfargotunnel.com"
+        created = updated = skipped = removed_conflicts = 0
+        for host in hostnames:
+            recs = self._cf_api("GET", f"/zones/{zone_id}/dns_records?name={urllib.parse.quote(host)}")
+            match_cname = next((r for r in recs if r.get("type") == "CNAME"), None)
+            for old_rec in [r for r in recs if r.get("type") in ("A", "AAAA")]:
+                self._cf_api("DELETE", f"/zones/{zone_id}/dns_records/{old_rec['id']}")
+                removed_conflicts += 1
+            if match_cname:
+                if match_cname.get("content") == target_cname and match_cname.get("proxied") is True:
+                    skipped += 1
+                    continue
+                self._cf_api(
+                    "PUT",
+                    f"/zones/{zone_id}/dns_records/{match_cname['id']}",
+                    {"type": "CNAME", "name": host, "content": target_cname, "proxied": True, "ttl": 1},
+                )
+                updated += 1
+            else:
+                self._cf_api(
+                    "POST",
+                    f"/zones/{zone_id}/dns_records",
+                    {"type": "CNAME", "name": host, "content": target_cname, "proxied": True, "ttl": 1},
+                )
+                created += 1
+
+        res = {
+            "ok": True,
+            "domain": domain,
+            "total_hostnames": len(hostnames),
+            "created": created,
+            "updated": updated,
+            "unchanged": skipped,
+            "removed_conflicts": removed_conflicts,
+        }
+        self.db.record_event(
+            "action",
+            "dns-manager",
+            "cloudflare_synced",
+            f"Sync Cloudflare berhasil: {len(hostnames)} hostname (created={created}, updated={updated})",
+            details=res,
+            actor=actor,
+        )
+        return res

@@ -204,6 +204,7 @@
       <button class="tab-btn" data-tab="storage">Storage &amp; Backup</button>
       <button class="tab-btn" data-tab="mqtt">MQTT Riwayat</button>
       <button class="tab-btn" data-tab="docker">Docker</button>
+      <button class="tab-btn" data-tab="dns">DNS &amp; Domain</button>
       <button class="tab-btn" data-tab="brain">Aaron Brain &amp; Alert</button>
     </nav>
 
@@ -505,6 +506,82 @@
       </div>
     </section>
 
+    <!-- TAB DNS & DOMAIN MANAGER -->
+    <section id="tab-dns" class="tab-view">
+      <div class="card" style="margin-bottom:12px;">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Daftar DNS Publik &amp; Tunnel Terdaftar (<span id="dnsDomainLabel">homelabfa.online</span>)</div>
+            <div class="card-sub">Klik hostname untuk langsung membuka layanan • Kelola subdomain project baru langsung dari Aaron Core</div>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <span id="dnsCfBadge" class="pill pill-warn">CF API: ...</span>
+            <input id="dnsSearch" placeholder="Cari hostname / service..." oninput="renderDnsRoutes()" style="padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12px;" />
+            <button class="btn btn-primary" onclick="loadDnsRoutes()">Refresh</button>
+            <button class="btn btn-emerald" onclick="syncCloudflareDns()">Sync ke Cloudflare</button>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Hostname Publik</th><th>Target Service Internal</th><th>Keamanan</th><th>Catatan</th><th>Aksi</th></tr>
+            </thead>
+            <tbody id="dnsPublicBody">
+              <tr><td colspan="5" style="color:var(--muted);">Memuat daftar DNS...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="grid-main-side">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Tambah / Update DNS Project Baru</div>
+          </div>
+          <form onsubmit="saveDnsRoute(event)">
+            <div class="form-grid">
+              <div class="field">
+                <label>Subdomain (tanpa domain, mis. api atau @)</label>
+                <input id="dnsSubdomain" placeholder="project-baru" required />
+              </div>
+              <div class="field">
+                <label>Target Service URL</label>
+                <input id="dnsService" placeholder="http://host.docker.internal:3200" required />
+              </div>
+              <div class="field">
+                <label>Domain Lokal (opsional)</label>
+                <input id="dnsLocalDomain" placeholder="project-baru.homelab" />
+              </div>
+              <div class="field">
+                <label>Catatan / Nama Project</label>
+                <input id="dnsNote" placeholder="Dashboard Project Baru" />
+              </div>
+            </div>
+            <div style="display:flex;gap:16px;margin:10px 0;flex-wrap:wrap;font-size:12px;">
+              <label><input type="checkbox" id="dnsSyncLocal" checked /> Update Nginx vhost &amp; CoreDNS lokal</label>
+              <label><input type="checkbox" id="dnsSyncCf" /> Langsung push ke Cloudflare API</label>
+            </div>
+            <button type="submit" class="btn btn-primary">Simpan DNS Route</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Daftar DNS Lokal (*.homelab)</div>
+            <span id="dnsLocalCount" class="pill">0 host</span>
+          </div>
+          <div class="table-wrap" style="max-height:260px;overflow-y:auto;">
+            <table>
+              <thead><tr><th>Hostname Lokal</th><th>IP Server</th></tr></thead>
+              <tbody id="dnsLocalBody">
+                <tr><td colspan="2" style="color:var(--muted);">Memuat...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <!-- TAB 7: AARON BRAIN (RULE ENGINE & DISCORD/TELEGRAM ALERTING) -->
     <section id="tab-brain" class="tab-view">
       <div class="grid-main-side" style="margin-bottom:12px;">
@@ -608,6 +685,7 @@
         btn.classList.add('active');
         document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
         if (btn.dataset.tab === 'docker') loadDocker();
+        if (btn.dataset.tab === 'dns') loadDnsRoutes();
         if (btn.dataset.tab === 'brain') { loadRules(); loadNotifConfig(); }
       });
     });
@@ -1086,11 +1164,96 @@
     async function deleteRule(id) { await apiFetch(`/api/rules/${id}`, { method: 'DELETE' }); await loadRules(); }
 
     async function loadNotifConfig() {
-      const c = await fetch('/api/notifications/config').then(r => r.json());
+      const res = await fetch('/api/notifications/config');
+      if (!res.ok) return;
+      const c = await res.json();
       document.getElementById('nfEnabled').checked = Boolean(c.enabled);
       document.getElementById('nfDiscord').value = c.discord_webhook_url || '';
       document.getElementById('nfTgToken').value = c.telegram_bot_token || '';
       document.getElementById('nfTgChat').value = c.telegram_chat_id || '';
+    }
+
+    let dnsCache = { public_routes: [], local_hosts: [], domain: 'homelabfa.online', cloudflare_api_configured: false };
+
+    async function loadDnsRoutes() {
+      try {
+        const res = await fetch('/api/dns/routes');
+        dnsCache = await res.json();
+        document.getElementById('dnsDomainLabel').textContent = dnsCache.domain || 'homelabfa.online';
+        const badge = document.getElementById('dnsCfBadge');
+        badge.textContent = dnsCache.cloudflare_api_configured ? 'CF API: Siap' : 'CF API: Token Belum Diset';
+        badge.className = 'pill ' + (dnsCache.cloudflare_api_configured ? 'pill-ok' : 'pill-warn');
+        renderDnsRoutes();
+      } catch (e) {
+        showToast('Gagal memuat daftar DNS.');
+      }
+    }
+
+    function renderDnsRoutes() {
+      const q = (document.getElementById('dnsSearch')?.value || '').trim().toLowerCase();
+      const pub = (dnsCache.public_routes || []).filter(r =>
+        !q || r.hostname.toLowerCase().includes(q) || r.service.toLowerCase().includes(q) || (r.note || '').toLowerCase().includes(q)
+      );
+      const body = document.getElementById('dnsPublicBody');
+      if (!pub.length) {
+        body.innerHTML = '<tr><td colspan="5" style="color:var(--muted);">Belum ada rute DNS yang cocok.</td></tr>';
+      } else {
+        body.innerHTML = pub.map(r => `
+          <tr>
+            <td><a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:#38bdf8;font-weight:600;text-decoration:none;">${esc(r.hostname)} &#8599;</a></td>
+            <td><code>${esc(r.service)}</code></td>
+            <td><span class="pill ${r.otp_recommended ? 'pill-warn' : 'pill-ok'}">${r.otp_recommended ? 'OTP Disarankan' : 'Publik'}</span></td>
+            <td style="color:var(--muted);font-size:12px;">${esc(r.note || '-')}</td>
+            <td><button class="btn btn-rose" style="padding:4px 8px;font-size:11px;" onclick="deleteDnsRoute('${esc(r.hostname)}')">Hapus</button></td>
+          </tr>`).join('');
+      }
+
+      const loc = (dnsCache.local_hosts || []).filter(h =>
+        !q || h.hostname.toLowerCase().includes(q) || h.ip.toLowerCase().includes(q)
+      );
+      document.getElementById('dnsLocalCount').textContent = `${loc.length} host`;
+      document.getElementById('dnsLocalBody').innerHTML = loc.length
+        ? loc.map(h => `<tr><td><a href="${esc(h.url)}" target="_blank" rel="noopener" style="color:#a78bfa;text-decoration:none;">${esc(h.hostname)}</a></td><td><code>${esc(h.ip)}</code></td></tr>`).join('')
+        : '<tr><td colspan="2" style="color:var(--muted);">Tidak ada host lokal.</td></tr>';
+    }
+
+    async function saveDnsRoute(ev) {
+      ev.preventDefault();
+      const payload = {
+        subdomain: document.getElementById('dnsSubdomain').value.trim(),
+        service: document.getElementById('dnsService').value.trim(),
+        local_domain: document.getElementById('dnsLocalDomain').value.trim(),
+        note: document.getElementById('dnsNote').value.trim(),
+        sync_local: document.getElementById('dnsSyncLocal').checked,
+        sync_cloudflare: document.getElementById('dnsSyncCf').checked,
+      };
+      const res = await fetch('/api/dns/routes', {
+        method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) { showToast(data.detail || 'Gagal menyimpan DNS route.'); return; }
+      showToast(`DNS ${data.action}: ${data.hostname}`);
+      ev.target.reset();
+      document.getElementById('dnsSyncLocal').checked = true;
+      loadDnsRoutes();
+    }
+
+    async function deleteDnsRoute(host) {
+      if (!confirm(`Hapus DNS route ${host} dari routes.json?`)) return;
+      const res = await fetch(`/api/dns/routes/${encodeURIComponent(host)}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (!res.ok) { showToast(data.detail || 'Gagal menghapus route.'); return; }
+      showToast(`Dihapus: ${host}`);
+      loadDnsRoutes();
+    }
+
+    async function syncCloudflareDns() {
+      showToast('Menyinkronkan ke Cloudflare API...');
+      const res = await fetch('/api/dns/sync', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) { showToast(data.detail || 'Sync Cloudflare gagal.'); return; }
+      showToast(`Sync OK: ${data.total_hostnames} host (new:${data.created}, upd:${data.updated})`);
+      loadDnsRoutes();
     }
     async function saveNotifConfig(ev) {
       ev.preventDefault();
