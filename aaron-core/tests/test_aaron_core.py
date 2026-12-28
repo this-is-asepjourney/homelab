@@ -35,8 +35,10 @@ from app.auth import (  # noqa: E402
     create_session_token,
     hash_password,
     has_role,
+    revoke_session_token,
     verify_credentials,
     verify_password,
+    verify_session_payload,
     verify_session_token,
 )
 from app.db_manager import AaronDBManager  # noqa: E402
@@ -57,6 +59,10 @@ def run_all_tests() -> None:
     tok = create_session_token("admin")
     assert verify_session_token(tok) == "admin"
     assert verify_session_token(tok + "tampered") is None
+    tok_payload = verify_session_payload(tok)
+    assert tok_payload is not None and tok_payload.get("jti")
+    assert revoke_session_token(tok) is True
+    assert verify_session_token(tok) is None
 
     # 2. DB Control Plane + Notifier + Rule Engine + MQTT Hub
     db = AaronDBManager()
@@ -269,7 +275,40 @@ def run_all_tests() -> None:
     assert "added:" in healed["cloudflare"]
     assert len(healed["auto_healed"]) >= 2
 
-    print("ALL AARON CORE v2.0 (TAHAP 1-3 + COLLABORATION + ETERNAL v3.4.0 + DNS MANAGER) TESTS PASSED!")
+    # 15. Dedicated /login redirect, adaptive cookie, jti revocation & auth routes
+    from fastapi.testclient import TestClient
+    from app.main import app as fastapi_app
+
+    client = TestClient(fastapi_app)
+    r_root = client.get("/", follow_redirects=False)
+    assert r_root.status_code == 302 and r_root.headers["location"] == "/login"
+
+    r_login_page = client.get("/login", follow_redirects=False)
+    assert r_login_page.status_code == 200
+    assert "loginForm" in r_login_page.text and "aaron123" not in r_login_page.text
+
+    r_login = client.post("/api/auth/login", json={"username": "admin", "password": os.environ.get("AARON_ADMIN_PASSWORD", "aaron123")})
+    assert r_login.status_code == 200
+    assert "aaron_session" in r_login.cookies
+    old_cookie_val = r_login.cookies["aaron_session"]
+    assert "no-store" in r_login.headers.get("cache-control", "")
+
+    r_status = client.get("/api/auth/status")
+    assert r_status.status_code == 200 and r_status.json()["authenticated"] is True
+    assert "no-store" in r_status.headers.get("cache-control", "")
+
+    r_dash = client.get("/", follow_redirects=False)
+    assert r_dash.status_code == 200
+
+    r_logout = client.post("/api/auth/logout")
+    assert r_logout.status_code == 200 and r_logout.json()["redirect"] == "/login"
+
+    # Replaying revoked cookie must be rejected
+    client.cookies.set("aaron_session", old_cookie_val)
+    r_replay = client.get("/api/auth/status")
+    assert r_replay.status_code == 200 and r_replay.json()["authenticated"] is False
+
+    print("ALL AARON CORE v2.0 (TAHAP 1-3 + COLLABORATION + ETERNAL v3.4.0 + DNS MANAGER + AUTH v2) TESTS PASSED!")
 
 
 if __name__ == "__main__":

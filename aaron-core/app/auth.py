@@ -1,6 +1,7 @@
 import base64
 import hashlib
 import hmac
+import json
 import secrets
 import time
 from typing import Any, Dict, Optional
@@ -16,6 +17,41 @@ ROLE_RANK = {"viewer": 1, "developer": 2, "owner": 3}
 
 _PBKDF2_ITERATIONS = 120_000
 _auth_db = None
+_REVOKED_JTIS: Dict[str, int] = {}
+
+
+def _prune_revoked_jtis(now_ts: Optional[int] = None) -> None:
+    now = now_ts if now_ts is not None else int(time.time())
+    expired = [jti for jti, exp in _REVOKED_JTIS.items() if exp < now]
+    for jti in expired:
+        _REVOKED_JTIS.pop(jti, None)
+
+
+def is_https_request(request: Request) -> bool:
+    """Detect HTTPS either directly or behind Cloudflare Tunnel / reverse proxy."""
+    if request.url.scheme.lower() == "https":
+        return True
+    xfp = (request.headers.get("X-Forwarded-Proto") or "").split(",")[0].strip().lower()
+    if xfp == "https":
+        return True
+    cf_visitor = request.headers.get("CF-Visitor") or ""
+    if cf_visitor:
+        try:
+            if str(json.loads(cf_visitor).get("scheme", "")).lower() == "https":
+                return True
+        except Exception:
+            if '"https"' in cf_visitor.lower():
+                return True
+    return False
+
+
+def should_set_secure_cookie(request: Request) -> bool:
+    mode = getattr(settings, "cookie_secure_mode", "auto")
+    if mode == "always":
+        return True
+    if mode == "false":
+        return False
+    return is_https_request(request)
 
 
 def bind_auth_db(db_manager: Any) -> None:
@@ -75,11 +111,18 @@ def _sign(payload_b64: str) -> str:
     ).hexdigest()
 
 
-def create_session_token(username: str, role: str = "owner") -> str:
-    exp = int(time.time()) + SESSION_TTL_SEC
+def create_session_token(username: str, role: str = "owner", ttl_sec: int = SESSION_TTL_SEC) -> str:
+    now = int(time.time())
     safe_role = role if role in VALID_ROLES else "viewer"
-    raw = f"{username}:{safe_role}:{exp}".encode("utf-8")
-    payload_b64 = base64.urlsafe_b64encode(raw).decode("ascii")
+    claims = {
+        "u": username,
+        "r": safe_role,
+        "iat": now,
+        "exp": now + max(60, int(ttl_sec)),
+        "jti": secrets.token_hex(8),
+    }
+    raw = json.dumps(claims, separators=(",", ":")).encode("utf-8")
+    payload_b64 = base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
     sig = _sign(payload_b64)
     return f"{payload_b64}.{sig}"
 
@@ -91,7 +134,25 @@ def verify_session_payload(token: Optional[str]) -> Optional[Dict[str, Any]]:
     if not hmac.compare_digest(_sign(payload_b64), sig):
         return None
     try:
-        decoded = base64.urlsafe_b64decode(payload_b64.encode("ascii")).decode("utf-8")
+        padded = payload_b64 + "=" * ((4 - len(payload_b64) % 4) % 4)
+        decoded = base64.urlsafe_b64decode(padded.encode("ascii")).decode("utf-8")
+        now = int(time.time())
+        if decoded.startswith("{"):
+            claims = json.loads(decoded)
+            username = str(claims.get("u") or "").strip()
+            role = str(claims.get("r") or "viewer")
+            role = role if role in VALID_ROLES else "viewer"
+            exp = int(claims.get("exp") or 0)
+            jti = str(claims.get("jti") or "")
+            if not username or exp < now:
+                return None
+            if jti:
+                _prune_revoked_jtis(now)
+                if jti in _REVOKED_JTIS:
+                    return None
+            return {"username": username, "role": role, "exp": exp, "jti": jti}
+
+        # Legacy token compatibility (username:role:exp or username:exp)
         parts = decoded.split(":")
         if len(parts) == 2:
             username, exp_str = parts
@@ -102,11 +163,25 @@ def verify_session_payload(token: Optional[str]) -> Optional[Dict[str, Any]]:
             exp_str = parts[-1]
         else:
             return None
-        if int(exp_str) < int(time.time()):
+        exp = int(exp_str)
+        if exp < now:
             return None
-        return {"username": username, "role": role}
+        return {"username": username, "role": role, "exp": exp, "jti": ""}
     except Exception:
         return None
+
+
+def revoke_session_token(token: Optional[str]) -> bool:
+    payload = verify_session_payload(token)
+    if not payload:
+        return False
+    jti = str(payload.get("jti") or "")
+    exp = int(payload.get("exp") or 0)
+    if not jti:
+        return False
+    _prune_revoked_jtis()
+    _REVOKED_JTIS[jti] = exp
+    return True
 
 
 def verify_session_token(token: Optional[str]) -> Optional[str]:

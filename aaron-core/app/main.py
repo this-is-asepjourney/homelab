@@ -9,7 +9,7 @@ from typing import Any, Dict, Optional
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from .auth import (
@@ -20,9 +20,13 @@ from .auth import (
     check_project_access,
     create_session_token,
     get_current_actor_info,
+    hash_password,
+    is_https_request,
     require_auth,
     require_auth_info,
     require_role,
+    revoke_session_token,
+    should_set_secure_cookie,
 )
 from .config import settings
 from .db_manager import AaronDBManager
@@ -189,6 +193,7 @@ def _mask_secret(value: str) -> str:
     return f"{v[:4]}****{v[-4:]}"
 
 STATIC_INDEX = Path(__file__).resolve().parents[1] / "static" / "index.html"
+STATIC_LOGIN = Path(__file__).resolve().parents[1] / "static" / "login.html"
 
 
 # ------------------------------------------------------------------
@@ -197,6 +202,12 @@ STATIC_INDEX = Path(__file__).resolve().parents[1] / "static" / "index.html"
 class LoginRequest(BaseModel):
     username: str
     password: str
+    remember_me: bool = True
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str = Field(..., min_length=8, max_length=128)
 
 
 class ServiceUpsertRequest(BaseModel):
@@ -308,14 +319,32 @@ class ApiKeyCreateRequest(BaseModel):
 # UI, Auth & Health (Tahap 1)
 # ------------------------------------------------------------------
 @app.get("/", response_class=HTMLResponse)
-async def serve_dashboard():
+async def serve_dashboard(request: Request):
+    if settings.auth_enabled and get_current_actor_info(request) is None:
+        return RedirectResponse(url="/login", status_code=302, headers={"Cache-Control": "no-store"})
     if STATIC_INDEX.exists():
-        return HTMLResponse(STATIC_INDEX.read_text(encoding="utf-8"))
+        return HTMLResponse(
+            STATIC_INDEX.read_text(encoding="utf-8"),
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+        )
     return HTMLResponse("<h1>Aaron Core Online</h1><p>UI file not found.</p>")
 
 
+@app.get("/login", response_class=HTMLResponse)
+async def serve_login_page(request: Request):
+    if not settings.auth_enabled or get_current_actor_info(request) is not None:
+        return RedirectResponse(url="/", status_code=302, headers={"Cache-Control": "no-store"})
+    if STATIC_LOGIN.exists():
+        return HTMLResponse(
+            STATIC_LOGIN.read_text(encoding="utf-8"),
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate"},
+        )
+    return HTMLResponse("<h1>Login page not found</h1>", status_code=500)
+
+
 @app.get("/api/auth/status")
-async def auth_status(request: Request):
+async def auth_status(request: Request, response: Response):
+    response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
     info = get_current_actor_info(request)
     return {
         "auth_enabled": settings.auth_enabled,
@@ -324,6 +353,7 @@ async def auth_status(request: Request):
         "role": info["role"] if info else None,
         "project_slug": info.get("project_slug") if info else None,
         "auth_type": info.get("auth_type") if info else None,
+        "is_https": is_https_request(request),
     }
 
 
@@ -343,13 +373,17 @@ async def auth_login(req: LoginRequest, request: Request, response: Response):
         )
         raise HTTPException(status_code=401, detail="Username atau password salah.")
     _LOGIN_FAILS.pop(ip, None)
-    token = create_session_token(user["username"], role=user["role"])
+    ttl = SESSION_TTL_SEC if req.remember_me else 43200
+    secure = should_set_secure_cookie(request)
+    token = create_session_token(user["username"], role=user["role"], ttl_sec=ttl)
+    response.headers["Cache-Control"] = "no-store"
     response.set_cookie(
         key=SESSION_COOKIE_NAME,
         value=token,
-        max_age=SESSION_TTL_SEC,
+        max_age=ttl if req.remember_me else None,
+        path="/",
         httponly=True,
-        secure=settings.cookie_secure,
+        secure=secure,
         samesite="lax",
     )
     db_manager.record_event(
@@ -359,13 +393,70 @@ async def auth_login(req: LoginRequest, request: Request, response: Response):
         f"User '{user['username']}' ({user['role']}) login ke Aaron Core dari {ip}",
         actor=user["username"],
     )
-    return {"ok": True, "user": user["username"], "role": user["role"]}
+    return {
+        "ok": True,
+        "user": user["username"],
+        "role": user["role"],
+        "redirect": "/",
+        "cookie_secure": secure,
+    }
 
 
 @app.post("/api/auth/logout")
-async def auth_logout(response: Response):
-    response.delete_cookie(SESSION_COOKIE_NAME)
-    return {"ok": True}
+async def auth_logout(request: Request, response: Response):
+    token = request.cookies.get(SESSION_COOKIE_NAME)
+    info = get_current_actor_info(request)
+    revoke_session_token(token)
+    response.headers["Cache-Control"] = "no-store"
+    response.delete_cookie(SESSION_COOKIE_NAME, path="/", samesite="lax")
+    if info:
+        db_manager.record_event(
+            "info",
+            "auth",
+            "logout",
+            f"User '{info['username']}' logout dari Aaron Core",
+            actor=info["username"],
+        )
+    return {"ok": True, "redirect": "/login"}
+
+
+@app.post("/api/auth/change-password")
+async def auth_change_password(
+    req: ChangePasswordRequest,
+    actor_info: Dict[str, Any] = Depends(require_auth_info),
+):
+    if actor_info.get("auth_type") != "session":
+        raise HTTPException(status_code=400, detail="Ganti password hanya tersedia untuk akun login sesi.")
+    username = actor_info["username"]
+    if not authenticate_user(username, req.current_password):
+        raise HTTPException(status_code=400, detail="Password saat ini salah.")
+    new_hash = hash_password(req.new_password)
+    is_sq = db_manager.backend == "sqlite"
+    db_manager.execute(
+        """
+        INSERT INTO aaron_users (username, display_name, email, password_hash, role, is_active, updated_at)
+        VALUES (%s, %s, '', %s, %s, TRUE, NOW())
+        ON CONFLICT (username) DO UPDATE SET
+            password_hash = EXCLUDED.password_hash,
+            updated_at = NOW()
+        """,
+        """
+        INSERT INTO aaron_users (username, display_name, email, password_hash, role, is_active, updated_at)
+        VALUES (?, ?, '', ?, ?, 1, CURRENT_TIMESTAMP)
+        ON CONFLICT (username) DO UPDATE SET
+            password_hash = excluded.password_hash,
+            updated_at = CURRENT_TIMESTAMP
+        """,
+        (username, username, new_hash, actor_info.get("role", "owner")) if not is_sq else (username, username, new_hash, actor_info.get("role", "owner")),
+    )
+    db_manager.record_event(
+        "action",
+        "auth",
+        "password_changed",
+        f"User '{username}' memperbarui password akun",
+        actor=username,
+    )
+    return {"ok": True, "message": "Password berhasil diperbarui."}
 
 
 @app.get("/api/health")

@@ -211,6 +211,7 @@
     <div class="right-bar">
       <span id="pillSse" class="pill pill-warn">SSE: ...</span>
       <span id="pillMqtt" class="pill">MQTT: ...</span>
+      <button id="btnChangePw" class="btn" style="display:none;" onclick="openChangePwModal()">Password</button>
       <button id="btnAuth" class="btn btn-purple" onclick="openLoginModal()">Login</button>
       <button class="btn btn-primary" onclick="refreshAll(true)">Refresh</button>
     </div>
@@ -665,9 +666,34 @@
         </div>
         <div class="field" style="margin-bottom:12px;">
           <label>Password</label>
-          <input id="loginPass" type="password" placeholder="Default: aaron123" required />
+          <input id="loginPass" type="password" placeholder="Masukkan password" required />
         </div>
         <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center;">Masuk</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Change Password Modal -->
+  <div class="modal-backdrop" id="changePwModal">
+    <div class="modal-box">
+      <div class="card-header">
+        <div class="card-title">Ubah Password Akun</div>
+        <button class="btn" onclick="closeChangePwModal()">Tutup</button>
+      </div>
+      <form onsubmit="submitChangePw(event)">
+        <div class="field" style="margin-bottom:8px;">
+          <label>Password Saat Ini</label>
+          <input id="cpCurrent" type="password" autocomplete="current-password" placeholder="Password saat ini" required />
+        </div>
+        <div class="field" style="margin-bottom:8px;">
+          <label>Password Baru (minimal 8 karakter)</label>
+          <input id="cpNew" type="password" minlength="8" autocomplete="new-password" placeholder="Password baru" required />
+        </div>
+        <div class="field" style="margin-bottom:12px;">
+          <label>Konfirmasi Password Baru</label>
+          <input id="cpConfirm" type="password" minlength="8" autocomplete="new-password" placeholder="Ulangi password baru" required />
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center;">Simpan Password Baru</button>
       </form>
     </div>
   </div>
@@ -724,52 +750,52 @@
     }
 
     async function apiFetch(url, opts = {}) {
-      const res = await fetch(url, opts);
+      const merged = Object.assign({ credentials: 'same-origin', cache: 'no-store' }, opts);
+      const res = await fetch(url, merged);
       if (res.status === 401) {
-        openLoginModal();
-        showToast('Silakan login terlebih dahulu untuk melakukan aksi ini.');
+        if (state.sse) { state.sse.close(); state.sse = null; }
+        const nextPath = encodeURIComponent(window.location.pathname + window.location.search);
+        window.location.replace('/login?next=' + nextPath);
         throw new Error('Unauthorized');
       }
       return res;
     }
 
-    // Auth (Mandatory Login Gate)
+    // Auth (Dedicated /login Redirect + Session Verification)
     async function checkAuth() {
-      const d = await fetch('/api/auth/status').then(r => r.json());
+      const res = await fetch('/api/auth/status', { credentials: 'same-origin', cache: 'no-store' });
+      const d = await res.json();
       state.authenticated = d.authenticated;
       state.authEnabled = d.auth_enabled;
       const btn = document.getElementById('btnAuth');
-      const closeBtn = document.getElementById('btnCloseLogin');
-      const modal = document.getElementById('loginModal');
+      const pwBtn = document.getElementById('btnChangePw');
       if (!d.auth_enabled || d.authenticated) {
         btn.textContent = d.authenticated ? `Logout (${d.user})` : 'Local Mode';
         btn.onclick = d.authenticated ? logout : openLoginModal;
         btn.className = 'btn btn-emerald';
-        if (closeBtn) closeBtn.style.display = 'inline-block';
-        modal.style.background = '';
-        modal.style.backdropFilter = '';
-        modal.classList.remove('open');
+        if (pwBtn) pwBtn.style.display = (d.authenticated && d.auth_type === 'session') ? 'inline-flex' : 'none';
         return true;
       } else {
-        btn.textContent = 'Login Admin';
-        btn.onclick = openLoginModal;
-        btn.className = 'btn btn-purple';
-        if (closeBtn) closeBtn.style.display = 'none';
-        modal.style.background = 'rgba(2,6,23,0.96)';
-        modal.style.backdropFilter = 'blur(10px)';
-        modal.classList.add('open');
+        if (pwBtn) pwBtn.style.display = 'none';
+        const nextPath = encodeURIComponent(window.location.pathname + window.location.search);
+        window.location.replace('/login?next=' + nextPath);
         return false;
       }
     }
-    function openLoginModal() { document.getElementById('loginModal').classList.add('open'); }
+    function openLoginModal() {
+      const nextPath = encodeURIComponent(window.location.pathname + window.location.search);
+      window.location.replace('/login?next=' + nextPath);
+    }
     function closeLoginModal() {
-      if (state.authEnabled && !state.authenticated) return;
       document.getElementById('loginModal').classList.remove('open');
     }
     async function submitLogin(ev) {
       ev.preventDefault();
       const res = await fetch('/api/auth/login', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST',
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ username: document.getElementById('loginUser').value, password: document.getElementById('loginPass').value })
       });
       if (!res.ok) {
@@ -777,17 +803,43 @@
         showToast(err.detail || 'Login gagal: username/password salah.');
         return;
       }
-      document.getElementById('loginPass').value = '';
-      await checkAuth();
-      await refreshAll(false);
-      connectSSE();
-      showToast('Berhasil login ke Aaron Core!');
+      window.location.replace('/');
     }
     async function logout() {
-      await fetch('/api/auth/logout', { method: 'POST' });
       if (state.sse) { state.sse.close(); state.sse = null; }
-      await checkAuth();
-      showToast('Anda telah logout.');
+      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', cache: 'no-store' });
+      window.location.replace('/login');
+    }
+    function openChangePwModal() {
+      document.getElementById('changePwModal').classList.add('open');
+    }
+    function closeChangePwModal() {
+      document.getElementById('changePwModal').classList.remove('open');
+      document.getElementById('cpCurrent').value = '';
+      document.getElementById('cpNew').value = '';
+      document.getElementById('cpConfirm').value = '';
+    }
+    async function submitChangePw(ev) {
+      ev.preventDefault();
+      const current_password = document.getElementById('cpCurrent').value;
+      const new_password = document.getElementById('cpNew').value;
+      const confirm_password = document.getElementById('cpConfirm').value;
+      if (new_password !== confirm_password) {
+        showToast('Konfirmasi password baru tidak sama.');
+        return;
+      }
+      const res = await apiFetch('/api/auth/change-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ current_password, new_password })
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(d.detail || 'Gagal mengubah password.');
+        return;
+      }
+      closeChangePwModal();
+      showToast(d.message || 'Password berhasil diperbarui!');
     }
 
     // Real-Time SSE (Tahap 3)

@@ -23,6 +23,14 @@ class Settings:
         self.api_key: str = os.getenv("AARON_API_KEY", "aaron-homelab-key-2026")
         self.secret_key: str = os.getenv("AARON_SECRET_KEY", "aaron-core-hmac-secret-2026")
         self.cookie_secure: bool = os.getenv("AARON_COOKIE_SECURE", "false").lower() == "true"
+        raw_cs = os.getenv("AARON_COOKIE_SECURE", "auto").strip().lower()
+        if raw_cs == "always":
+            self.cookie_secure_mode: str = "always"
+        elif raw_cs in ("false", "0", "off", "no"):
+            self.cookie_secure_mode = "false"
+        else:
+            # "auto", "true", "1", "yes" -> Secure=True on HTTPS requests, False on plain LAN HTTP
+            self.cookie_secure_mode = "auto"
         self.login_max_attempts: int = int(os.getenv("AARON_LOGIN_MAX_ATTEMPTS", "5"))
         self.login_window_sec: int = int(os.getenv("AARON_LOGIN_WINDOW_SEC", "60"))
         raw_cors = os.getenv("AARON_CORS_ORIGINS", "").strip()

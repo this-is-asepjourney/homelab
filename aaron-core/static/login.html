@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — Aaron Core</title>
+  <style>
+    :root {
+      --bg: #050811;
+      --panel: rgba(15, 23, 42, 0.88);
+      --border: rgba(148, 163, 184, 0.18);
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent2: #a78bfa;
+      --ok: #10b981;
+      --bad: #f43f5e;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background:
+        radial-gradient(circle at 18% 20%, rgba(56, 189, 248, 0.16), transparent 40%),
+        radial-gradient(circle at 82% 78%, rgba(167, 139, 250, 0.16), transparent 42%),
+        var(--bg);
+    }
+    .card {
+      width: 100%;
+      max-width: 410px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(12px);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .logo {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 20px;
+      color: #020617;
+      box-shadow: 0 8px 24px rgba(56, 189, 248, 0.3);
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      letter-spacing: 0.4px;
+    }
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .conn-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(2, 6, 23, 0.5);
+      color: var(--muted);
+      margin-bottom: 18px;
+    }
+    .conn-badge.secure {
+      color: #34d399;
+      border-color: rgba(16, 185, 129, 0.35);
+      background: rgba(16, 185, 129, 0.08);
+    }
+    .conn-badge.lan {
+      color: #fbbf24;
+      border-color: rgba(245, 158, 11, 0.35);
+      background: rgba(245, 158, 11, 0.08);
+    }
+    .alert {
+      display: none;
+      margin-bottom: 14px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 12.5px;
+      line-height: 1.45;
+      border: 1px solid rgba(244, 63, 94, 0.4);
+      background: rgba(244, 63, 94, 0.12);
+      color: #fecdd3;
+    }
+    .alert.show { display: block; }
+    .alert.ok {
+      border-color: rgba(16, 185, 129, 0.4);
+      background: rgba(16, 185, 129, 0.12);
+      color: #a7f3d0;
+    }
+    .field { margin-bottom: 14px; }
+    label {
+      display: block;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+      font-weight: 500;
+    }
+    .input-wrap { position: relative; }
+    input[type="text"], input[type="password"] {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(2, 6, 23, 0.65);
+      color: var(--text);
+      font-size: 13.5px;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    input[type="text"]:focus, input[type="password"]:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.15);
+    }
+    .pw-input { padding-right: 44px; }
+    .toggle-pw {
+      position: absolute;
+      right: 6px;
+      top: 50%;
+      transform: translateY(-50%);
+      background: transparent;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 12px;
+      padding: 6px 8px;
+      border-radius: 6px;
+    }
+    .toggle-pw:hover { color: var(--text); background: rgba(148, 163, 184, 0.12); }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin: 4px 0 18px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .remember {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      margin: 0;
+      cursor: pointer;
+    }
+    .submit-btn {
+      width: 100%;
+      padding: 11px 16px;
+      border-radius: 10px;
+      border: none;
+      font-size: 14px;
+      font-weight: 600;
+      color: #020617;
+      background: linear-gradient(135deg, var(--accent), var(--accent2));
+      cursor: pointer;
+      transition: opacity 0.15s ease, transform 0.08s ease;
+    }
+    .submit-btn:hover { opacity: 0.94; }
+    .submit-btn:active { transform: translateY(1px); }
+    .submit-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .foot {
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--muted);
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="brand">
+      <div class="logo">A</div>
+      <div>
+        <h1>AARON CORE</h1>
+        <p>Homelab Central Orchestrator</p>
+      </div>
+    </div>
+
+    <div id="connBadge" class="conn-badge">Memeriksa koneksi...</div>
+    <div id="alertBox" class="alert" role="alert"></div>
+
+    <form id="loginForm" autocomplete="on">
+      <div class="field">
+        <label for="username">Username</label>
+        <input id="username" name="username" type="text" autocomplete="username" placeholder="Masukkan username" required autofocus />
+      </div>
+      <div class="field">
+        <label for="password">Password</label>
+        <div class="input-wrap">
+          <input id="password" name="password" class="pw-input" type="password" autocomplete="current-password" placeholder="Masukkan password" required />
+          <button type="button" class="toggle-pw" id="togglePwBtn" aria-label="Tampilkan password">Lihat</button>
+        </div>
+      </div>
+      <div class="row">
+        <label class="remember">
+          <input id="rememberMe" type="checkbox" checked />
+          Ingat saya (7 hari)
+        </label>
+        <span>RBAC &amp; Audit Aktif</span>
+      </div>
+      <button type="submit" id="submitBtn" class="submit-btn">Masuk ke Dashboard</button>
+    </form>
+
+    <div class="foot">
+      <span>HMAC Session • HttpOnly Cookie</span>
+      <span>v2.0</span>
+    </div>
+  </main>
+
+  <script>
+    const alertBox = document.getElementById('alertBox');
+    const submitBtn = document.getElementById('submitBtn');
+    const pwInput = document.getElementById('password');
+    const togglePwBtn = document.getElementById('togglePwBtn');
+    const connBadge = document.getElementById('connBadge');
+
+    function getSafeNext() {
+      const raw = new URLSearchParams(window.location.search).get('next') || '/';
+      if (raw.startsWith('/') && !raw.startsWith('//')) return raw;
+      return '/';
+    }
+
+    function showAlert(msg, isOk = false) {
+      alertBox.textContent = msg;
+      alertBox.className = 'alert show' + (isOk ? ' ok' : '');
+    }
+
+    function clearAlert() {
+      alertBox.textContent = '';
+      alertBox.className = 'alert';
+    }
+
+    togglePwBtn.addEventListener('click', () => {
+      const isHidden = pwInput.type === 'password';
+      pwInput.type = isHidden ? 'text' : 'password';
+      togglePwBtn.textContent = isHidden ? 'Tutup' : 'Lihat';
+    });
+
+    (async () => {
+      try {
+        const res = await fetch('/api/auth/status', { credentials: 'same-origin', cache: 'no-store' });
+        const st = await res.json();
+        if (st.authenticated || !st.auth_enabled) {
+          window.location.replace(getSafeNext());
+          return;
+        }
+        const isHttps = st.is_https || window.location.protocol === 'https:';
+        if (isHttps) {
+          connBadge.textContent = '● Koneksi Aman (HTTPS)';
+          connBadge.className = 'conn-badge secure';
+        } else {
+          connBadge.textContent = '● Koneksi LAN (HTTP)';
+          connBadge.className = 'conn-badge lan';
+        }
+      } catch (e) {
+        connBadge.textContent = '● Server tidak terjangkau';
+        connBadge.className = 'conn-badge';
+      }
+    })();
+
+    document.getElementById('loginForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      clearAlert();
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Memverifikasi...';
+
+      try {
+        const res = await fetch('/api/auth/login', {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            username: document.getElementById('username').value.trim(),
+            password: pwInput.value,
+            remember_me: document.getElementById('rememberMe').checked
+          })
+        });
+
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showAlert(data.detail || 'Username atau password salah.');
+          return;
+        }
+
+        // Verify session cookie actually persisted in the browser before redirecting
+        const checkRes = await fetch('/api/auth/status', { credentials: 'same-origin', cache: 'no-store' });
+        const statusData = await checkRes.json().catch(() => ({}));
+        if (!statusData.authenticated) {
+          showAlert(
+            'Kredensial benar, tetapi cookie sesi tidak tersimpan oleh browser. ' +
+            'Jika AARON_COOKIE_SECURE=always, buka melalui HTTPS (https://aaron.homelabfa.online) atau pastikan cookie tidak diblokir.'
+          );
+          return;
+        }
+
+        showAlert('Login berhasil! Mengalihkan ke dashboard...', true);
+        window.location.replace(getSafeNext());
+      } catch (err) {
+        showAlert('Gagal menghubungi server Aaron Core. Coba lagi.');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Masuk ke Dashboard';
+      }
+    });
+  </script>
+</body>
+</html>
