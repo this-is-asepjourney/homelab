@@ -1,8 +1,12 @@
+import asyncio
+import json
 import logging
 import os
 import re
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Awaitable, Callable, Dict, List, Optional
+from urllib.parse import quote, urlparse
 
 import httpx
 
@@ -12,6 +16,55 @@ logger = logging.getLogger("aaron.docker")
 
 ALLOWED_ACTIONS = {"start", "stop", "restart"}
 SAFE_CID_RE = re.compile(r"^[a-zA-Z0-9_.-]{2,128}$")
+
+_DEP_ENV_PROTO: Dict[str, str] = {
+    "POSTGRES_HOST": "sql",
+    "PGHOST": "sql",
+    "MYSQL_HOST": "sql",
+    "DB_HOST": "sql",
+    "DATABASE_URL": "sql",
+    "REDIS_HOST": "redis",
+    "REDIS_URL": "redis",
+    "MQTT_BROKER_HOST": "mqtt",
+    "MQTT_HOST": "mqtt",
+    "MINIO_ENDPOINT": "s3",
+    "S3_ENDPOINT": "s3",
+    "PROMETHEUS_URL": "prom",
+    "AARON_CORE_URL": "http",
+    "NODERED_URL": "http",
+}
+_IGNORED_HOSTS = {"", "localhost", "127.0.0.1", "0.0.0.0", "host.docker.internal", "::1"}
+_WATCH_ACTIONS = {"start", "stop", "die", "destroy", "create", "restart", "health_status", "rename"}
+
+
+def _extract_dep_hosts(env_list: List[str]) -> Dict[str, str]:
+    """Extract ONLY dependency hostnames and protocol tags from container env (never secrets)."""
+    deps: Dict[str, str] = {}
+    for entry in env_list or []:
+        if "=" not in entry:
+            continue
+        key, raw_val = entry.split("=", 1)
+        proto = _DEP_ENV_PROTO.get(key.strip())
+        if not proto:
+            continue
+        val = raw_val.strip()
+        if not val:
+            continue
+        host = ""
+        if "://" in val:
+            try:
+                host = (urlparse(val).hostname or "").strip().lower()
+            except Exception:
+                host = ""
+        else:
+            # Handle host:port without scheme (e.g. minio:9000)
+            if "@" in val:
+                val = val.rsplit("@", 1)[-1]
+            host = val.split("/", 1)[0].split(":", 1)[0].strip().lower()
+        if not host or host in _IGNORED_HOSTS or host.startswith("$"):
+            continue
+        deps[host] = proto
+    return deps
 
 
 class AaronDockerManager:
@@ -104,3 +157,166 @@ class AaronDockerManager:
             lines = raw.decode("utf-8", errors="replace").splitlines()
 
         return {"ok": True, "container": container_id, "tail": n, "lines": lines[-n:]}
+
+    async def inspect_runtime_graph(self) -> Dict[str, Any]:
+        """Inspect live Docker containers and extract safe dependency metadata for dynamic topology."""
+        now_iso = datetime.now(timezone.utc).isoformat()
+        try:
+            async with self._make_client(timeout=8.0) as client:
+                resp = await client.get("/containers/json?all=true")
+                resp.raise_for_status()
+                raw_list = resp.json()
+        except Exception as exc:
+            return {"available": False, "error": str(exc), "containers": [], "running": 0, "total": 0, "detected_at": now_iso}
+
+        filtered: List[Dict[str, Any]] = []
+        for c in raw_list:
+            names = [n.lstrip("/") for n in (c.get("Names") or [])]
+            name = names[0] if names else str(c.get("Id", ""))[:12]
+            state = str(c.get("State") or "unknown").lower()
+            status_text = str(c.get("Status") or "")
+            # Skip one-shot init containers that exited cleanly
+            if name.endswith("-init") and state == "exited" and "Exited (0)" in status_text:
+                continue
+            filtered.append(c)
+
+        sem = asyncio.Semaphore(6)
+        inspect_targets = [c for c in filtered if str(c.get("State") or "").lower() in ("running", "restarting")][:40]
+        inspected_map: Dict[str, Dict[str, Any]] = {}
+
+        async def _inspect_one(client: httpx.AsyncClient, cid: str) -> None:
+            async with sem:
+                try:
+                    ir = await client.get(f"/containers/{cid}/json")
+                    if ir.status_code == 200:
+                        inspected_map[cid] = ir.json()
+                except Exception:
+                    pass
+
+        if inspect_targets:
+            async with self._make_client(timeout=8.0) as client:
+                await asyncio.gather(*(_inspect_one(client, str(c.get("Id", ""))) for c in inspect_targets))
+
+        containers: List[Dict[str, Any]] = []
+        for c in filtered:
+            cid_full = str(c.get("Id", ""))
+            cid = cid_full[:12]
+            names = [n.lstrip("/") for n in (c.get("Names") or [])]
+            name = names[0] if names else cid
+            state = str(c.get("State") or "unknown").lower()
+            status_text = str(c.get("Status") or "")
+            labels = dict(c.get("Labels") or {})
+            pub_ports: List[int] = []
+            port_labels: List[str] = []
+            for p in (c.get("Ports") or []):
+                pub = p.get("PublicPort")
+                priv = p.get("PrivatePort")
+                ptype = p.get("Type", "tcp")
+                if pub:
+                    if int(pub) not in pub_ports:
+                        pub_ports.append(int(pub))
+                    port_labels.append(f"{pub}->{priv}/{ptype}")
+                elif priv:
+                    port_labels.append(f"{priv}/{ptype}")
+
+            health = ""
+            if "(healthy)" in status_text.lower():
+                health = "healthy"
+            elif "(unhealthy)" in status_text.lower():
+                health = "unhealthy"
+            elif "health: starting" in status_text.lower():
+                health = "starting"
+
+            detail = inspected_map.get(cid_full) or {}
+            if detail:
+                d_state = detail.get("State") or {}
+                d_health = (d_state.get("Health") or {}).get("Status")
+                if d_health:
+                    health = str(d_health).lower()
+                net_map = ((detail.get("NetworkSettings") or {}).get("Networks") or {})
+                networks = sorted(net_map.keys())
+                env_list = (detail.get("Config") or {}).get("Env") or []
+                dep_hosts = _extract_dep_hosts(env_list)
+                d_labels = (detail.get("Config") or {}).get("Labels") or {}
+                if d_labels:
+                    labels.update(d_labels)
+            else:
+                net_map = ((c.get("NetworkSettings") or {}).get("Networks") or {})
+                networks = sorted(net_map.keys())
+                dep_hosts = {}
+
+            containers.append({
+                "id": cid,
+                "name": name,
+                "image": str(c.get("Image") or ""),
+                "state": state,
+                "status": status_text,
+                "health": health,
+                "public_ports": sorted(pub_ports),
+                "ports": ", ".join(port_labels[:4]),
+                "networks": networks,
+                "project": str(labels.get("com.docker.compose.project") or ""),
+                "service": str(labels.get("com.docker.compose.service") or ""),
+                "dep_hosts": dep_hosts,
+            })
+
+        containers.sort(key=lambda x: x["name"])
+        return {
+            "available": True,
+            "containers": containers,
+            "running": sum(1 for c in containers if c["state"] == "running"),
+            "total": len(containers),
+            "detected_at": now_iso,
+        }
+
+    async def watch_events(self, on_change: Callable[[str], Awaitable[None]]) -> None:
+        """Stream Docker container events and invoke on_change (debounced 1.5s)."""
+        filters_q = quote(json.dumps({"type": ["container"]}))
+        debounce_task: Optional[asyncio.Task] = None
+        last_summary: str = ""
+        backoff = 5
+
+        async def _debounced_fire() -> None:
+            try:
+                await asyncio.sleep(1.5)
+                await on_change(last_summary)
+            except asyncio.CancelledError:
+                return
+            except Exception as exc:
+                logger.debug("Docker event callback error: %s", exc)
+
+        while True:
+            try:
+                sock = Path(settings.docker_socket)
+                if not settings.docker_host and (os.name == "nt" or not sock.exists()):
+                    await asyncio.sleep(30)
+                    continue
+
+                async with self._make_client(timeout=None) as client:
+                    async with client.stream("GET", f"/events?filters={filters_q}") as resp:
+                        resp.raise_for_status()
+                        backoff = 5
+                        async for line in resp.aiter_lines():
+                            if not line:
+                                continue
+                            try:
+                                ev = json.loads(line)
+                            except Exception:
+                                continue
+                            action = str(ev.get("Action") or "").split(":", 1)[0].strip()
+                            if action not in _WATCH_ACTIONS:
+                                continue
+                            attrs = (ev.get("Actor") or {}).get("Attributes") or {}
+                            cname = str(attrs.get("name") or str(ev.get("id", ""))[:12])
+                            last_summary = f"{cname}:{action}"
+                            if debounce_task and not debounce_task.done():
+                                debounce_task.cancel()
+                            debounce_task = asyncio.create_task(_debounced_fire())
+            except asyncio.CancelledError:
+                if debounce_task and not debounce_task.done():
+                    debounce_task.cancel()
+                raise
+            except Exception as exc:
+                logger.debug("Docker event stream reconnecting in %ss: %s", backoff, exc)
+                await asyncio.sleep(backoff)
+                backoff = min(30, backoff * 2)

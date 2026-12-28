@@ -53,11 +53,28 @@ storage_manager = AaronStorageManager()
 notifier = AaronNotifier(db_manager)
 rule_engine = AaronRuleEngine(db_manager, notifier)
 mqtt_hub = AaronMQTTHub(db_manager, rule_engine=rule_engine)
-service_manager = AaronServiceManager(db_manager, mqtt_hub, notifier=notifier)
-router_sync = AaronRouterSync(db_manager)
 docker_manager = AaronDockerManager(db_manager)
+service_manager = AaronServiceManager(db_manager, mqtt_hub, notifier=notifier, docker_manager=docker_manager)
+router_sync = AaronRouterSync(db_manager)
 
 _bg_tasks = []
+
+
+async def _background_docker_watch_loop() -> None:
+    """Real-time Docker /events watcher: rebuilds and broadcasts Skema Flow on container changes."""
+    async def _on_change(summary: str) -> None:
+        snap = await service_manager.refresh_runtime_graph(force=True)
+        topo = service_manager.build_topology(mode="auto", runtime_snapshot=snap)
+        db_manager.record_event(
+            "info",
+            "auto-discovery",
+            "topology_updated",
+            f"Skema Flow diperbarui otomatis ({summary}) • {snap.get('running', 0)}/{snap.get('total', 0)} container aktif",
+        )
+        await realtime_hub.publish("topology", topo)
+
+    await asyncio.sleep(2)
+    await docker_manager.watch_events(_on_change)
 
 
 async def _background_health_loop() -> None:
@@ -104,6 +121,7 @@ async def lifespan(app: FastAPI):
     db_manager.record_event("info", "aaron-core", "startup", f"Aaron Core v{settings.version} online (backend={db_manager.backend})")
 
     _bg_tasks.append(asyncio.create_task(_background_health_loop()))
+    _bg_tasks.append(asyncio.create_task(_background_docker_watch_loop()))
     _bg_tasks.append(asyncio.create_task(_background_maintenance_loop()))
     try:
         yield
@@ -508,8 +526,21 @@ async def sse_stream():
 
 
 @app.get("/api/topology")
-async def get_topology():
-    return service_manager.build_topology()
+async def get_topology(mode: str = Query(default="auto", pattern="^(auto|live|compact)$")):
+    if mode != "compact":
+        await service_manager.refresh_runtime_graph()
+    return service_manager.build_topology(mode=mode)
+
+
+@app.post("/api/topology/discover")
+async def discover_topology(
+    mode: str = Query(default="auto", pattern="^(auto|live|compact)$"),
+    _actor: str = Depends(require_auth),
+):
+    snap = await service_manager.refresh_runtime_graph(force=True)
+    topo = service_manager.build_topology(mode=mode, runtime_snapshot=snap)
+    await realtime_hub.publish("topology", topo)
+    return topo
 
 
 # ------------------------------------------------------------------

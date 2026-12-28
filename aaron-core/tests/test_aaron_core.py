@@ -42,7 +42,7 @@ from app.auth import (  # noqa: E402
     verify_session_token,
 )
 from app.db_manager import AaronDBManager  # noqa: E402
-from app.docker_manager import AaronDockerManager  # noqa: E402
+from app.docker_manager import AaronDockerManager, _extract_dep_hosts  # noqa: E402
 from app.mqtt_hub import AaronMQTTHub, classify_mqtt_message  # noqa: E402
 from app.notifier import AaronNotifier  # noqa: E402
 from app.project_manager import AaronProjectManager  # noqa: E402
@@ -308,7 +308,51 @@ def run_all_tests() -> None:
     r_replay = client.get("/api/auth/status")
     assert r_replay.status_code == 200 and r_replay.json()["authenticated"] is False
 
-    print("ALL AARON CORE v2.0 (TAHAP 1-3 + COLLABORATION + ETERNAL v3.4.0 + DNS MANAGER + AUTH v2) TESTS PASSED!")
+    # 16. Real-time Docker Auto-Discovery Topology Engine
+    deps = _extract_dep_hosts([
+        "POSTGRES_HOST=postgres",
+        "POSTGRES_PASSWORD=super_secret_should_not_leak",
+        "DATABASE_URL=postgresql://admin:ultra_secret@timescaledb:5432/tio",
+        "REDIS_URL=redis://:redis_secret@redis:6379/0",
+        "MQTT_BROKER_HOST=mosquitto",
+        "RANDOM_SECRET=not_included",
+    ])
+    assert deps == {"postgres": "sql", "timescaledb": "sql", "redis": "redis", "mosquitto": "mqtt"}
+    assert all("secret" not in k and "secret" not in v for k, v in deps.items())
+
+    # Register a temporary route for demo-api on port 3999 so cloudflared edge matching is tested
+    rs.upsert_dns_route({"subdomain": "demo-api", "service": "http://host.docker.internal:3999", "note": "Demo API"}, actor="admin")
+    mock_containers = [
+        {"id": "c1", "name": "cloudflared", "image": "cloudflare/cloudflared", "state": "running", "health": "", "public_ports": [], "ports": "", "networks": ["homelab"], "project": "homelab", "service": "cloudflared", "dep_hosts": {}},
+        {"id": "c2", "name": "aaron-core", "image": "homelab-aaron-core", "state": "running", "health": "healthy", "public_ports": [8090], "ports": "8090->8090/tcp", "networks": ["homelab"], "project": "homelab", "service": "aaron-core", "dep_hosts": {"postgres": "sql", "redis": "redis", "mosquitto": "mqtt"}},
+        {"id": "c3", "name": "postgres", "image": "postgres:16-alpine", "state": "running", "health": "healthy", "public_ports": [5432], "ports": "5432->5432/tcp", "networks": ["homelab"], "project": "homelab", "service": "postgres", "dep_hosts": {}},
+        {"id": "c4", "name": "redis", "image": "redis:7-alpine", "state": "running", "health": "healthy", "public_ports": [], "ports": "6379/tcp", "networks": ["homelab"], "project": "homelab", "service": "redis", "dep_hosts": {}},
+        {"id": "c5", "name": "mosquitto", "image": "eclipse-mosquitto", "state": "running", "health": "", "public_ports": [1883], "ports": "1883->1883/tcp", "networks": ["homelab"], "project": "homelab", "service": "mosquitto", "dep_hosts": {}},
+        {"id": "c6", "name": "nodered", "image": "nodered/node-red", "state": "running", "health": "healthy", "public_ports": [1880], "ports": "1880->1880/tcp", "networks": ["homelab"], "project": "homelab", "service": "nodered", "dep_hosts": {"mosquitto": "mqtt", "aaron-core": "http"}},
+        {"id": "c7", "name": "tio-backend", "image": "tio-backend", "state": "restarting", "health": "", "public_ports": [8010], "ports": "8010->8010/tcp", "networks": ["tio"], "project": "tio", "service": "backend", "dep_hosts": {"postgres": "sql"}},
+        {"id": "c8", "name": "demo-api", "image": "demo/api:latest", "state": "running", "health": "healthy", "public_ports": [3999], "ports": "3999->3000/tcp", "networks": ["homelab"], "project": "demo", "service": "demo-api", "dep_hosts": {"postgres": "sql"}},
+    ]
+    live_topo = svc_mgr.build_topology(mode="live", runtime_snapshot={"available": True, "containers": mock_containers})
+    assert live_topo["mode"] == "live" and live_topo["live_docker"] is True
+    live_nodes = {n["id"]: n for n in live_topo["nodes"]}
+    assert "demo-api" in live_nodes and live_nodes["demo-api"]["status"] == "online"
+    assert "tio-backend" in live_nodes and live_nodes["tio-backend"]["status"] == "offline"
+    assert any(e["from"] == "demo-api" and e["to"] == "postgres" and e["state"] == "active" for e in live_topo["edges"])
+    assert any(e["from"] == "cloudflared" and e["to"] == "demo-api" for e in live_topo["edges"])
+    assert any(e["from"] == "tio-backend" and e["to"] == "postgres" and e["state"] == "broken" for e in live_topo["edges"])
+
+    # Removing demo-api from snapshot automatically removes its node and edges
+    shrunk_topo = svc_mgr.build_topology(mode="live", runtime_snapshot={"available": True, "containers": mock_containers[:-1]})
+    shrunk_ids = {n["id"] for n in shrunk_topo["nodes"]}
+    assert "demo-api" not in shrunk_ids
+    assert all(e["from"] != "demo-api" and e["to"] != "demo-api" for e in shrunk_topo["edges"])
+    rs.delete_dns_route(f"demo-api.{os.environ.get('CLOUDFLARE_DOMAIN', 'homelabfa.online')}", actor="admin")
+
+    # Compact mode still preserves full static overview
+    compact_topo = svc_mgr.build_topology(mode="compact")
+    assert compact_topo["mode"] == "compact" and len(compact_topo["nodes"]) >= 19
+
+    print("ALL AARON CORE v2.0 (TAHAP 1-3 + COLLABORATION + ETERNAL v3.4.0 + DNS + AUTH v2 + AUTO-DISCOVERY) TESTS PASSED!")
 
 
 if __name__ == "__main__":
