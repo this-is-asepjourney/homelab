@@ -68,6 +68,10 @@ class Settings:
         self.pg_password: str = os.getenv("POSTGRES_PASSWORD", "wokeh123")
         self.pg_db: str = os.getenv("AARON_DB_NAME", "aaron_core")
 
+        # Eternal IoT Database (PostgreSQL eternal_iot + SQLite fallback)
+        self.eternal_pg_db: str = os.getenv("IOT_POSTGRES_DB", "eternal_iot")
+        self.eternal_telemetry_retention_days: int = int(os.getenv("ETERNAL_TELEMETRY_RETENTION_DAYS", "90"))
+
         # MySQL
         self.mysql_host: str = os.getenv("MYSQL_HOST", "mysql")
         self.mysql_port: int = int(os.getenv("MYSQL_PORT", "3306"))
@@ -112,6 +116,9 @@ class Settings:
         )
         self.fallback_sqlite_path: Path = Path(
             os.getenv("AARON_FALLBACK_SQLITE", str(self.storage_dir / "aaron_core_local.db"))
+        )
+        self.eternal_fallback_sqlite_path: Path = Path(
+            os.getenv("AARON_ETERNAL_SQLITE", str(self.storage_dir / "eternal_iot_local.db"))
         )
 
     def read_storage_json(self, rel_path: str, default: Any = None) -> Any:

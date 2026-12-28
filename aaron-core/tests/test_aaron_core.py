@@ -8,6 +8,7 @@ from pathlib import Path
 # Configure isolated temp paths & disable external network calls before importing app
 tmp_dir = Path(tempfile.mkdtemp(prefix="aaron_v2_test_"))
 os.environ["AARON_FALLBACK_SQLITE"] = str(tmp_dir / "aaron_test.db")
+os.environ["AARON_ETERNAL_SQLITE"] = str(tmp_dir / "eternal_test.db")
 os.environ["AARON_STORAGE_DIR"] = str(tmp_dir / "storage")
 os.environ["AARON_ROUTER_PROJECTS_DIR"] = str(tmp_dir / "router_projects")
 os.environ["AARON_DNS_HOSTS_PATH"] = str(tmp_dir / "homelab.hosts")
@@ -43,6 +44,7 @@ from app.auth import (  # noqa: E402
 )
 from app.db_manager import AaronDBManager  # noqa: E402
 from app.docker_manager import AaronDockerManager, _extract_dep_hosts  # noqa: E402
+from app.eternal_manager import AaronEternalManager  # noqa: E402
 from app.mqtt_hub import AaronMQTTHub, classify_mqtt_message  # noqa: E402
 from app.notifier import AaronNotifier  # noqa: E402
 from app.project_manager import AaronProjectManager  # noqa: E402
@@ -352,7 +354,83 @@ def run_all_tests() -> None:
     compact_topo = svc_mgr.build_topology(mode="compact")
     assert compact_topo["mode"] == "compact" and len(compact_topo["nodes"]) >= 19
 
-    print("ALL AARON CORE v2.0 (TAHAP 1-3 + COLLABORATION + ETERNAL v3.4.0 + DNS + AUTH v2 + AUTO-DISCOVERY) TESTS PASSED!")
+    # 17. Eternal IoT PostgreSQL Single-Writer Integration Tests
+    em = AaronEternalManager(db)
+    assert em.backend == "sqlite"
+    assert em.handle_mqtt_message("/SysCtrl", {
+        "MCID": "ETL-ESP32-001", "MAC": "88:57:21:8E:59:54", "device": "Eternal",
+        "VER": "3.4.0", "STS": "ON", "online": 1, "MCIP": "192.168.25.104",
+        "ssid": "TestNet", "rssi": -58, "signal_quality": "Sangat Kuat",
+    })["action"] == "sysctrl_updated"
+    assert em.handle_mqtt_message("/Eternal/Power_time", {
+        "MCID": "ETL-ESP32-001", "device": "Eternal", "uptime_sec": 3600,
+        "free_heap": 186480, "chip_temp": 46.7, "cpu_mhz": 160,
+        "ram_used_pct": 43.1, "mem_used_pct": 84.9, "device_health": "OPTIMAL",
+    })["action"] == "power_time_updated"
+
+    # Downsampling check: 2 same-temp packets < 60s -> 1 row; >= 0.5 C jump -> 2 rows
+    assert em.handle_mqtt_message("/Eternal/suhu", {"MCID": "ETL-ESP32-001", "suhu": 28.0, "humidity": 60.0})["action"] == "telemetry_logged"
+    assert em.handle_mqtt_message("/Eternal/suhu", {"MCID": "ETL-ESP32-001", "suhu": 28.2, "humidity": 60.5})["action"] == "telemetry_downsampled"
+    assert em.handle_mqtt_message("/Eternal/suhu", {"MCID": "ETL-ESP32-001", "suhu": 28.8, "humidity": 61.0})["action"] == "telemetry_logged"
+    tel_rows = em._query("SELECT * FROM iot_telemetry_logs", "SELECT * FROM iot_telemetry_logs")
+    assert len(tel_rows) == 2
+
+    # /Eternal/attendance/status updates device_locks ONLY (no session/log rows created)
+    assert em.handle_mqtt_message("/Eternal/attendance/status", {
+        "MCID": "ETL-ESP32-001", "work_active": 1, "work_status": "WORKING",
+        "active_uid": "A3F72B91", "active_user": "Budi Santoso", "work_elapsed_sec": 120,
+    })["action"] == "lock_status_updated"
+    assert len(em.get_summary()["sessions"]) == 0
+
+    # /Eternal/attendance Check-In -> WORKING, Check-Out -> COMPLETED, replay offline -> deduplicated
+    ci_pkt = {
+        "MCID": "ETL-ESP32-001", "event": "WORK_CHECK_IN", "session_id": 77,
+        "uid": "A3F72B91", "nama": "Budi Santoso", "username": "budi_s", "role": "Operator",
+        "work_status": "WORKING", "check_in_time": "Senin, 28 Desember 2026 08:00:00 WIB",
+        "suhu_in": 27.5, "humidity_in": 60.0,
+    }
+    co_pkt = {
+        "MCID": "ETL-ESP32-001", "event": "WORK_CHECK_OUT", "session_id": 77,
+        "uid": "A3F72B91", "nama": "Budi Santoso", "username": "budi_s", "role": "Operator",
+        "work_status": "COMPLETED", "check_in_time": "Senin, 28 Desember 2026 08:00:00 WIB",
+        "check_out_time": "Senin, 28 Desember 2026 16:30:00 WIB", "work_duration_sec": 30600,
+        "work_duration_hms": "08:30:00", "overtime_sec": 1800, "overtime_hms": "00:30:00",
+        "suhu_out": 28.8, "humidity_out": 61.0, "user_total_work_sec": 30600, "user_total_sessions": 1,
+    }
+    assert em.handle_mqtt_message("/Eternal/attendance", ci_pkt)["action"] == "attendance_working"
+    assert em.handle_mqtt_message("/Eternal/attendance", co_pkt)["action"] == "attendance_completed"
+    assert em.handle_mqtt_message("/Eternal/attendance", co_pkt)["action"] == "attendance_duplicate_skipped"
+    summ = em.get_summary()
+    assert summ["totals"]["total_sessions"] == 1 and summ["totals"]["completed_sessions"] == 1
+    assert summ["totals"]["total_work_hms"] == "08:30:00"
+    assert any(u["uid"] == "A3F72B91" and int(u["total_sessions"]) >= 1 for u in summ["users"])
+
+    # /Eternal/rfid registered + denied
+    em.handle_mqtt_message("/Eternal/rfid", {"MCID": "ETL-ESP32-001", "uid": "NEWCARD1", "status": "registered", "action": "REGISTER_USER", "nama": "Siti", "username": "siti", "role": "Admin"})
+    em.handle_mqtt_message("/Eternal/rfid", {"MCID": "ETL-ESP32-001", "uid": "DEADBEEF", "status": "denied", "action": "NFC_DENIED"})
+    assert any(u["uid"] == "NEWCARD1" for u in em.list_users())
+
+    # Open session -> Force Check-Out -> Delete -> CSV export
+    em.handle_mqtt_message("/Eternal/attendance", {
+        "MCID": "ETL-ESP32-001", "event": "WORK_CHECK_IN", "session_id": 78,
+        "uid": "NEWCARD1", "nama": "Siti", "username": "siti", "role": "Admin",
+        "work_status": "WORKING", "check_in_time": "Senin, 28 Desember 2026 09:00:00 WIB",
+    })
+    open_sess = next(s for s in em.get_summary()["sessions"] if s["status"] == "WORKING")
+    fco = em.force_checkout_session(open_sess["id"], actor="admin")
+    assert fco["ok"] is True
+    csv_out = em.export_sessions_csv()
+    assert "Budi Santoso" in csv_out and "08:30:00" in csv_out and "overtime_hms" in csv_out
+    assert em.delete_session(open_sess["id"], actor="admin")["ok"] is True
+
+    # Test /api/eternal/* endpoints with X-Aaron-Key
+    api_headers = {"X-Aaron-Key": os.environ.get("AARON_API_KEY", "aaron-homelab-key-2026")}
+    r_es = client.get("/api/eternal/summary", headers=api_headers)
+    assert r_es.status_code == 200 and r_es.json()["ok"] is True
+    r_ecsv = client.get("/api/eternal/sessions/export.csv", headers=api_headers)
+    assert r_ecsv.status_code == 200 and "text/csv" in r_ecsv.headers.get("content-type", "")
+
+    print("ALL AARON CORE v2.0 (TAHAP 1-3 + COLLABORATION + ETERNAL v3.4.0 PG + DNS + AUTH v2 + AUTO-DISCOVERY) TESTS PASSED!")
 
 
 if __name__ == "__main__":

@@ -97,9 +97,10 @@ def classify_mqtt_message(topic: str, payload_obj: Any) -> Dict[str, str]:
 class AaronMQTTHub:
     """Persistent MQTT Listener, Ring-Buffer & Command Publisher managed by Aaron Core."""
 
-    def __init__(self, db: AaronDBManager, rule_engine=None) -> None:
+    def __init__(self, db: AaronDBManager, rule_engine=None, eternal_manager=None) -> None:
         self.db = db
         self.rule_engine = rule_engine
+        self.eternal_manager = eternal_manager
         self.connected: bool = False
         self.last_message_at: Optional[str] = None
         self.total_received: int = 0
@@ -200,6 +201,13 @@ class AaronMQTTHub:
             )
         except Exception as exc:
             logger.debug("MQTT DB insert error: %s", exc)
+
+        # Single-Writer PostgreSQL sync for Eternal IoT (eternal_iot database)
+        if meta["source_group"] == "eternal" and isinstance(payload_obj, dict) and self.eternal_manager is not None:
+            try:
+                self.eternal_manager.handle_mqtt_message(topic, payload_obj)
+            except Exception as exc:
+                logger.debug("Eternal manager ingest error: %s", exc)
 
         # Tahap 3: Push live MQTT packet over SSE & evaluate Rule Engine ("Aaron Brain")
         realtime_hub.publish_threadsafe("mqtt", entry)

@@ -147,6 +147,33 @@ ALTER TABLE device_locks ADD COLUMN IF NOT EXISTS check_in_time VARCHAR(64) DEFA
 ALTER TABLE iot_telemetry_logs ADD COLUMN IF NOT EXISTS work_active SMALLINT DEFAULT 0;
 ALTER TABLE iot_telemetry_logs ADD COLUMN IF NOT EXISTS work_elapsed_sec INT DEFAULT 0;
 
+-- Firmware VER 3.4.0 (MQTT_DATA_SPEC.md) idempotent column upgrades
+ALTER TABLE work_attendance_sessions ADD COLUMN IF NOT EXISTS overtime_sec INT DEFAULT 0;
+ALTER TABLE work_attendance_sessions ADD COLUMN IF NOT EXISTS overtime_hms VARCHAR(16) DEFAULT '00:00:00';
+ALTER TABLE work_attendance_sessions ADD COLUMN IF NOT EXISTS offline_duration_sec INT DEFAULT 0;
+ALTER TABLE work_attendance_sessions ADD COLUMN IF NOT EXISTS shift_target_sec INT DEFAULT 28800;
+ALTER TABLE work_attendance_sessions ADD COLUMN IF NOT EXISTS recovered_session SMALLINT DEFAULT 0;
+ALTER TABLE work_attendance_sessions ADD COLUMN IF NOT EXISTS synced_from_offline SMALLINT DEFAULT 0;
+
+ALTER TABLE iot_devices ADD COLUMN IF NOT EXISTS chip_temp_c REAL DEFAULT NULL;
+ALTER TABLE iot_devices ADD COLUMN IF NOT EXISTS cpu_mhz INT DEFAULT NULL;
+ALTER TABLE iot_devices ADD COLUMN IF NOT EXISTS ram_used_pct REAL DEFAULT NULL;
+ALTER TABLE iot_devices ADD COLUMN IF NOT EXISTS mem_used_pct REAL DEFAULT NULL;
+ALTER TABLE iot_devices ADD COLUMN IF NOT EXISTS device_health VARCHAR(32) DEFAULT NULL;
+ALTER TABLE iot_devices ADD COLUMN IF NOT EXISTS signal_quality VARCHAR(32) DEFAULT NULL;
+ALTER TABLE iot_devices ADD COLUMN IF NOT EXISTS disconnect_reason VARCHAR(64) DEFAULT 'NONE';
+ALTER TABLE iot_devices ADD COLUMN IF NOT EXISTS disconnect_count INT DEFAULT 0;
+
+ALTER TABLE iot_telemetry_logs ADD COLUMN IF NOT EXISTS discomfort_index REAL DEFAULT NULL;
+ALTER TABLE iot_telemetry_logs ADD COLUMN IF NOT EXISTS dew_point REAL DEFAULT NULL;
+ALTER TABLE iot_telemetry_logs ADD COLUMN IF NOT EXISTS air_quality_code SMALLINT DEFAULT NULL;
+ALTER TABLE iot_telemetry_logs ADD COLUMN IF NOT EXISTS chip_temp_c REAL DEFAULT NULL;
+
+ALTER TABLE device_locks ADD COLUMN IF NOT EXISTS overtime_sec INT DEFAULT 0;
+ALTER TABLE device_locks ADD COLUMN IF NOT EXISTS overtime_hms VARCHAR(16) DEFAULT '00:00:00';
+ALTER TABLE device_locks ADD COLUMN IF NOT EXISTS offline_queue_count INT DEFAULT 0;
+ALTER TABLE device_locks ADD COLUMN IF NOT EXISTS work_progress_pct SMALLINT DEFAULT 0;
+
 CREATE INDEX IF NOT EXISTS idx_nfc_users_uid ON nfc_users(uid);
 CREATE INDEX IF NOT EXISTS idx_nfc_access_logs_time ON nfc_access_logs(created_at);
 CREATE INDEX IF NOT EXISTS idx_iot_telemetry_logs_time ON iot_telemetry_logs(recorded_at);

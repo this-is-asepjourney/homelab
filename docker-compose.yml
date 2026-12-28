@@ -301,6 +301,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-fadb}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-wokeh123}
       AARON_DB_NAME: ${AARON_DB_NAME:-aaron_core}
+      IOT_POSTGRES_DB: ${IOT_POSTGRES_DB:-eternal_iot}
       MYSQL_HOST: mysql
       MYSQL_PORT: "3306"
       MYSQL_USER: ${MYSQL_USER:-fadb}

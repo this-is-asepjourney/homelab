@@ -31,6 +31,7 @@ from .auth import (
 from .config import settings
 from .db_manager import AaronDBManager
 from .docker_manager import AaronDockerManager
+from .eternal_manager import AaronEternalManager
 from .mqtt_hub import AaronMQTTHub
 from .notifier import AaronNotifier
 from .project_manager import AaronProjectManager
@@ -52,7 +53,8 @@ project_manager = AaronProjectManager(db_manager)
 storage_manager = AaronStorageManager()
 notifier = AaronNotifier(db_manager)
 rule_engine = AaronRuleEngine(db_manager, notifier)
-mqtt_hub = AaronMQTTHub(db_manager, rule_engine=rule_engine)
+eternal_manager = AaronEternalManager(db_manager)
+mqtt_hub = AaronMQTTHub(db_manager, rule_engine=rule_engine, eternal_manager=eternal_manager)
 docker_manager = AaronDockerManager(db_manager)
 service_manager = AaronServiceManager(db_manager, mqtt_hub, notifier=notifier, docker_manager=docker_manager)
 router_sync = AaronRouterSync(db_manager)
@@ -95,12 +97,15 @@ async def _background_maintenance_loop() -> None:
         try:
             prune_res = db_manager.prune_old_mqtt_logs()
             logger.info("MQTT retention check: %s", prune_res)
+            et_prune = eternal_manager.prune_old_telemetry()
+            logger.info("Eternal telemetry retention check: %s", et_prune)
             if settings.backup_enabled:
                 b_pg = storage_manager.backup_database_dump(db_manager, engine="postgresql", target_db=settings.pg_db)
+                b_et = storage_manager.backup_database_dump(db_manager, engine="postgresql", target_db=settings.eternal_pg_db)
                 b_cfg = storage_manager.backup_configs_snapshot(db_manager)
                 await notifier.send_alert(
                     title="Auto-Backup Harian Selesai",
-                    message=f"DB `{settings.pg_db}` ({b_pg['size_bytes']} B, {b_pg['method']}) & Config ({b_cfg['size_bytes']} B) berhasil dibackup.",
+                    message=f"DB `{settings.pg_db}` ({b_pg['size_bytes']} B), `{settings.eternal_pg_db}` ({b_et['size_bytes']} B) & Config ({b_cfg['size_bytes']} B) berhasil dibackup.",
                     level="info",
                     dedup_key="daily_backup",
                     cooldown_sec=3600,
@@ -331,6 +336,15 @@ class ApiKeyCreateRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=120)
     project_slug: Optional[str] = None
     role: str = Field(default="developer", pattern="^(owner|developer|viewer)$")
+
+
+class EternalUserRequest(BaseModel):
+    uid: str = Field(..., min_length=2, max_length=32)
+    nama: str = Field(..., min_length=1, max_length=100)
+    username: str = ""
+    role: str = "Operator"
+    device_serial: str = "ETL-ESP32-001"
+    is_active: bool = True
 
 
 # ------------------------------------------------------------------
@@ -1005,6 +1019,92 @@ async def list_events(
     actor: Optional[str] = Query(default=None),
 ):
     return {"events": db_manager.get_events(limit=limit, project_slug=project, actor=actor)}
+
+
+# ------------------------------------------------------------------
+# Eternal IoT PostgreSQL Integration (Single Writer API)
+# ------------------------------------------------------------------
+@app.get("/api/eternal/summary")
+async def eternal_summary(
+    device_serial: str = Query(default="ETL-ESP32-001"),
+    from_date: Optional[str] = Query(default=None),
+    to_date: Optional[str] = Query(default=None),
+    uid: Optional[str] = Query(default=None),
+    search: Optional[str] = Query(default=None),
+):
+    return eternal_manager.get_summary(
+        device_serial=device_serial,
+        from_date=from_date,
+        to_date=to_date,
+        uid=uid,
+        search=search,
+    )
+
+
+@app.get("/api/eternal/users")
+async def eternal_list_users():
+    return {"users": eternal_manager.list_users()}
+
+
+@app.post("/api/eternal/users")
+async def eternal_upsert_user(
+    req: EternalUserRequest,
+    actor_info: Dict[str, Any] = Depends(require_role("developer")),
+):
+    try:
+        user = eternal_manager.upsert_user(req.model_dump(), actor=actor_info["username"])
+        return {"ok": True, "user": user}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.delete("/api/eternal/users/{uid}")
+async def eternal_delete_user(
+    uid: str,
+    actor_info: Dict[str, Any] = Depends(require_role("owner")),
+):
+    eternal_manager.delete_user(uid, actor=actor_info["username"])
+    return {"ok": True, "deleted": uid.upper()}
+
+
+@app.post("/api/eternal/sessions/{session_id}/checkout")
+async def eternal_force_checkout(
+    session_id: int,
+    actor_info: Dict[str, Any] = Depends(require_role("developer")),
+):
+    try:
+        return eternal_manager.force_checkout_session(
+            session_id,
+            actor=actor_info["username"],
+            mqtt_publisher=mqtt_hub.publish,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.delete("/api/eternal/sessions/{session_id}")
+async def eternal_delete_session(
+    session_id: int,
+    actor_info: Dict[str, Any] = Depends(require_role("owner")),
+):
+    try:
+        return eternal_manager.delete_session(session_id, actor=actor_info["username"])
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.get("/api/eternal/sessions/export.csv")
+async def eternal_export_sessions_csv(
+    from_date: Optional[str] = Query(default=None),
+    to_date: Optional[str] = Query(default=None),
+    uid: Optional[str] = Query(default=None),
+):
+    csv_text = eternal_manager.export_sessions_csv(from_date=from_date, to_date=to_date, uid=uid)
+    return PlainTextResponse(
+        content=csv_text,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="eternal_sessions.csv"'},
+    )
 
 
 # ------------------------------------------------------------------
