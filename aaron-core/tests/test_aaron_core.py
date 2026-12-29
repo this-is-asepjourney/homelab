@@ -48,10 +48,12 @@ from app.eternal_manager import AaronEternalManager  # noqa: E402
 from app.mqtt_hub import AaronMQTTHub, classify_mqtt_message  # noqa: E402
 from app.notifier import AaronNotifier  # noqa: E402
 from app.project_manager import AaronProjectManager  # noqa: E402
+from app.redis_store import AaronRedisStore  # noqa: E402
 from app.router_sync import AaronRouterSync  # noqa: E402
-from app.rule_engine import AaronRuleEngine  # noqa: E402
+from app.rule_engine import AaronRuleEngine, is_in_quiet_hours  # noqa: E402
 from app.service_manager import AaronServiceManager  # noqa: E402
 from app.storage_manager import AaronStorageManager  # noqa: E402
+from app.telemetry_manager import AaronTelemetryManager  # noqa: E402
 
 
 def run_all_tests() -> None:
@@ -430,7 +432,96 @@ def run_all_tests() -> None:
     r_ecsv = client.get("/api/eternal/sessions/export.csv", headers=api_headers)
     assert r_ecsv.status_code == 200 and "text/csv" in r_ecsv.headers.get("content-type", "")
 
-    print("ALL AARON CORE v2.0 (TAHAP 1-3 + COLLABORATION + ETERNAL v3.4.0 PG + DNS + AUTH v2 + AUTO-DISCOVERY) TESTS PASSED!")
+    # 18. Aaron Core v3.0 — Version, RedisStore fallback, Telemetry/PLN, Brain v3, PT Monitor, Restore & RBAC
+    r_health = client.get("/api/health")
+    assert r_health.status_code == 200 and r_health.json()["version"] == "3.0.0"
+
+    # RedisStore fallback cache, JTI revocation & login rate-limit
+    rs_store = AaronRedisStore()
+    rs_store.cache_set_json("v3:test", {"ok": True}, ttl_sec=30)
+    assert rs_store.cache_get_json("v3:test") == {"ok": True}
+    rs_store.revoke_jti("jti-test-1", 9999999999)
+    assert rs_store.is_jti_revoked("jti-test-1") is True
+    assert rs_store.record_login_fail("10.0.0.99", 60) == 1
+    assert rs_store.get_login_fails("10.0.0.99", 60) == 1
+    rs_store.clear_login_fails("10.0.0.99")
+    assert rs_store.get_login_fails("10.0.0.99", 60) == 0
+
+    # Telemetry & PLN estimator
+    tm = AaronTelemetryManager(db)
+    pln = tm.compute_pln_estimate(cpu_watts=18.0, base_watts=12.0, tariff_idr=1444.70)
+    assert pln["estimated_total_watts"] == 30.0
+    assert pln["kwh_per_day"] == 0.72
+    assert pln["cost_per_month_idr"] > 30000
+    r_tel = client.get("/api/telemetry", headers=api_headers)
+    assert r_tel.status_code == 200 and "power" in r_tel.json()
+
+    # Aaron Brain v3.0: metric rule + quiet hours + self-healing guard
+    from datetime import datetime, timedelta, timezone as _tz
+    wib = _tz(timedelta(hours=7))
+    assert is_in_quiet_hours("23:00-06:00", datetime(2026, 12, 29, 2, 30, tzinfo=wib)) is True
+    assert is_in_quiet_hours("23:00-06:00", datetime(2026, 12, 29, 14, 0, tzinfo=wib)) is False
+    assert rules._can_self_heal("aaron-core") is False
+    assert rules._can_self_heal("nodered") is True
+    assert rules._can_self_heal("nodered") is True
+    assert rules._can_self_heal("nodered") is False  # max 2/hr anti-loop guard
+
+    m_rule = rules.create_rule({
+        "name": "Host RAM Kritis v3",
+        "trigger_type": "metric",
+        "source_group": "host",
+        "field_name": "memory_pct",
+        "operator": ">=",
+        "threshold": "85",
+        "action_notify": True,
+        "quiet_hours": "23:00-06:00",
+        "cooldown_sec": 60,
+    })
+    assert m_rule["trigger_type"] == "metric"
+    fired_m = asyncio.run(rules.evaluate_metrics({"cpu_pct": 20.0, "memory_pct": 91.5, "disk_pct": 40.0}))
+    assert any(f["name"] == "Host RAM Kritis v3" for f in fired_m)
+
+    # PT Industrial Collector tracker
+    mqtt_hub.ingest_message("company/pt/_collector/status", json.dumps({"status": "online", "queue_depth": 0}))
+    mqtt_hub.ingest_message("company/pt/SSE-03A/Event/Cnt", json.dumps({"machine_id": "SSE-03A", "count": 42, "status": "online"}))
+    pt_s = mqtt_hub.pt_summary()
+    assert pt_s["collector"]["status"] == "online"
+    assert pt_s["online_machines"] >= 1
+    assert any(m["machine_id"] == "SSE-03A" and m["status"] == "online" for m in pt_s["machines"])
+    r_pt = client.get("/api/iot/pt/summary", headers=api_headers)
+    assert r_pt.status_code == 200 and r_pt.json()["ok"] is True
+
+    # Verified DB Restore dry-run check
+    import gzip as _gzip
+    sample_dump = tmp_dir / "storage" / "backups" / "postgresql_aaron_core_test.sql.gz"
+    sample_dump.parent.mkdir(parents=True, exist_ok=True)
+    sample_dump.write_bytes(_gzip.compress(b"-- Aaron test dump\nSELECT 1;\n"))
+    rst_dry = st_mgr.restore_database_dump(db, "postgresql", "aaron_core", sample_dump.name, source="local", dry_run=True)
+    assert rst_dry["ok"] is True and rst_dry["dry_run"] is True and "SELECT 1;" in rst_dry["preview"]
+
+    # Strict RBAC Enforcement on API routes (viewer blocked on mutations, developer blocked on owner-only)
+    pm.create_user({"username": "viewer1", "password": "password123", "role": "viewer"}, actor="admin")
+    v_client = TestClient(fastapi_app)
+    assert v_client.post("/api/auth/login", json={"username": "viewer1", "password": "password123"}).status_code == 200
+    assert v_client.post("/api/docker/containers/nodered/restart").status_code == 403
+    assert v_client.post("/api/databases/create", json={"engine": "postgresql", "database_name": "hack_db"}).status_code == 403
+    assert v_client.delete("/api/services/stock-umkm").status_code == 403
+    assert v_client.post("/api/rules", json={"name": "v-rule", "field_name": "x", "operator": ">", "threshold": "1"}).status_code == 403
+    assert v_client.put("/api/notifications/config", json={"enabled": False}).status_code == 403
+    assert v_client.get("/api/telemetry").status_code == 200  # viewer can read
+
+    d_client = TestClient(fastapi_app)
+    assert d_client.post("/api/auth/login", json={"username": "budi", "password": "password123"}).status_code == 200
+    assert d_client.post("/api/docker/containers/nodered/stop").status_code == 403  # owner-only
+    assert d_client.post("/api/databases/restore", json={"engine": "postgresql", "database_name": "aaron_core", "object_key": "x.sql.gz", "dry_run": True}).status_code == 403
+    assert d_client.post("/api/rules", json={"name": "dev-rule-v3", "field_name": "suhu", "operator": ">", "threshold": "40"}).status_code == 200
+
+    # Modular static assets served cleanly
+    for asset in ("/static/css/app.css", "/static/js/core.js", "/static/js/flow.js", "/static/js/ops.js", "/static/js/projects.js", "/static/js/iot.js", "/static/js/telemetry.js"):
+        r_asset = client.get(asset)
+        assert r_asset.status_code == 200, f"Static asset missing: {asset}"
+
+    print("ALL AARON CORE v3.0 TESTS PASSED!")
 
 
 if __name__ == "__main__":

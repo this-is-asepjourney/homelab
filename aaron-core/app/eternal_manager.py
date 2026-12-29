@@ -4,6 +4,7 @@ import logging
 import re
 import sqlite3
 import time
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
@@ -14,8 +15,10 @@ logger = logging.getLogger("aaron.eternal")
 try:
     import psycopg2
     import psycopg2.extras
+    from psycopg2.pool import ThreadedConnectionPool
 except ImportError:
     psycopg2 = None  # type: ignore
+    ThreadedConnectionPool = None  # type: ignore
 
 _MONTHS_ID = {
     "januari": "01", "februari": "02", "maret": "03", "april": "04",
@@ -71,11 +74,12 @@ class AaronEternalManager:
         self.control_db = control_db
         self.backend: str = "sqlite"
         self.pg_ready: bool = False
+        self._pg_pool = None
         self._last_telemetry: Dict[str, Tuple[float, Optional[float]]] = {}  # serial -> (monotonic_ts, temp_c)
         self._init_db()
 
     # ------------------------------------------------------------------
-    # Connection & schema bootstrap (PostgreSQL primary, SQLite fallback)
+    # Connection & schema bootstrap (PostgreSQL primary with pool, SQLite fallback)
     # ------------------------------------------------------------------
     def _pg_connect(self, dbname: Optional[str] = None, autocommit: bool = False):
         if psycopg2 is None:
@@ -90,6 +94,52 @@ class AaronEternalManager:
         )
         conn.autocommit = autocommit
         return conn
+
+    def _init_pg_pool(self) -> None:
+        if ThreadedConnectionPool is None:
+            return
+        try:
+            self._pg_pool = ThreadedConnectionPool(
+                minconn=1,
+                maxconn=max(2, min(6, settings.pg_pool_max)),
+                host=settings.pg_host,
+                port=settings.pg_port,
+                user=settings.pg_user,
+                password=settings.pg_password,
+                dbname=settings.eternal_pg_db,
+                connect_timeout=4,
+            )
+        except Exception:
+            self._pg_pool = None
+
+    @contextmanager
+    def _pg_conn(self, autocommit: bool = False):
+        if self._pg_pool is not None:
+            conn = self._pg_pool.getconn()
+            broken = False
+            try:
+                conn.autocommit = autocommit
+                yield conn
+            except Exception as exc:
+                if psycopg2 is not None and isinstance(exc, (psycopg2.OperationalError, psycopg2.InterfaceError)):
+                    broken = True
+                elif not autocommit:
+                    try:
+                        conn.rollback()
+                    except Exception:
+                        broken = True
+                raise
+            finally:
+                try:
+                    self._pg_pool.putconn(conn, close=broken or bool(conn.closed))
+                except Exception:
+                    pass
+            return
+        conn = self._pg_connect(autocommit=autocommit)
+        try:
+            yield conn
+        finally:
+            conn.close()
 
     def _sqlite_connect(self) -> sqlite3.Connection:
         settings.eternal_fallback_sqlite_path.parent.mkdir(parents=True, exist_ok=True)
@@ -114,6 +164,7 @@ class AaronEternalManager:
                     self._bootstrap_pg_schema(conn)
                 finally:
                     conn.close()
+                self._init_pg_pool()
                 self.backend = "postgresql"
                 self.pg_ready = True
                 logger.info("Eternal IoT manager connected to PostgreSQL (%s/%s)", settings.pg_host, settings.eternal_pg_db)
@@ -445,13 +496,10 @@ class AaronEternalManager:
 
     def _query(self, sql_pg: str, sql_sq: str, params: Tuple[Any, ...] = ()) -> List[Dict[str, Any]]:
         if self.backend == "postgresql":
-            conn = self._pg_connect()
-            try:
+            with self._pg_conn(autocommit=True) as conn:
                 with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                     cur.execute(sql_pg, params)
                     return [self._serialize(dict(r)) for r in cur.fetchall()]
-            finally:
-                conn.close()
         conn = self._sqlite_connect()
         try:
             rows = conn.execute(sql_sq, params).fetchall()
@@ -461,13 +509,10 @@ class AaronEternalManager:
 
     def _execute(self, sql_pg: str, sql_sq: str, params: Tuple[Any, ...] = ()) -> int:
         if self.backend == "postgresql":
-            conn = self._pg_connect(autocommit=True)
-            try:
+            with self._pg_conn(autocommit=True) as conn:
                 with conn.cursor() as cur:
                     cur.execute(sql_pg, params)
                     return cur.rowcount
-            finally:
-                conn.close()
         conn = self._sqlite_connect()
         try:
             cur = conn.execute(sql_sq, params)

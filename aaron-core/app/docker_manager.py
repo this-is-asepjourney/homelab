@@ -158,6 +158,97 @@ class AaronDockerManager:
 
         return {"ok": True, "container": container_id, "tail": n, "lines": lines[-n:]}
 
+    async def exec_in_container(self, container_id: str, cmd: List[str], timeout: float = 15.0) -> Dict[str, Any]:
+        """Run a command inside a running Docker container via Docker Engine /exec API."""
+        if not SAFE_CID_RE.match(container_id):
+            raise ValueError("Container ID/nama tidak valid.")
+        if not cmd:
+            raise ValueError("Command tidak boleh kosong.")
+        async with self._make_client(timeout=timeout) as client:
+            create_resp = await client.post(
+                f"/containers/{container_id}/exec",
+                json={"AttachStdout": True, "AttachStderr": True, "Cmd": cmd},
+            )
+            if create_resp.status_code not in (200, 201):
+                raise RuntimeError(f"Docker exec create HTTP {create_resp.status_code}: {create_resp.text[:200]}")
+            exec_id = create_resp.json().get("Id")
+            start_resp = await client.post(
+                f"/exec/{exec_id}/start",
+                json={"Detach": False, "Tty": False},
+            )
+            if start_resp.status_code not in (200, 204):
+                raise RuntimeError(f"Docker exec start HTTP {start_resp.status_code}: {start_resp.text[:200]}")
+            raw = start_resp.content
+            lines: List[str] = []
+            idx = 0
+            if len(raw) >= 8 and raw[0] in (1, 2) and raw[1:4] == b"\x00\x00\x00":
+                while idx + 8 <= len(raw):
+                    size = int.from_bytes(raw[idx + 4 : idx + 8], "big")
+                    chunk = raw[idx + 8 : idx + 8 + size]
+                    lines.append(chunk.decode("utf-8", errors="replace").rstrip("\r\n"))
+                    idx += 8 + size
+            else:
+                lines = raw.decode("utf-8", errors="replace").splitlines()
+
+            insp = await client.get(f"/exec/{exec_id}/json")
+            exit_code = int((insp.json() if insp.status_code == 200 else {}).get("ExitCode", 0))
+            return {
+                "ok": exit_code == 0,
+                "exit_code": exit_code,
+                "container": container_id,
+                "output": "\n".join(lines).strip(),
+            }
+
+    async def reload_nginx(self, container_name: Optional[str] = None) -> Dict[str, Any]:
+        """Validate Nginx config (nginx -t) and gracefully reload homelab_router."""
+        target = container_name or settings.router_container_name
+        try:
+            res = await self.exec_in_container(target, ["sh", "-c", "nginx -t && nginx -s reload"], timeout=12.0)
+            if res["ok"]:
+                self.db.record_event("action", "router-sync", "nginx_reloaded", f"Nginx ({target}) di-reload otomatis")
+            return res
+        except Exception as exc:
+            return {"ok": False, "container": target, "error": str(exc)}
+
+    async def stream_container_logs(self, container_id: str, tail: int = 60):
+        """Yield live log lines as SSE events from Docker container logs?follow=true."""
+        if not SAFE_CID_RE.match(container_id):
+            yield f"event: error\ndata: {json.dumps({'detail': 'Container ID tidak valid'})}\n\n"
+            return
+        n = max(10, min(tail, 300))
+        try:
+            async with self._make_client(timeout=None) as client:
+                url = f"/containers/{container_id}/logs?stdout=true&stderr=true&follow=true&tail={n}&timestamps=true"
+                async with client.stream("GET", url) as resp:
+                    if resp.status_code != 200:
+                        yield f"event: error\ndata: {json.dumps({'detail': f'HTTP {resp.status_code}'})}\n\n"
+                        return
+                    yield f"event: connected\ndata: {json.dumps({'container': container_id})}\n\n"
+                    buf = bytearray()
+                    async for chunk in resp.aiter_bytes():
+                        if not chunk:
+                            continue
+                        buf.extend(chunk)
+                        # Handle Docker multiplexed stream (8-byte header) or raw text lines
+                        while len(buf) >= 8 and buf[0] in (1, 2) and buf[1:4] == b"\x00\x00\x00":
+                            frame_len = int.from_bytes(buf[4:8], "big")
+                            if len(buf) < 8 + frame_len:
+                                break
+                            payload = bytes(buf[8 : 8 + frame_len]).decode("utf-8", errors="replace").rstrip("\r\n")
+                            del buf[: 8 + frame_len]
+                            for ln in payload.splitlines():
+                                yield f"event: log\ndata: {json.dumps({'line': ln}, ensure_ascii=False)}\n\n"
+                        if buf and not (buf[0] in (1, 2) and (len(buf) < 4 or buf[1:4] == b"\x00\x00\x00")):
+                            while b"\n" in buf:
+                                idx = buf.index(b"\n")
+                                ln = bytes(buf[:idx]).decode("utf-8", errors="replace").rstrip("\r")
+                                del buf[: idx + 1]
+                                yield f"event: log\ndata: {json.dumps({'line': ln}, ensure_ascii=False)}\n\n"
+        except asyncio.CancelledError:
+            return
+        except Exception as exc:
+            yield f"event: error\ndata: {json.dumps({'detail': str(exc)})}\n\n"
+
     async def inspect_runtime_graph(self) -> Dict[str, Any]:
         """Inspect live Docker containers and extract safe dependency metadata for dynamic topology."""
         now_iso = datetime.now(timezone.utc).isoformat()

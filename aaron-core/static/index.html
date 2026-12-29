@@ -3,220 +3,41 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AARON CORE v2.0 — Sang Jenius Penghubung Homelab</title>
-  <style>
-    :root {
-      --bg: #060b16;
-      --panel: #0d1526;
-      --card: #111c33;
-      --input: #091120;
-      --border: #1e2d4a;
-      --border-hi: #334a73;
-      --text: #e2e8f0;
-      --muted: #94a3b8;
-      --dim: #64748b;
-      --blue: #38bdf8;
-      --cyan: #22d3ee;
-      --emerald: #10b981;
-      --amber: #f59e0b;
-      --rose: #f43f5e;
-      --purple: #a78bfa;
-    }
-    * { box-sizing: border-box; }
-    html, body {
-      margin: 0; padding: 0;
-      background: var(--bg);
-      color: var(--text);
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      font-size: 13.5px;
-      line-height: 1.45;
-    }
-    a { color: var(--blue); text-decoration: none; }
-    a:hover { text-decoration: underline; }
-    code, pre { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
-    code { background: rgba(15, 23, 42, 0.9); border: 1px solid var(--border); padding: 1px 6px; border-radius: 5px; color: #bae6fd; }
-
-    .topbar {
-      position: sticky; top: 0; z-index: 50;
-      background: rgba(6, 11, 22, 0.94);
-      backdrop-filter: blur(12px);
-      border-bottom: 1px solid var(--border);
-      padding: 9px 16px;
-      display: flex; align-items: center; justify-content: space-between;
-      gap: 10px; flex-wrap: wrap;
-    }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .brand-logo {
-      width: 36px; height: 36px; border-radius: 10px;
-      display: grid; place-items: center; font-weight: 900; font-size: 17px; color: #fff;
-      background: linear-gradient(135deg, #0284c7, #7c3aed);
-      box-shadow: 0 0 18px rgba(56, 189, 248, 0.35);
-      border: 1px solid rgba(167, 139, 250, 0.55);
-    }
-    .brand-title { font-weight: 800; font-size: 15px; color: #f8fafc; }
-    .brand-sub { font-size: 11px; color: var(--muted); }
-
-    .nav-tabs { display: flex; gap: 5px; flex-wrap: wrap; }
-    .tab-btn {
-      border: 1px solid var(--border); background: var(--panel); color: var(--muted);
-      padding: 6px 11px; border-radius: 8px; cursor: pointer; font-weight: 700; font-size: 12px;
-      transition: all 0.15s ease;
-    }
-    .tab-btn:hover { color: #fff; border-color: var(--border-hi); }
-    .tab-btn.active {
-      background: linear-gradient(135deg, rgba(56,189,248,0.22), rgba(167,139,250,0.2));
-      border-color: rgba(56,189,248,0.65); color: #fff;
-    }
-
-    .right-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-    .btn, input, select, textarea {
-      background: var(--input); color: var(--text); border: 1px solid var(--border-hi);
-      border-radius: 8px; padding: 6px 10px; font-size: 12.5px; outline: none;
-    }
-    textarea { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; width: 100%; resize: vertical; }
-    .btn { cursor: pointer; font-weight: 600; transition: 0.15s; display: inline-flex; align-items: center; gap: 5px; }
-    .btn:hover { border-color: var(--blue); color: #fff; }
-    .btn-primary { background: #0284c7; border-color: #38bdf8; color: #fff; }
-    .btn-primary:hover { background: #0369a1; }
-    .btn-purple { background: rgba(167,139,250,0.18); border-color: rgba(167,139,250,0.55); color: #ddd6fe; }
-    .btn-emerald { background: rgba(16,185,129,0.18); border-color: rgba(16,185,129,0.55); color: #6ee7b7; }
-    .btn-amber { background: rgba(245,158,11,0.16); border-color: rgba(245,158,11,0.5); color: #fcd34d; }
-    .btn-rose { background: rgba(244,63,94,0.16); border-color: rgba(244,63,94,0.5); color: #fda4af; }
-
-    .pill {
-      display: inline-flex; align-items: center; gap: 5px;
-      padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
-      border: 1px solid var(--border); background: var(--panel); color: var(--muted);
-    }
-    .pill-ok { background: rgba(16,185,129,0.16); border-color: rgba(16,185,129,0.5); color: #6ee7b7; }
-    .pill-warn { background: rgba(245,158,11,0.16); border-color: rgba(245,158,11,0.5); color: #fcd34d; }
-    .pill-bad { background: rgba(244,63,94,0.16); border-color: rgba(244,63,94,0.5); color: #fda4af; }
-    .pill-blue { background: rgba(56,189,248,0.16); border-color: rgba(56,189,248,0.5); color: #7dd3fc; }
-    .pill-purple { background: rgba(167,139,250,0.16); border-color: rgba(167,139,250,0.5); color: #ddd6fe; }
-
-    .container { max-width: 1540px; margin: 0 auto; padding: 14px 18px 40px; }
-    .tab-view { display: none; }
-    .tab-view.active { display: block; }
-
-    .kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
-    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-    .grid-main-side { display: grid; grid-template-columns: 1.65fr 1fr; gap: 12px; }
-    @media (max-width: 1100px) {
-      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .grid-main-side, .grid-2 { grid-template-columns: 1fr; }
-    }
-
-    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 13px 15px; }
-    .card-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
-    .card-title { font-weight: 800; font-size: 13.5px; color: #f8fafc; }
-    .kpi-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 700; }
-    .kpi-val { font-size: 21px; font-weight: 800; color: #f8fafc; margin-top: 4px; }
-    .kpi-sub { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
-
-    .table-wrap { overflow-x: auto; }
-    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-    th, td { padding: 8px 9px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: top; }
-    th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.04em; background: rgba(6, 11, 22, 0.55); }
-    tr:hover td { background: rgba(56, 189, 248, 0.05); }
-
-    /* Garis Semut SVG Flow */
-    .flow-wrap {
-      background: radial-gradient(circle at 50% 35%, rgba(56, 189, 248, 0.08), rgba(6, 11, 22, 0.96) 72%);
-      border: 1px solid var(--border); border-radius: 14px; overflow: hidden;
-    }
-    .flow-toolbar {
-      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-      padding: 10px 14px; background: rgba(13, 21, 38, 0.9); border-bottom: 1px solid var(--border);
-    }
-    .legend { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; font-size: 11.5px; color: var(--muted); }
-    .legend-item { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; padding: 2px 7px; border-radius: 6px; border: 1px solid transparent; }
-    .legend-item.active { border-color: var(--border-hi); background: rgba(255,255,255,0.04); color: #fff; }
-    .dot { width: 9px; height: 9px; border-radius: 50%; display: inline-block; }
-
-    svg#topologySvg { width: 100%; height: auto; display: block; min-height: 520px; }
-    @keyframes marchingAnts { from { stroke-dashoffset: 28; } to { stroke-dashoffset: 0; } }
-    .ant-line {
-      fill: none; stroke-width: 2.3; stroke-dasharray: 8 6; stroke-linecap: round;
-      animation: marchingAnts 1.1s linear infinite; opacity: 0.92; transition: opacity 0.2s, stroke-width 0.2s;
-    }
-    .ant-line.speed-fast { animation-duration: 0.75s; }
-    .ant-line.speed-normal { animation-duration: 1.25s; }
-    .ant-line.speed-slow { animation-duration: 2.1s; }
-    .ant-line.paused { animation-play-state: paused; }
-    .ant-line.dimmed { opacity: 0.12; }
-    .ant-line.broken { stroke-dasharray: 5 5; animation: none !important; opacity: 0.85; }
-    .ant-line.pulse-hit { stroke-width: 4.2 !important; filter: drop-shadow(0 0 6px #10b981); }
-    .ant-line-glow { fill: none; stroke-width: 6; opacity: 0.14; pointer-events: none; }
-
-    .node-group { cursor: pointer; }
-    .node-box { fill: #0f192e; stroke: #283c63; stroke-width: 1.5; rx: 11; transition: stroke 0.15s, fill 0.15s; }
-    .node-group:hover .node-box { stroke: #38bdf8; fill: #152340; }
-    .node-box.featured { fill: #18173b; stroke: #a78bfa; stroke-width: 2.4; filter: drop-shadow(0 0 12px rgba(167, 139, 250, 0.45)); }
-    .node-box.offline { stroke: #f43f5e; stroke-width: 2; fill: #23111c; }
-    .node-box.degraded { stroke: #f59e0b; stroke-width: 2; fill: #241b0e; }
-    .node-title { fill: #f8fafc; font-weight: 800; font-size: 12.5px; }
-    .node-sub { fill: #94a3b8; font-size: 10.2px; }
-    .edge-label-bg { fill: rgba(6, 11, 22, 0.85); rx: 4; }
-    .edge-label { fill: #cbd5e1; font-size: 9.5px; font-weight: 700; text-anchor: middle; }
-    .layer-label { fill: #64748b; font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; }
-
-    .form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-    @media (max-width: 850px) { .form-grid { grid-template-columns: 1fr; } }
-    .field { display: flex; flex-direction: column; gap: 4px; }
-    .field label { font-size: 11px; color: var(--muted); font-weight: 600; }
-
-    .payload-box, .log-box {
-      background: #070d1a; border: 1px solid var(--border); border-radius: 6px;
-      padding: 6px 8px; font-size: 11.5px; color: #a5f3fc; white-space: pre-wrap; word-break: break-all;
-    }
-    .payload-box { max-width: 440px; max-height: 90px; overflow: auto; }
-    .log-box { max-height: 360px; overflow: auto; color: #cbd5e1; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-
-    .modal-backdrop {
-      position: fixed; inset: 0; background: rgba(2, 6, 23, 0.78); backdrop-filter: blur(4px);
-      display: none; place-items: center; z-index: 90;
-    }
-    .modal-backdrop.open { display: grid; }
-    .modal-box {
-      width: min(400px, 92vw); background: var(--card); border: 1px solid var(--border-hi);
-      border-radius: 14px; padding: 18px; box-shadow: 0 18px 40px rgba(0,0,0,0.6);
-    }
-
-    .toast {
-      position: fixed; bottom: 18px; right: 18px; z-index: 99;
-      background: #0f172a; border: 1px solid var(--blue); color: #f8fafc;
-      padding: 10px 14px; border-radius: 10px; font-weight: 600; font-size: 12.5px;
-      box-shadow: 0 10px 30px rgba(0,0,0,0.45); display: none;
-    }
-  </style>
+  <title>AARON CORE v3.0 — Autonomous Homelab Control Plane</title>
+  <link rel="stylesheet" href="/static/css/app.css?v=3.0.0" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
       <div class="brand-logo">A</div>
       <div>
-        <div class="brand-title">AARON CORE <span class="pill pill-purple" style="margin-left:5px;">v2.0</span></div>
-        <div class="brand-sub">Sang Jenius Penghubung Homelab • SSE Live • DB &amp; Storage • Docker • Rules</div>
+        <div class="brand-title">AARON CORE <span class="pill pill-purple" style="margin-left:5px;">v3.0</span></div>
+        <div class="brand-sub">Autonomous Control Plane • Telemetry &amp; PLN • RBAC Projects • IoT Hub • Brain v3</div>
       </div>
     </div>
 
     <nav class="nav-tabs">
       <button class="tab-btn active" data-tab="flow">Skema Flow</button>
+      <button class="tab-btn" data-tab="telemetry">Telemetry &amp; PLN</button>
+      <button class="tab-btn" data-tab="projects">Projects &amp; RBAC</button>
+      <button class="tab-btn" data-tab="iot">IoT Hub</button>
       <button class="tab-btn" data-tab="apps">Web Apps</button>
       <button class="tab-btn" data-tab="databases">Databases &amp; SQL</button>
       <button class="tab-btn" data-tab="storage">Storage &amp; Backup</button>
-      <button class="tab-btn" data-tab="mqtt">MQTT Riwayat</button>
       <button class="tab-btn" data-tab="docker">Docker</button>
       <button class="tab-btn" data-tab="dns">DNS &amp; Domain</button>
-      <button class="tab-btn" data-tab="brain">Aaron Brain &amp; Alert</button>
+      <button class="tab-btn" data-tab="brain">Aaron Brain v3</button>
     </nav>
 
     <div class="right-bar">
+      <button class="btn btn-sm" onclick="openCmdPalette()" title="Command Palette (Ctrl+K)">⌘K</button>
       <span id="pillSse" class="pill pill-warn">SSE: ...</span>
+      <span id="pillRedis" class="pill">REDIS: ...</span>
       <span id="pillMqtt" class="pill">MQTT: ...</span>
-      <button id="btnChangePw" class="btn" style="display:none;" onclick="openChangePwModal()">Password</button>
-      <button id="btnAuth" class="btn btn-purple" onclick="openLoginModal()">Login</button>
-      <button class="btn btn-primary" onclick="refreshAll(true)">Refresh</button>
+      <span id="pillRole" class="pill" style="display:none;">ROLE</span>
+      <button id="btnChangePw" class="btn btn-sm" style="display:none;" onclick="openChangePwModal()">Password</button>
+      <button id="btnAuth" class="btn btn-purple btn-sm" onclick="openLoginModal()">Login</button>
+      <button class="btn btn-primary btn-sm" onclick="refreshAll(true)">Refresh</button>
     </div>
   </header>
 
@@ -229,14 +50,19 @@
         <div class="kpi-sub" id="kpiServicesSub">Memindai komponen...</div>
       </div>
       <div class="card">
+        <div class="kpi-label">Daya &amp; PLN Server</div>
+        <div class="kpi-val" id="kpiPower">-</div>
+        <div class="kpi-sub" id="kpiPowerSub">RAPL &amp; Node Exporter</div>
+      </div>
+      <div class="card">
         <div class="kpi-label">Aplikasi Web</div>
         <div class="kpi-val" id="kpiApps">-</div>
-        <div class="kpi-sub">Auto-Routing Nginx/DNS/CF</div>
+        <div class="kpi-sub">Auto-Routing + Reload Nginx</div>
       </div>
       <div class="card">
         <div class="kpi-label">Engine Database</div>
         <div class="kpi-val" id="kpiDbs">4 Engine</div>
-        <div class="kpi-sub">PostgreSQL, MySQL, Redis, SQLite</div>
+        <div class="kpi-sub">PG Pool, MySQL, Redis, SQLite</div>
       </div>
       <div class="card">
         <div class="kpi-label">Riwayat Log MQTT</div>
@@ -244,13 +70,13 @@
         <div class="kpi-sub" id="kpiMqttRate">0 msg/menit</div>
       </div>
       <div class="card">
-        <div class="kpi-label">Aaron Brain Rules</div>
+        <div class="kpi-label">Aaron Brain v3</div>
         <div class="kpi-val" id="kpiRules">-</div>
-        <div class="kpi-sub" id="kpiStorageSub">Storage &amp; Alerting aktif</div>
+        <div class="kpi-sub" id="kpiStorageSub">Storage &amp; Self-Healing aktif</div>
       </div>
     </section>
 
-    <!-- TAB 1: SKEMA FLOW (GARIS SEMUT + SSE REAL-TIME) -->
+    <!-- TAB 1: SKEMA FLOW -->
     <section id="tab-flow" class="tab-view active">
       <div class="flow-wrap">
         <div class="flow-toolbar">
@@ -264,14 +90,14 @@
           </div>
           <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
             <span id="topoModeBadge" class="pill pill-blue">Auto-Discovery</span>
-            <select id="topoModeSelect" onchange="changeTopoMode(this.value)" style="padding:6px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12px;">
+            <select id="topoModeSelect" onchange="changeTopoMode(this.value)">
               <option value="auto">Mode: Live Auto-Discovery</option>
               <option value="compact">Mode: Ringkas</option>
             </select>
-            <button class="btn btn-primary" onclick="discoverTopology()">Scan Server</button>
-            <button class="btn" id="btnToggleAnts" onclick="toggleAnts()">Jeda Garis Semut</button>
-            <button class="btn btn-emerald" onclick="probeServices()">Probe Health Live</button>
-            <a class="btn btn-purple" href="https://nodered.homelabfa.online/dashboard" target="_blank">Node-RED Dashboard</a>
+            <button class="btn btn-primary btn-sm" onclick="discoverTopology()">Scan Server</button>
+            <button class="btn btn-sm" id="btnToggleAnts" onclick="toggleAnts()">Jeda Garis Semut</button>
+            <button class="btn btn-emerald btn-sm" onclick="probeServices()">Probe Health Live</button>
+            <a class="btn btn-purple btn-sm" href="https://nodered.homelabfa.online/dashboard" target="_blank">Node-RED Dashboard</a>
           </div>
         </div>
         <svg id="topologySvg" viewBox="0 0 1340 700" preserveAspectRatio="xMidYMid meet"></svg>
@@ -297,7 +123,257 @@
       </div>
     </section>
 
-    <!-- TAB 2: WEB APPS & AUTO-ROUTING -->
+    <!-- TAB 2: TELEMETRY & DAYA PLN (NEW v3.0) -->
+    <section id="tab-telemetry" class="tab-view">
+      <div class="grid-2" style="margin-bottom:12px;">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Kesehatan Host Ubuntu (Node Exporter)</div>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <span id="telStatusBadge" class="pill">Prometheus: ...</span>
+              <button class="btn btn-primary btn-sm" onclick="loadTelemetry(true)">Refresh Live</button>
+            </div>
+          </div>
+          <div id="telHostMeters" style="color:var(--muted);">Memuat metrik Prometheus...</div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Konsumsi Daya Listrik &amp; Kalkulator PLN (RAPL)</div>
+            <span class="pill pill-amber">Real-Time Watt</span>
+          </div>
+          <div id="telPowerCard" style="margin-bottom:12px;"></div>
+          <form onsubmit="savePlnConfig(event)" style="border-top:1px solid var(--border);padding-top:10px;">
+            <div class="form-grid">
+              <div class="field"><label>Tarif PLN (Rp/kWh)</label><input id="plnTariff" type="number" step="0.01" value="1444.70" required /></div>
+              <div class="field"><label>Base System (Watt diluar CPU)</label><input id="plnBaseWatts" type="number" step="0.5" value="12" required /></div>
+              <div class="field"><label>Golongan Tarif</label><input id="plnLabel" value="R-1/TR 1300VA+" /></div>
+            </div>
+            <div style="margin-top:8px;">
+              <button class="btn btn-emerald btn-sm" type="submit">Simpan Tarif PLN</button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">Top Container Resource Usage (cAdvisor vs RAM Limit)</div>
+          <span class="pill pill-blue">Diurutkan RAM Tertinggi</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Container</th><th>RAM Used</th><th>RAM Limit</th><th>% Limit</th><th>CPU %</th></tr></thead>
+            <tbody id="telContainersTbody"><tr><td colspan="5" style="color:var(--muted);">Memuat data cAdvisor...</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: PROJECTS WORKSPACES, TEAM RBAC & SCOPED API KEYS (NEW v3.0) -->
+    <section id="tab-projects" class="tab-view">
+      <div class="grid-main-side" style="margin-bottom:12px;">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Project Workspaces Homelab</div>
+            <button class="btn btn-primary btn-sm" onclick="loadProjectsTab()">Refresh</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Project</th><th>Status</th><th>Resource Terkait</th><th>Services</th><th>Aksi</th></tr></thead>
+              <tbody id="projectsTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title" id="projDetailTitle">Detail Project &amp; Runbook</div>
+            <span class="pill pill-purple">Workspace</span>
+          </div>
+          <div id="projDetailBody" style="color:var(--muted);">Klik "Detail" pada salah satu project untuk melihat runbook, anggota tim, dan log aktivitasnya.</div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:12px;">
+        <div class="card-header"><div class="card-title">Tambah / Perbarui Project Workspace</div></div>
+        <form id="projectForm" onsubmit="saveProject(event)">
+          <div class="form-grid">
+            <div class="field"><label>Slug</label><input id="pSlug" required placeholder="mis: smart-farm" /></div>
+            <div class="field"><label>Nama Project</label><input id="pName" required placeholder="Smart Farm IoT" /></div>
+            <div class="field"><label>Status</label><select id="pStatus"><option value="active">active</option><option value="maintenance">maintenance</option><option value="archived">archived</option></select></div>
+            <div class="field"><label>Deskripsi</label><input id="pDesc" placeholder="Deskripsi singkat" /></div>
+            <div class="field"><label>Local Domain</label><input id="pLocal" placeholder="app.homelab" /></div>
+            <div class="field"><label>Public Domain</label><input id="pPublic" placeholder="app.homelabfa.online" /></div>
+            <div class="field"><label>Database</label><input id="pDb" placeholder="nama_db" /></div>
+            <div class="field"><label>MinIO Bucket</label><input id="pBucket" placeholder="nama-bucket" /></div>
+            <div class="field"><label>MQTT Prefix</label><input id="pMqtt" placeholder="project/#" /></div>
+            <div class="field"><label>Repo URL</label><input id="pRepo" placeholder="https://github.com/..." /></div>
+            <div class="field" style="grid-column:span 2;"><label>Service Slugs (pisahkan koma)</label><input id="pServices" placeholder="mosquitto, nodered" /></div>
+          </div>
+          <div class="field" style="margin-top:8px;">
+            <label>Runbook Operasional (Markdown)</label>
+            <textarea id="pRunbook" rows="2" placeholder="Langkah troubleshooting, restart, env penting..."></textarea>
+          </div>
+          <div style="margin-top:8px;"><button type="submit" class="btn btn-primary btn-sm">Simpan Project</button></div>
+        </form>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <div class="card-header"><div class="card-title">Manajemen User &amp; RBAC Tim</div><span class="pill pill-purple">Owner / Developer / Viewer</span></div>
+          <div class="table-wrap" style="margin-bottom:10px;">
+            <table>
+              <thead><tr><th>User</th><th>Role</th><th>Status</th><th>Aksi</th></tr></thead>
+              <tbody id="usersTbody"></tbody>
+            </table>
+          </div>
+          <form onsubmit="createTeamUser(event)" style="border-top:1px solid var(--border);padding-top:10px;">
+            <div class="form-grid">
+              <div class="field"><label>Username</label><input id="uName" required placeholder="budi" /></div>
+              <div class="field"><label>Nama Tampilan</label><input id="uDisplay" placeholder="Budi Dev" /></div>
+              <div class="field"><label>Email</label><input id="uEmail" placeholder="budi@homelab" /></div>
+              <div class="field"><label>Password (min 6)</label><input id="uPass" type="password" minlength="6" required /></div>
+              <div class="field"><label>Role</label><select id="uRole"><option value="developer">developer</option><option value="viewer">viewer</option><option value="owner">owner</option></select></div>
+              <div class="field" style="justify-content:flex-end;"><button type="submit" class="btn btn-emerald btn-sm">Buat User</button></div>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Scoped API Keys (CI/CD &amp; Integrasi)</div><span class="pill pill-blue">Header X-Aaron-Key</span></div>
+          <div id="newApiKeyReveal" class="payload-box" style="display:none;max-width:none;margin-bottom:10px;border-color:#10b981;color:#6ee7b7;"></div>
+          <div class="table-wrap" style="margin-bottom:10px;">
+            <table>
+              <thead><tr><th>Nama</th><th>Prefix</th><th>Scope</th><th>Role</th><th>Status</th><th>Aksi</th></tr></thead>
+              <tbody id="apiKeysTbody"></tbody>
+            </table>
+          </div>
+          <form onsubmit="createScopedApiKey(event)" style="border-top:1px solid var(--border);padding-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;">
+            <div class="field"><label>Nama Key</label><input id="kName" required placeholder="nodered-bridge" /></div>
+            <div class="field"><label>Project Slug (kosong=global)</label><input id="kProject" placeholder="eternal-iot" /></div>
+            <div class="field"><label>Role</label><select id="kRole"><option value="developer">developer</option><option value="viewer">viewer</option><option value="owner">owner</option></select></div>
+            <button type="submit" class="btn btn-primary btn-sm">Generate Key</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 4: UNIFIED IOT HUB (ETERNAL + PT INDUSTRIAL + MQTT) (NEW v3.0) -->
+    <section id="tab-iot" class="tab-view">
+      <div class="subtabs">
+        <button class="subtab-btn active" data-subtab="eternal" onclick="switchIotSubtab('eternal')">Eternal IoT (ESP32 &amp; Absensi)</button>
+        <button class="subtab-btn" data-subtab="pt" onclick="switchIotSubtab('pt')">PT Industrial (5 Mesin)</button>
+        <button class="subtab-btn" data-subtab="mqtt" onclick="switchIotSubtab('mqtt')">MQTT Riwayat &amp; Publish</button>
+      </div>
+
+      <!-- Eternal IoT Pane -->
+      <div id="iot-pane-eternal" class="subtab-pane active">
+        <div class="card" style="margin-bottom:12px;">
+          <div class="card-header">
+            <div class="card-title">Eternal IoT — Status Perangkat &amp; Ringkasan Kerja</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <input type="date" id="etFromDate" onchange="loadEternalSummary()" />
+              <input type="date" id="etToDate" onchange="loadEternalSummary()" />
+              <input id="etSearch" placeholder="Cari nama / UID..." oninput="loadEternalSummary()" />
+              <button class="btn btn-emerald btn-sm" onclick="exportEternalCsv()">Export CSV</button>
+              <button class="btn btn-primary btn-sm" onclick="loadEternalSummary()">Refresh</button>
+            </div>
+          </div>
+          <div id="eternalDeviceCard" style="color:var(--muted);">Memuat data Eternal IoT...</div>
+        </div>
+
+        <div class="grid-main-side">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Sesi Absensi Kerja Eternal</div></div>
+            <div class="table-wrap" style="max-height:360px;overflow:auto;">
+              <table>
+                <thead><tr><th>Operator</th><th>Status</th><th>Check-In</th><th>Check-Out</th><th>Durasi</th><th>Aksi</th></tr></thead>
+                <tbody id="eternalSessionsTbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">Kartu RFID Terdaftar</div></div>
+            <div class="table-wrap" style="max-height:220px;overflow:auto;margin-bottom:10px;">
+              <table>
+                <thead><tr><th>UID</th><th>Nama</th><th>Role</th><th>Sesi</th><th>Aksi</th></tr></thead>
+                <tbody id="eternalUsersTbody"></tbody>
+              </table>
+            </div>
+            <form onsubmit="saveEternalUser(event)" style="border-top:1px solid var(--border);padding-top:10px;">
+              <div class="form-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));">
+                <div class="field"><label>UID RFID</label><input id="etUid" required placeholder="A3F72B91" /></div>
+                <div class="field"><label>Nama Lengkap</label><input id="etNama" required placeholder="Budi Santoso" /></div>
+                <div class="field"><label>Username</label><input id="etUsername" placeholder="budi_s" /></div>
+                <div class="field"><label>Role</label><input id="etRole" value="Operator" /></div>
+              </div>
+              <div style="margin-top:8px;"><button class="btn btn-primary btn-sm" type="submit">Simpan Kartu RFID</button></div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- PT Industrial Pane -->
+      <div id="iot-pane-pt" class="subtab-pane">
+        <div class="card" style="margin-bottom:12px;">
+          <div class="card-header">
+            <div class="card-title">PT Industrial Collector Monitor (<code>company/pt/#</code>)</div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <span id="ptCollectorBadge" style="font-size:12px;"></span>
+              <button class="btn btn-primary btn-sm" onclick="loadPtSummary()">Refresh</button>
+            </div>
+          </div>
+          <div id="ptMachinesGrid" class="mini-grid"></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">Log Telemetri PT Industrial Terbaru</div></div>
+          <div class="table-wrap" style="max-height:340px;overflow:auto;">
+            <table>
+              <thead><tr><th>Waktu</th><th>Mesin / Device</th><th>Event</th><th>Topic</th><th>Payload</th></tr></thead>
+              <tbody id="ptLogsTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- MQTT History & Publish Pane -->
+      <div id="iot-pane-mqtt" class="subtab-pane">
+        <div class="card" style="margin-bottom:12px;">
+          <div class="card-header">
+            <div class="card-title">Log Riwayat MQTT Real-Time &amp; Persisten</div>
+            <div style="display:flex; gap:7px; flex-wrap:wrap;">
+              <select id="mqttGroupFilter" onchange="loadMqttLogs()">
+                <option value="all">Semua Sumber</option><option value="eternal">Eternal IoT</option>
+                <option value="pt">PT Industrial</option><option value="sysctrl">SysCtrl</option><option value="aaron">Aaron Bus</option>
+              </select>
+              <input id="mqttTopicSearch" placeholder="Filter topic..." oninput="debounceMqtt()" />
+              <input id="mqttDeviceSearch" placeholder="Filter device..." oninput="debounceMqtt()" />
+              <button class="btn btn-amber btn-sm" onclick="pruneMqttLogs()">Prune Log &gt;30 Hari</button>
+              <button class="btn btn-primary btn-sm" onclick="loadMqttLogs()">Muat Ulang</button>
+            </div>
+          </div>
+          <div class="table-wrap" style="max-height:400px; overflow:auto;">
+            <table>
+              <thead><tr><th>Waktu</th><th>Grup</th><th>Device</th><th>Event</th><th>Topic</th><th>Payload</th></tr></thead>
+              <tbody id="mqttLogsTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Publish / Test Pesan MQTT via Aaron Hub</div></div>
+          <form onsubmit="publishMqtt(event)" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <input id="pubTopic" value="Eternal/telemetry" style="min-width:220px;" required />
+            <input id="pubPayload" value='{"device_serial":"ETL-ESP32-001","temperature_c":29.2,"event":"TEST_PING"}' style="flex:1; min-width:260px;" required />
+            <button type="submit" class="btn btn-emerald btn-sm">Kirim MQTT</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 5: WEB APPS & AUTO-ROUTING -->
     <section id="tab-apps" class="tab-view">
       <div class="card" style="margin-bottom:12px;">
         <div class="card-header">
@@ -313,7 +389,8 @@
               <option value="observability">Observability</option>
               <option value="ingress">Ingress &amp; DNS</option>
             </select>
-            <button class="btn btn-emerald" onclick="probeServices()">Cek Health Semua</button>
+            <button class="btn btn-amber btn-sm" onclick="reloadNginxRouter()">Reload Nginx</button>
+            <button class="btn btn-emerald btn-sm" onclick="probeServices()">Cek Health Semua</button>
           </div>
         </div>
         <div class="table-wrap">
@@ -327,19 +404,12 @@
       </div>
 
       <div class="card">
-        <div class="card-header">
-          <div class="card-title">Daftarkan / Perbarui Project Web App (One-Click Auto-Routing)</div>
-        </div>
+        <div class="card-header"><div class="card-title">Daftarkan / Perbarui Project Web App (One-Click Auto-Routing + Auto-Reload Nginx)</div></div>
         <form id="serviceForm" onsubmit="saveService(event)">
           <div class="form-grid">
             <div class="field"><label>Slug (unik)</label><input id="svcSlug" required placeholder="contoh: kasir-app" /></div>
             <div class="field"><label>Nama Aplikasi</label><input id="svcName" required placeholder="Contoh: Kasir App" /></div>
-            <div class="field">
-              <label>Kategori</label>
-              <select id="svcCategory">
-                <option value="web-app">web-app</option><option value="iot">iot</option><option value="storage">storage</option><option value="observability">observability</option>
-              </select>
-            </div>
+            <div class="field"><label>Kategori</label><select id="svcCategory"><option value="web-app">web-app</option><option value="iot">iot</option><option value="storage">storage</option><option value="observability">observability</option></select></div>
             <div class="field"><label>Internal URL</label><input id="svcInternal" placeholder="http://host.docker.internal:3200" /></div>
             <div class="field"><label>Local Domain</label><input id="svcLocal" placeholder="kasir.homelab" /></div>
             <div class="field"><label>Public Domain</label><input id="svcPublic" placeholder="kasir.homelabfa.online" /></div>
@@ -349,15 +419,15 @@
           </div>
           <div style="margin-top:10px; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
             <label style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer;">
-              <input type="checkbox" id="svcAutoRoute" checked /> Auto-generate Nginx vhost + CoreDNS + Cloudflare route
+              <input type="checkbox" id="svcAutoRoute" checked /> Auto-generate Nginx vhost + Reload Nginx + CoreDNS + Cloudflare
             </label>
-            <button type="submit" class="btn btn-primary">Simpan &amp; Sync ke Aaron</button>
+            <button type="submit" class="btn btn-primary btn-sm">Simpan &amp; Sync ke Aaron</button>
           </div>
         </form>
       </div>
     </section>
 
-    <!-- TAB 3: DATABASE MANAGER + READ-ONLY SQL RUNNER + PSM MIGRATION -->
+    <!-- TAB 6: DATABASE MANAGER + READ-ONLY SQL RUNNER -->
     <section id="tab-databases" class="tab-view">
       <div class="grid-2" id="dbEnginesGrid" style="margin-bottom:12px;"></div>
 
@@ -368,13 +438,9 @@
             <span class="pill pill-purple">SELECT / SHOW / EXPLAIN</span>
           </div>
           <div style="display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
-            <select id="sqlEngine">
-              <option value="postgresql">PostgreSQL</option>
-              <option value="mysql">MySQL</option>
-              <option value="sqlite">SQLite (psm.db)</option>
-            </select>
-            <input id="sqlDbName" value="aaron_core" placeholder="Nama database (mis: aaron_core / psm.db)" style="min-width:180px;" />
-            <button class="btn btn-primary" onclick="runSqlQuery()">Jalankan Query</button>
+            <select id="sqlEngine"><option value="postgresql">PostgreSQL</option><option value="mysql">MySQL</option><option value="sqlite">SQLite (psm.db)</option></select>
+            <input id="sqlDbName" value="aaron_core" placeholder="Nama database" style="min-width:180px;" />
+            <button class="btn btn-primary btn-sm" onclick="runSqlQuery()">Jalankan Query</button>
           </div>
           <textarea id="sqlInput" rows="3">SELECT slug, name, category, status FROM aaron_services LIMIT 15;</textarea>
           <div id="sqlResultWrap" class="table-wrap" style="margin-top:10px; max-height:260px; overflow:auto;"></div>
@@ -388,29 +454,29 @@
           <div class="table-wrap" style="max-height:170px; overflow:auto; margin-bottom:12px;">
             <table>
               <thead><tr><th>Nama Tabel</th><th>Baris / Ukuran</th></tr></thead>
-              <tbody id="dbTablesTbody"><tr><td colspan="2" style="color:var(--muted)">Klik "Lihat Tabel" pada salah satu database.</td></tr></tbody>
+              <tbody id="dbTablesTbody"><tr><td colspan="2" style="color:var(--muted)">Klik "Tabel" pada salah satu database.</td></tr></tbody>
             </table>
           </div>
           <form onsubmit="createDatabase(event)" style="border-top:1px solid var(--border); padding-top:10px;">
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <select id="newDbEngine"><option value="postgresql">PostgreSQL 16</option><option value="mysql">MySQL 8.4</option></select>
               <input id="newDbName" required placeholder="nama_db_baru" style="flex:1;" />
-              <button type="submit" class="btn btn-emerald">Buat DB</button>
+              <button type="submit" class="btn btn-emerald btn-sm">Buat DB</button>
             </div>
           </form>
         </div>
       </div>
     </section>
 
-    <!-- TAB 4: UNIFIED STORAGE & BACKUPS -->
+    <!-- TAB 7: UNIFIED STORAGE & BACKUPS (+DOWNLOAD / DELETE / RESTORE) -->
     <section id="tab-storage" class="tab-view">
       <div class="grid-2" style="margin-bottom:12px;">
         <div class="card">
           <div class="card-header">
             <div class="card-title">MinIO / Silo S3 Buckets</div>
             <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              <button class="btn btn-emerald" onclick="triggerDbBackup('postgresql')">Backup PostgreSQL (.sql.gz)</button>
-              <button class="btn btn-primary" onclick="triggerBackup()">Backup Config</button>
+              <button class="btn btn-emerald btn-sm" onclick="triggerDbBackup('postgresql')">Backup PostgreSQL (.sql.gz)</button>
+              <button class="btn btn-primary btn-sm" onclick="triggerBackup()">Backup Config</button>
             </div>
           </div>
           <div class="table-wrap">
@@ -426,7 +492,7 @@
                 <option value="images">images</option><option value="stock-umkm">stock-umkm</option><option value="backups">backups</option>
               </select>
               <input type="file" id="uploadFileInput" required />
-              <button type="submit" class="btn btn-primary">Upload via Aaron</button>
+              <button type="submit" class="btn btn-primary btn-sm">Upload via Aaron</button>
             </form>
           </div>
         </div>
@@ -438,7 +504,7 @@
           </div>
           <div class="table-wrap" style="max-height:290px; overflow:auto;">
             <table>
-              <thead><tr><th>Path / Object Key</th><th>Ukuran</th><th>Diubah</th></tr></thead>
+              <thead><tr><th>Path / Object Key</th><th>Ukuran</th><th>Diubah</th><th>Aksi</th></tr></thead>
               <tbody id="storageFilesTbody"></tbody>
             </table>
           </div>
@@ -446,57 +512,23 @@
       </div>
 
       <div class="card">
-        <div class="card-header"><div class="card-title">Riwayat Backup Terpusat (SQL Dumps &amp; Config Snapshots)</div></div>
+        <div class="card-header"><div class="card-title">Riwayat Backup Terpusat (SQL Dumps, Auto-Retention S3 &amp; Verified Restore)</div></div>
         <div class="table-wrap">
           <table>
-            <thead><tr><th>Waktu</th><th>Tipe</th><th>Target</th><th>Bucket</th><th>Object Key</th><th>Ukuran</th><th>Catatan</th></tr></thead>
+            <thead><tr><th>Waktu</th><th>Tipe</th><th>Target</th><th>Bucket</th><th>Object Key</th><th>Ukuran</th><th>Catatan</th><th>Aksi</th></tr></thead>
             <tbody id="backupsTbody"></tbody>
           </table>
         </div>
       </div>
     </section>
 
-    <!-- TAB 5: MQTT LIVE & RIWAYAT + AUTO-PRUNE -->
-    <section id="tab-mqtt" class="tab-view">
-      <div class="card" style="margin-bottom:12px;">
-        <div class="card-header">
-          <div class="card-title">Log Riwayat MQTT Real-Time &amp; Persisten</div>
-          <div style="display:flex; gap:7px; flex-wrap:wrap;">
-            <select id="mqttGroupFilter" onchange="loadMqttLogs()">
-              <option value="all">Semua Sumber</option><option value="eternal">Eternal IoT</option>
-              <option value="pt">PT Industrial</option><option value="sysctrl">SysCtrl</option><option value="aaron">Aaron Bus</option>
-            </select>
-            <input id="mqttTopicSearch" placeholder="Filter topic..." oninput="debounceMqtt()" />
-            <input id="mqttDeviceSearch" placeholder="Filter device..." oninput="debounceMqtt()" />
-            <button class="btn btn-amber" onclick="pruneMqttLogs()">Prune Log &gt;30 Hari</button>
-            <button class="btn btn-primary" onclick="loadMqttLogs()">Muat Ulang</button>
-          </div>
-        </div>
-        <div class="table-wrap" style="max-height:420px; overflow:auto;">
-          <table>
-            <thead><tr><th>Waktu</th><th>Grup</th><th>Device</th><th>Event</th><th>Topic</th><th>Payload</th></tr></thead>
-            <tbody id="mqttLogsTbody"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-header"><div class="card-title">Publish / Test Pesan MQTT via Aaron Hub</div></div>
-        <form onsubmit="publishMqtt(event)" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-          <input id="pubTopic" value="Eternal/telemetry" style="min-width:220px;" required />
-          <input id="pubPayload" value='{"device_serial":"ETL-ESP32-001","temperature_c":29.2,"event":"TEST_PING"}' style="flex:1; min-width:260px;" required />
-          <button type="submit" class="btn btn-emerald">Kirim MQTT</button>
-        </form>
-      </div>
-    </section>
-
-    <!-- TAB 6: DOCKER CONTAINER CONTROL & LIVE LOGS -->
+    <!-- TAB 8: DOCKER CONTAINER CONTROL & LIVE SSE LOGS -->
     <section id="tab-docker" class="tab-view">
       <div class="grid-main-side">
         <div class="card">
           <div class="card-header">
             <div class="card-title">Kontrol Container Docker Homelab</div>
-            <button class="btn btn-primary" onclick="loadDocker()">Refresh Containers</button>
+            <button class="btn btn-primary btn-sm" onclick="loadDocker()">Refresh Containers</button>
           </div>
           <div id="dockerStatusMsg" style="font-size:12px; color:var(--muted); margin-bottom:8px;"></div>
           <div class="table-wrap">
@@ -508,38 +540,37 @@
         </div>
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Live Container Logs</div>
-            <span id="dockerLogName" class="pill pill-blue">Pilih container</span>
+            <div class="card-title">Container Logs (Snapshot / Live SSE)</div>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <span id="dockerLogName" class="pill pill-blue">Pilih container</span>
+              <button id="btnStopLogStream" class="btn btn-rose btn-sm" style="display:none;" onclick="stopDockerLogStream()">Stop Live</button>
+            </div>
           </div>
-          <div id="dockerLogsBox" class="log-box">Klik tombol "Logs" pada salah satu container untuk melihat 100 baris log terakhir.</div>
+          <div id="dockerLogsBox" class="log-box">Klik "Logs" (snapshot) atau "Live" (SSE stream) pada salah satu container.</div>
         </div>
       </div>
     </section>
 
-    <!-- TAB DNS & DOMAIN MANAGER -->
+    <!-- TAB 9: DNS & CLOUDFLARE TUNNEL MANAGER -->
     <section id="tab-dns" class="tab-view">
       <div class="card" style="margin-bottom:12px;">
         <div class="card-header">
           <div>
             <div class="card-title">Daftar DNS Publik &amp; Tunnel Terdaftar (<span id="dnsDomainLabel">homelabfa.online</span>)</div>
-            <div class="card-sub">Klik hostname untuk langsung membuka layanan • Kelola subdomain project baru langsung dari Aaron Core</div>
+            <div class="card-sub">Kelola subdomain project baru langsung dari Aaron Core + auto-reload Nginx</div>
           </div>
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
             <span id="dnsCfBadge" class="pill pill-warn">CF API: ...</span>
-            <input id="dnsSearch" placeholder="Cari hostname / service..." oninput="renderDnsRoutes()" style="padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--bg);color:var(--text);font-size:12px;" />
-            <button class="btn btn-primary" onclick="loadDnsRoutes()">Refresh</button>
-            <button class="btn btn-amber" onclick="cleanupAndSyncCf()">Rapikan .com &amp; Sync</button>
-            <button class="btn btn-emerald" onclick="syncCloudflareDns()">Sync ke Cloudflare</button>
+            <input id="dnsSearch" placeholder="Cari hostname / service..." oninput="renderDnsRoutes()" />
+            <button class="btn btn-primary btn-sm" onclick="loadDnsRoutes()">Refresh</button>
+            <button class="btn btn-amber btn-sm" onclick="cleanupAndSyncCf()">Rapikan .com &amp; Sync</button>
+            <button class="btn btn-emerald btn-sm" onclick="syncCloudflareDns()">Sync ke Cloudflare</button>
           </div>
         </div>
         <div class="table-wrap">
           <table>
-            <thead>
-              <tr><th>Hostname Publik</th><th>Target Service Internal</th><th>Keamanan</th><th>Catatan</th><th>Aksi</th></tr>
-            </thead>
-            <tbody id="dnsPublicBody">
-              <tr><td colspan="5" style="color:var(--muted);">Memuat daftar DNS...</td></tr>
-            </tbody>
+            <thead><tr><th>Hostname Publik</th><th>Target Service Internal</th><th>Keamanan</th><th>Catatan</th><th>Aksi</th></tr></thead>
+            <tbody id="dnsPublicBody"><tr><td colspan="5" style="color:var(--muted);">Memuat daftar DNS...</td></tr></tbody>
           </table>
         </div>
       </div>
@@ -548,33 +579,21 @@
         <div class="card">
           <div class="card-header">
             <div class="card-title" id="dnsFormTitle">Tambah / Update DNS Project Baru</div>
-            <button type="button" class="btn" id="btnDnsCancelEdit" style="display:none;" onclick="cancelEditDns()">Batal</button>
+            <button type="button" class="btn btn-sm" id="btnDnsCancelEdit" style="display:none;" onclick="cancelEditDns()">Batal</button>
           </div>
           <form id="dnsForm" onsubmit="saveDnsRoute(event)">
             <input type="hidden" id="dnsOldHostname" value="" />
             <div class="form-grid">
-              <div class="field">
-                <label>Subdomain (tanpa domain, mis. api atau @)</label>
-                <input id="dnsSubdomain" placeholder="project-baru" required />
-              </div>
-              <div class="field">
-                <label>Target Service URL</label>
-                <input id="dnsService" placeholder="http://host.docker.internal:3200" required />
-              </div>
-              <div class="field">
-                <label>Domain Lokal (opsional)</label>
-                <input id="dnsLocalDomain" placeholder="project-baru.homelab" />
-              </div>
-              <div class="field">
-                <label>Catatan / Nama Project</label>
-                <input id="dnsNote" placeholder="Dashboard Project Baru" />
-              </div>
+              <div class="field"><label>Subdomain (mis. api atau @)</label><input id="dnsSubdomain" placeholder="project-baru" required /></div>
+              <div class="field"><label>Target Service URL</label><input id="dnsService" placeholder="http://host.docker.internal:3200" required /></div>
+              <div class="field"><label>Domain Lokal (opsional)</label><input id="dnsLocalDomain" placeholder="project-baru.homelab" /></div>
+              <div class="field"><label>Catatan / Nama Project</label><input id="dnsNote" placeholder="Dashboard Project Baru" /></div>
             </div>
             <div style="display:flex;gap:16px;margin:10px 0;flex-wrap:wrap;font-size:12px;">
-              <label><input type="checkbox" id="dnsSyncLocal" checked /> Update Nginx vhost &amp; CoreDNS lokal</label>
+              <label><input type="checkbox" id="dnsSyncLocal" checked /> Update Nginx vhost, Reload &amp; CoreDNS lokal</label>
               <label><input type="checkbox" id="dnsSyncCf" /> Langsung push ke Cloudflare API</label>
             </div>
-            <button type="submit" class="btn btn-primary" id="btnDnsSubmit">Simpan DNS Route</button>
+            <button type="submit" class="btn btn-primary btn-sm" id="btnDnsSubmit">Simpan DNS Route</button>
           </form>
         </div>
 
@@ -586,22 +605,20 @@
           <div class="table-wrap" style="max-height:260px;overflow-y:auto;">
             <table>
               <thead><tr><th>Hostname Lokal</th><th>IP Server</th></tr></thead>
-              <tbody id="dnsLocalBody">
-                <tr><td colspan="2" style="color:var(--muted);">Memuat...</td></tr>
-              </tbody>
+              <tbody id="dnsLocalBody"><tr><td colspan="2" style="color:var(--muted);">Memuat...</td></tr></tbody>
             </table>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- TAB 7: AARON BRAIN (RULE ENGINE & DISCORD/TELEGRAM ALERTING) -->
+    <!-- TAB 10: AARON BRAIN v3.0 (MQTT + METRIC + SELF-HEALING + WEBHOOK + THRESHOLDS) -->
     <section id="tab-brain" class="tab-view">
       <div class="grid-main-side" style="margin-bottom:12px;">
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Aaron Brain — IoT Rule Engine (If-This-Then-That)</div>
-            <span class="pill pill-purple">Real-Time Evaluation</span>
+            <div class="card-title">Aaron Brain v3.0 — Automation &amp; Self-Healing Engine</div>
+            <span class="pill pill-purple">MQTT + Prometheus Metrics</span>
           </div>
           <div class="table-wrap" style="margin-bottom:12px;">
             <table>
@@ -611,74 +628,89 @@
           </div>
           <form onsubmit="createRule(event)" style="border-top:1px solid var(--border); padding-top:10px;">
             <div class="form-grid">
-              <div class="field"><label>Nama Rule</label><input id="rName" required placeholder="Mis: Suhu Ruang Server Panas" /></div>
+              <div class="field"><label>Nama Rule</label><input id="rName" required placeholder="Mis: RAM Server Kritis / Suhu Panas" /></div>
               <div class="field">
-                <label>Sumber MQTT</label>
-                <select id="rGroup"><option value="all">all</option><option value="eternal">eternal</option><option value="pt">pt</option><option value="sysctrl">sysctrl</option><option value="aaron">aaron</option></select>
+                <label>Tipe Trigger</label>
+                <select id="rTriggerType"><option value="mqtt">mqtt (IoT / Broker)</option><option value="metric">metric (Prometheus / RAPL)</option></select>
               </div>
-              <div class="field"><label>Topic Mengandung (opsional)</label><input id="rTopic" placeholder="telemetry / alert" /></div>
-              <div class="field"><label>Field JSON</label><input id="rField" required placeholder="temperature_c" /></div>
+              <div class="field">
+                <label>Sumber / Group</label>
+                <select id="rGroup"><option value="all">all</option><option value="eternal">eternal</option><option value="pt">pt</option><option value="host">host</option><option value="power">power</option><option value="sysctrl">sysctrl</option></select>
+              </div>
+              <div class="field"><label>Topic Mengandung (untuk MQTT)</label><input id="rTopic" placeholder="/Eternal/suhu" /></div>
+              <div class="field"><label>Field (JSON / cpu_pct / memory_pct / power_watts)</label><input id="rField" required placeholder="memory_pct atau suhu" /></div>
               <div class="field">
                 <label>Operator</label>
                 <select id="rOp"><option value=">">&gt;</option><option value=">=">&gt;=</option><option value="<">&lt;</option><option value="<=">&lt;=</option><option value="==">==</option><option value="!=">!=</option><option value="contains">contains</option></select>
               </div>
-              <div class="field"><label>Nilai Ambang</label><input id="rVal" required placeholder="35" /></div>
+              <div class="field"><label>Nilai Ambang</label><input id="rVal" required placeholder="85" /></div>
+              <div class="field"><label>Self-Heal Restart Container (opsional)</label><input id="rSelfHeal" placeholder="mis: nodered (maks 2x/jam)" /></div>
+              <div class="field"><label>Webhook URL (Node-RED / Coolify)</label><input id="rWebhook" placeholder="http://nodered:1880/hook" /></div>
               <div class="field"><label>Publish MQTT Topic (opsional)</label><input id="rActTopic" placeholder="/Eternal/command" /></div>
               <div class="field"><label>Publish Payload (opsional)</label><input id="rActPay" placeholder='{"cmd":"BUZZER"}' /></div>
+              <div class="field"><label>Quiet Hours WIB (opsional)</label><input id="rQuiet" placeholder="23:00-06:00" /></div>
               <div class="field"><label>Cooldown (detik)</label><input id="rCd" type="number" value="300" /></div>
             </div>
             <div style="margin-top:10px;">
-              <button type="submit" class="btn btn-primary">Tambah Rule ke Aaron Brain</button>
+              <button type="submit" class="btn btn-primary btn-sm">Tambah Rule ke Aaron Brain v3</button>
             </div>
           </form>
         </div>
 
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Pengaturan Notifikasi (Discord &amp; Telegram)</div>
-            <button class="btn btn-emerald" onclick="testNotification()">Test Alert</button>
+            <div class="card-title">Notifikasi &amp; Resource Thresholds</div>
+            <button class="btn btn-emerald btn-sm" onclick="testNotification()">Test Alert</button>
           </div>
           <form onsubmit="saveNotifConfig(event)">
             <div class="field" style="margin-bottom:8px;">
               <label><input type="checkbox" id="nfEnabled" /> Aktifkan Notifikasi Otomatis</label>
             </div>
-            <div class="field" style="margin-bottom:8px;">
-              <label>Discord Webhook URL</label>
-              <input id="nfDiscord" placeholder="https://discord.com/api/webhooks/..." />
+            <div class="field" style="margin-bottom:8px;"><label>Discord Webhook URL</label><input id="nfDiscord" placeholder="https://discord.com/api/webhooks/..." /></div>
+            <div class="field" style="margin-bottom:8px;"><label>Telegram Bot Token</label><input id="nfTgToken" placeholder="123456:ABC..." /></div>
+            <div class="field" style="margin-bottom:10px;"><label>Telegram Chat ID</label><input id="nfTgChat" placeholder="-100..." /></div>
+            <div class="form-grid" style="margin-bottom:10px;">
+              <div class="field"><label>CPU Alert (%)</label><input id="nfCpu" type="number" value="85" /></div>
+              <div class="field"><label>RAM Alert (%)</label><input id="nfMem" type="number" value="90" /></div>
+              <div class="field"><label>Disk Alert (%)</label><input id="nfDisk" type="number" value="90" /></div>
             </div>
-            <div class="field" style="margin-bottom:8px;">
-              <label>Telegram Bot Token</label>
-              <input id="nfTgToken" placeholder="123456:ABC..." />
-            </div>
-            <div class="field" style="margin-bottom:10px;">
-              <label>Telegram Chat ID</label>
-              <input id="nfTgChat" placeholder="-100..." />
-            </div>
-            <button type="submit" class="btn btn-primary">Simpan Pengaturan Notifikasi</button>
+            <button type="submit" class="btn btn-primary btn-sm">Simpan Pengaturan</button>
           </form>
         </div>
       </div>
     </section>
   </main>
 
-  <!-- Login Modal -->
-  <div class="modal-backdrop" id="loginModal">
-    <div class="modal-box">
-      <div class="card-header">
-        <div class="card-title">Login Aaron Core Admin</div>
-        <button class="btn" id="btnCloseLogin" onclick="closeLoginModal()">Tutup</button>
+  <!-- Command Palette Modal (Ctrl+K) -->
+  <div class="modal-backdrop" id="cmdPaletteModal" onclick="if(event.target===this) closeCmdPalette()">
+    <div class="modal-box" style="width:min(560px,94vw);">
+      <div class="card-header" style="margin-bottom:8px;">
+        <div class="card-title">Command Palette (Ctrl+K)</div>
+        <button class="btn btn-sm" onclick="closeCmdPalette()">ESC</button>
       </div>
-      <form onsubmit="submitLogin(event)">
-        <div class="field" style="margin-bottom:8px;">
-          <label>Username</label>
-          <input id="loginUser" value="admin" required />
-        </div>
-        <div class="field" style="margin-bottom:12px;">
-          <label>Password</label>
-          <input id="loginPass" type="password" placeholder="Masukkan password" required />
-        </div>
-        <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center;">Masuk</button>
-      </form>
+      <input id="cmdInput" placeholder="Cari tab, service, project, atau aksi cepat..." oninput="renderCmdResults()" style="width:100%;margin-bottom:8px;" />
+      <div id="cmdResults" style="max-height:340px;overflow:auto;"></div>
+    </div>
+  </div>
+
+  <!-- Verified DB Restore Modal -->
+  <div class="modal-backdrop" id="restoreModal" onclick="if(event.target===this) this.classList.remove('open')">
+    <div class="modal-box" style="width:min(540px,94vw);">
+      <div class="card-header">
+        <div class="card-title">Verified Database Restore (Owner)</div>
+        <button class="btn btn-sm" onclick="document.getElementById('restoreModal').classList.remove('open')">Tutup</button>
+      </div>
+      <div class="form-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:8px;">
+        <div class="field"><label>Engine</label><input id="rstEngine" readonly /></div>
+        <div class="field"><label>Target Database</label><input id="rstDb" /></div>
+        <div class="field"><label>Sumber</label><input id="rstSource" readonly /></div>
+        <div class="field"><label>Object Key / File</label><input id="rstKey" readonly /></div>
+      </div>
+      <div id="rstPreview" class="log-box" style="max-height:170px;margin-bottom:10px;"></div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;">
+        <button class="btn btn-primary btn-sm" onclick="runDbRestore(true)">1. Dry-Run Verifikasi</button>
+        <button class="btn btn-rose btn-sm" onclick="runDbRestore(false)">2. Eksekusi Restore</button>
+      </div>
     </div>
   </div>
 
@@ -687,48 +719,29 @@
     <div class="modal-box">
       <div class="card-header">
         <div class="card-title">Ubah Password Akun</div>
-        <button class="btn" onclick="closeChangePwModal()">Tutup</button>
+        <button class="btn btn-sm" onclick="closeChangePwModal()">Tutup</button>
       </div>
       <form onsubmit="submitChangePw(event)">
-        <div class="field" style="margin-bottom:8px;">
-          <label>Password Saat Ini</label>
-          <input id="cpCurrent" type="password" autocomplete="current-password" placeholder="Password saat ini" required />
-        </div>
-        <div class="field" style="margin-bottom:8px;">
-          <label>Password Baru (minimal 8 karakter)</label>
-          <input id="cpNew" type="password" minlength="8" autocomplete="new-password" placeholder="Password baru" required />
-        </div>
-        <div class="field" style="margin-bottom:12px;">
-          <label>Konfirmasi Password Baru</label>
-          <input id="cpConfirm" type="password" minlength="8" autocomplete="new-password" placeholder="Ulangi password baru" required />
-        </div>
-        <button type="submit" class="btn btn-primary" style="width:100%; justify-content:center;">Simpan Password Baru</button>
+        <div class="field" style="margin-bottom:8px;"><label>Password Saat Ini</label><input id="cpCurrent" type="password" autocomplete="current-password" required /></div>
+        <div class="field" style="margin-bottom:8px;"><label>Password Baru (min 8 karakter)</label><input id="cpNew" type="password" minlength="8" autocomplete="new-password" required /></div>
+        <div class="field" style="margin-bottom:12px;"><label>Konfirmasi Password Baru</label><input id="cpConfirm" type="password" minlength="8" autocomplete="new-password" required /></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;justify-content:center;">Simpan Password Baru</button>
       </form>
     </div>
   </div>
 
   <div class="toast" id="toast"></div>
 
+  <script src="/static/js/core.js?v=3.0.0"></script>
+  <script src="/static/js/flow.js?v=3.0.0"></script>
+  <script src="/static/js/ops.js?v=3.0.0"></script>
+  <script src="/static/js/projects.js?v=3.0.0"></script>
+  <script src="/static/js/iot.js?v=3.0.0"></script>
+  <script src="/static/js/telemetry.js?v=3.0.0"></script>
   <script>
-    const state = {
-      topology: null, services: [], databases: null, storage: null,
-      antsPaused: false, protoFilter: 'all', selectedNodeId: null,
-      topoMode: 'auto',
-      authenticated: false, authEnabled: true, sse: null
-    };
-
     document.querySelectorAll('.tab-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
-        document.querySelectorAll('.tab-view').forEach(v => v.classList.remove('active'));
-        btn.classList.add('active');
-        document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
-        if (btn.dataset.tab === 'docker') loadDocker();
-        if (btn.dataset.tab === 'dns') loadDnsRoutes();
-        if (btn.dataset.tab === 'brain') { loadRules(); loadNotifConfig(); }
-      });
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
-
     document.querySelectorAll('#protocolLegend .legend-item').forEach(item => {
       item.addEventListener('click', () => {
         document.querySelectorAll('#protocolLegend .legend-item').forEach(i => i.classList.remove('active'));
@@ -738,760 +751,17 @@
       });
     });
 
-    function showToast(msg) {
-      const el = document.getElementById('toast');
-      el.textContent = msg; el.style.display = 'block';
-      clearTimeout(window.__toastTimer);
-      window.__toastTimer = setTimeout(() => { el.style.display = 'none'; }, 3500);
-    }
-    function fmtBytes(bytes) {
-      const n = Number(bytes || 0);
-      if (n < 1024) return n + ' B';
-      if (n < 1048576) return (n / 1024).toFixed(1) + ' KB';
-      if (n < 1073741824) return (n / 1048576).toFixed(1) + ' MB';
-      return (n / 1073741824).toFixed(2) + ' GB';
-    }
-    function fmtTime(iso) { if (!iso) return '-'; try { return new Date(iso).toLocaleString('id-ID', { hour12: false }); } catch { return iso; } }
-    function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
-    function statusPill(st, latency) {
-      const s = (st || 'unknown').toLowerCase();
-      const cls = (s === 'online' || s === 'running') ? 'pill-ok' : s === 'degraded' ? 'pill-warn' : (s === 'offline' || s === 'exited') ? 'pill-bad' : '';
-      return `<span class="pill ${cls}">${s.toUpperCase()}${latency != null ? ` (${latency}ms)` : ''}</span>`;
-    }
-
-    async function apiFetch(url, opts = {}) {
-      const merged = Object.assign({ credentials: 'same-origin', cache: 'no-store' }, opts);
-      const res = await fetch(url, merged);
-      if (res.status === 401) {
-        if (state.sse) { state.sse.close(); state.sse = null; }
-        const nextPath = encodeURIComponent(window.location.pathname + window.location.search);
-        window.location.replace('/login?next=' + nextPath);
-        throw new Error('Unauthorized');
-      }
-      return res;
-    }
-
-    // Auth (Dedicated /login Redirect + Session Verification)
-    async function checkAuth() {
-      const res = await fetch('/api/auth/status', { credentials: 'same-origin', cache: 'no-store' });
-      const d = await res.json();
-      state.authenticated = d.authenticated;
-      state.authEnabled = d.auth_enabled;
-      const btn = document.getElementById('btnAuth');
-      const pwBtn = document.getElementById('btnChangePw');
-      if (!d.auth_enabled || d.authenticated) {
-        btn.textContent = d.authenticated ? `Logout (${d.user})` : 'Local Mode';
-        btn.onclick = d.authenticated ? logout : openLoginModal;
-        btn.className = 'btn btn-emerald';
-        if (pwBtn) pwBtn.style.display = (d.authenticated && d.auth_type === 'session') ? 'inline-flex' : 'none';
-        return true;
-      } else {
-        if (pwBtn) pwBtn.style.display = 'none';
-        const nextPath = encodeURIComponent(window.location.pathname + window.location.search);
-        window.location.replace('/login?next=' + nextPath);
-        return false;
-      }
-    }
-    function openLoginModal() {
-      const nextPath = encodeURIComponent(window.location.pathname + window.location.search);
-      window.location.replace('/login?next=' + nextPath);
-    }
-    function closeLoginModal() {
-      document.getElementById('loginModal').classList.remove('open');
-    }
-    async function submitLogin(ev) {
-      ev.preventDefault();
-      const res = await fetch('/api/auth/login', {
-        method: 'POST',
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username: document.getElementById('loginUser').value, password: document.getElementById('loginPass').value })
-      });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        showToast(err.detail || 'Login gagal: username/password salah.');
-        return;
-      }
-      window.location.replace('/');
-    }
-    async function logout() {
-      if (state.sse) { state.sse.close(); state.sse = null; }
-      await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin', cache: 'no-store' });
-      window.location.replace('/login');
-    }
-    function openChangePwModal() {
-      document.getElementById('changePwModal').classList.add('open');
-    }
-    function closeChangePwModal() {
-      document.getElementById('changePwModal').classList.remove('open');
-      document.getElementById('cpCurrent').value = '';
-      document.getElementById('cpNew').value = '';
-      document.getElementById('cpConfirm').value = '';
-    }
-    async function submitChangePw(ev) {
-      ev.preventDefault();
-      const current_password = document.getElementById('cpCurrent').value;
-      const new_password = document.getElementById('cpNew').value;
-      const confirm_password = document.getElementById('cpConfirm').value;
-      if (new_password !== confirm_password) {
-        showToast('Konfirmasi password baru tidak sama.');
-        return;
-      }
-      const res = await apiFetch('/api/auth/change-password', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ current_password, new_password })
-      });
-      const d = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showToast(d.detail || 'Gagal mengubah password.');
-        return;
-      }
-      closeChangePwModal();
-      showToast(d.message || 'Password berhasil diperbarui!');
-    }
-
-    // Real-Time SSE (Tahap 3)
-    function connectSSE() {
-      if (state.sse) state.sse.close();
-      const pill = document.getElementById('pillSse');
-      const es = new EventSource('/api/stream');
-      state.sse = es;
-      es.addEventListener('connected', () => { pill.textContent = 'SSE: LIVE'; pill.className = 'pill pill-ok'; });
-      es.addEventListener('mqtt', (ev) => {
-        pulseMqttEdges();
-        loadMqttLogs();
-      });
-      es.addEventListener('topology', (ev) => {
-        if (state.topoMode === 'compact') return;
-        try {
-          state.topology = JSON.parse(ev.data);
-          updateTopoBadge();
-          renderTopology();
-        } catch {}
-      });
-      es.addEventListener('rule_triggered', (ev) => {
-        try { const d = JSON.parse(ev.data); showToast('Rule Aktif: ' + d.name); loadOverviewAndTopology(); } catch {}
-      });
-      es.addEventListener('alert', (ev) => {
-        try { const d = JSON.parse(ev.data); showToast(`Alert: ${d.title}`); loadOverviewAndTopology(); } catch {}
-      });
-      es.onerror = () => { pill.textContent = 'SSE: RECONNECT'; pill.className = 'pill pill-warn'; };
-    }
-
-    function pulseMqttEdges() {
-      ['path-e8','path-e9','path-e10','path-e11','path-e13'].forEach(id => {
-        const el = document.getElementById(id);
-        if (!el) return;
-        el.classList.add('pulse-hit');
-        setTimeout(() => el.classList.remove('pulse-hit'), 700);
-      });
-    }
-
-    function updateTopoBadge() {
-      const badge = document.getElementById('topoModeBadge');
-      if (!badge || !state.topology) return;
-      const st = state.topology.stats || {};
-      if (state.topology.mode === 'live') {
-        const un = st.docker_unhealthy || 0;
-        badge.textContent = `Live Docker: ${st.docker_running ?? 0}/${st.docker_total ?? 0}${un ? ` (${un} alert)` : ''}`;
-        badge.className = 'pill ' + (un > 0 ? 'pill-warn' : 'pill-ok');
-      } else {
-        badge.textContent = 'Mode Ringkas';
-        badge.className = 'pill pill-blue';
-      }
-    }
-
-    async function changeTopoMode(mode) {
-      state.topoMode = mode;
-      const res = await fetch('/api/topology?mode=' + encodeURIComponent(mode), { credentials: 'same-origin', cache: 'no-store' });
-      if (res.ok) {
-        state.topology = await res.json();
-        updateTopoBadge();
-        renderTopology();
-      }
-    }
-
-    async function discoverTopology() {
-      showToast('Memindai container & dependensi Docker...');
-      const res = await apiFetch('/api/topology/discover?mode=' + encodeURIComponent(state.topoMode), { method: 'POST' });
-      if (!res.ok) return;
-      state.topology = await res.json();
-      updateTopoBadge();
-      renderTopology();
-      const st = state.topology.stats || {};
-      showToast(state.topology.mode === 'live'
-        ? `Scan selesai: ${st.docker_running}/${st.docker_total} container aktif, ${state.topology.edges.length} flow terdeteksi.`
-        : 'Docker socket tidak tersedia, menampilkan Mode Ringkas.');
-    }
-
-    async function restartFromTopology(containerId) {
-      if (!confirm(`Restart container "${containerId}"?`)) return;
-      const res = await apiFetch(`/api/docker/containers/${encodeURIComponent(containerId)}/restart`, { method: 'POST' });
-      const d = await res.json().catch(() => ({}));
-      if (!res.ok) { showToast(d.detail || 'Gagal restart container.'); return; }
-      showToast(`Container "${containerId}" sedang di-restart...`);
-      setTimeout(discoverTopology, 2500);
-    }
-
-    // Topology Renderer (Garis Semut + Dynamic Auto-Discovery)
-    function renderTopology() {
-      const topo = state.topology;
-      if (!topo) return;
-      const svg = document.getElementById('topologySvg');
-      const cw = (topo.canvas && topo.canvas.width) ? topo.canvas.width : 1340;
-      const ch = (topo.canvas && topo.canvas.height) ? topo.canvas.height : 700;
-      svg.setAttribute('viewBox', `0 0 ${cw} ${ch}`);
-      const nodeMap = {};
-      topo.nodes.forEach(n => { nodeMap[n.id] = n; });
-      const layerHeaders = [
-        { x: 105, label: '1. EDGE & IOT' }, { x: 365, label: '2. INGRESS & MQTT' },
-        { x: 670, label: '3. AARON CORE & FLOWS' }, { x: 965, label: '4. DATABASE & STORAGE' }, { x: 1225, label: '5. APPS & OBSERVABILITY' }
-      ];
-      let html = `<defs>
-        <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" /></marker>
-        <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981" /></marker>
-        <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa" /></marker>
-        <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" /></marker>
-        <marker id="arrow-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#f43f5e" /></marker>
-      </defs>`;
-      layerHeaders.forEach(lh => { html += `<text class="layer-label" x="${lh.x}" y="24" text-anchor="middle">${lh.label}</text>`; });
-      topo.edges.forEach(edge => {
-        const a = nodeMap[edge.from], b = nodeMap[edge.to];
-        if (!a || !b) return;
-        const protoMatch = state.protoFilter === 'all' ||
-          (state.protoFilter === 'https' && (edge.protocol === 'https' || edge.protocol === 'http')) ||
-          (state.protoFilter === 's3' && (edge.protocol === 's3' || edge.protocol === 'prom')) ||
-          edge.protocol === state.protoFilter;
-        const nodeFocus = !state.selectedNodeId || edge.from === state.selectedNodeId || edge.to === state.selectedNodeId;
-        const dimmed = !(protoMatch && nodeFocus);
-        const isBroken = edge.state === 'broken';
-        const dx = (b.x - a.x) * 0.45;
-        const dPath = `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`;
-        const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
-        const marker = isBroken ? 'url(#arrow-rose)'
-          : (edge.color === '#10b981' || edge.color === '#34d399' ? 'url(#arrow-green)'
-          : edge.color === '#a78bfa' ? 'url(#arrow-purple)' : edge.color === '#f59e0b' ? 'url(#arrow-amber)'
-          : edge.color === '#f43f5e' ? 'url(#arrow-rose)' : 'url(#arrow-cyan)');
-        html += `<g>
-          <path class="ant-line-glow" d="${dPath}" stroke="${edge.color}" style="opacity:${dimmed ? 0.02 : (isBroken ? 0.08 : 0.14)}" />
-          <path id="path-${edge.id}" class="ant-line speed-${edge.speed || 'normal'}${isBroken ? ' broken' : ''}${state.antsPaused ? ' paused' : ''}${dimmed ? ' dimmed' : ''}" d="${dPath}" stroke="${edge.color}" marker-end="${marker}" />
-          ${!dimmed && !state.antsPaused && !isBroken ? `<circle r="3.2" fill="${edge.color}"><animateMotion dur="${edge.speed === 'fast' ? '2.2s' : edge.speed === 'slow' ? '5s' : '3.4s'}" repeatCount="indefinite" path="${dPath}" /></circle>` : ''}
-          ${!dimmed ? `<rect class="edge-label-bg" x="${mx - 50}" y="${my - 9}" width="100" height="16" /><text class="edge-label" x="${mx}" y="${my + 2.5}">${esc(edge.label)}</text>` : ''}
-        </g>`;
-      });
-      topo.nodes.forEach(n => {
-        const w = n.featured ? 196 : 168, h = n.featured ? 68 : 56, x = n.x - w / 2, y = n.y - h / 2;
-        const dotColor = n.status === 'online' ? '#10b981' : n.status === 'degraded' ? '#f59e0b' : n.status === 'offline' ? '#f43f5e' : '#64748b';
-        const stateCls = n.status === 'offline' ? ' offline' : (n.status === 'degraded' ? ' degraded' : '');
-        const selStroke = state.selectedNodeId === n.id ? 'stroke:#38bdf8;stroke-width:2.8;' : '';
-        html += `<g class="node-group" onclick="selectNode('${esc(n.id)}')">
-          <rect class="node-box ${n.featured ? 'featured' : ''}${stateCls}" x="${x}" y="${y}" width="${w}" height="${h}" style="${selStroke}" />
-          <circle cx="${x + 15}" cy="${y + 18}" r="5" fill="${dotColor}" />
-          <text class="node-title" x="${x + 27}" y="${y + 22}">${esc(n.label.length > 20 ? n.label.slice(0, 19) + '…' : n.label)}</text>
-          <text class="node-sub" x="${x + 14}" y="${y + (n.featured ? 46 : 40)}">${esc(n.sub)}</text>
-        </g>`;
-      });
-      svg.innerHTML = html;
-    }
-
-    function selectNode(nodeId) {
-      state.selectedNodeId = state.selectedNodeId === nodeId ? null : nodeId;
-      renderTopology();
-      const badge = document.getElementById('selectedNodeBadge');
-      const box = document.getElementById('selectedNodeInfo');
-      if (!state.selectedNodeId || !state.topology) { badge.textContent = 'Klik node di skema'; return; }
-      const node = state.topology.nodes.find(n => n.id === nodeId);
-      const svc = state.services.find(s => s.slug === nodeId);
-      const inc = state.topology.edges.filter(e => e.to === nodeId);
-      const out = state.topology.edges.filter(e => e.from === nodeId);
-      badge.textContent = node ? node.label : nodeId;
-      const pubDom = (node && node.public_domain) || (svc && svc.public_domain) || '';
-      const locDom = (node && node.local_domain) || (svc && svc.local_domain) || '';
-      const dk = (node && node.docker) ? node.docker : null;
-      const dockerHtml = dk
-        ? `<div style="margin-top:8px; padding:8px; border-radius:8px; background:rgba(15,23,42,0.65); border:1px solid var(--border); font-size:12px;">
-            <div><strong>Container:</strong> <code>${esc(dk.id)}</code> • <strong>Image:</strong> <code>${esc(dk.image)}</code></div>
-            <div><strong>State:</strong> ${esc(dk.state)}${dk.health ? ` (${esc(dk.health)})` : ''}${dk.project ? ` • <strong>Project:</strong> ${esc(dk.project)}` : ''}</div>
-            ${dk.ports ? `<div><strong>Ports:</strong> <code>${esc(dk.ports)}</code></div>` : ''}
-            ${dk.networks && dk.networks.length ? `<div><strong>Networks:</strong> ${esc(dk.networks.join(', '))}</div>` : ''}
-          </div>`
-        : '';
-      const restartBtn = (dk && node.id !== 'aaron-core')
-        ? `<button class="btn btn-amber" style="padding:5px 10px;font-size:12px;" onclick="restartFromTopology('${esc(dk.id)}')">Restart Container</button>`
-        : '';
-      const appsHtml = (node && Array.isArray(node.apps) && node.apps.length)
-        ? `<div style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border);">
-            <strong>Aplikasi Terdaftar (${node.apps.length}):</strong>
-            <div style="display:grid; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:6px; margin-top:6px;">
-              ${node.apps.map(a => `<div style="display:flex; align-items:center; justify-content:space-between; gap:6px; padding:5px 8px; border-radius:6px; background:rgba(15,23,42,0.65); border:1px solid var(--border); font-size:12px;">
-                <span>${statusPill(a.status)} <b>${esc(a.name)}</b></span>
-                ${a.public_domain ? `<a href="https://${esc(a.public_domain)}" target="_blank" style="color:#38bdf8; text-decoration:none; font-size:11px;">↗</a>` : ''}
-              </div>`).join('')}
-            </div>
-          </div>`
-        : '';
-      box.innerHTML = `
-        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:8px;">
-          ${statusPill(node?.status, svc?.latency_ms)}
-          ${locDom ? `<a class="btn" href="http://${esc(locDom)}" target="_blank">${esc(locDom)}</a>` : ''}
-          ${pubDom ? `<a class="btn btn-primary" href="https://${esc(pubDom)}" target="_blank">${esc(pubDom)}</a>` : ''}
-          ${restartBtn}
-        </div>
-        <div style="margin-bottom:6px; color:var(--text);">${esc(svc?.description || node?.sub || '')}</div>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:12px;">
-          <div><strong>Masuk (${inc.length}):</strong><br>${inc.map(e => `• ${esc(e.from)} → <code>${esc(e.label)}</code>`).join('<br>') || '-'}</div>
-          <div><strong>Keluar (${out.length}):</strong><br>${out.map(e => `• <code>${esc(e.label)}</code> → ${esc(e.to)}`).join('<br>') || '-'}</div>
-        </div>${dockerHtml}${appsHtml}`;
-    }
-    function toggleAnts() {
-      state.antsPaused = !state.antsPaused;
-      document.getElementById('btnToggleAnts').textContent = state.antsPaused ? 'Jalankan Garis Semut' : 'Jeda Garis Semut';
-      renderTopology();
-    }
-
-    // Overview, Services & Routing
-    async function loadOverviewAndTopology() {
-      const [ovRes, topoRes, svcRes] = await Promise.all([
-        fetch('/api/overview', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()),
-        fetch('/api/topology?mode=' + encodeURIComponent(state.topoMode), { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json()),
-        fetch('/api/services', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.json())
-      ]);
-      state.topology = topoRes; state.services = svcRes.services || [];
-      updateTopoBadge();
-      const mqttSt = ovRes.summary.mqtt_status || {};
-      const pm = document.getElementById('pillMqtt');
-      pm.textContent = mqttSt.connected ? `MQTT: ONLINE (${mqttSt.messages_per_min}/m)` : 'MQTT: STANDBY';
-      pm.className = 'pill ' + (mqttSt.connected ? 'pill-ok' : 'pill-warn');
-
-      document.getElementById('kpiServices').textContent = `${ovRes.summary.online_services} / ${ovRes.summary.total_services}`;
-      document.getElementById('kpiServicesSub').textContent = `Control DB: ${ovRes.control_plane_db}`;
-      document.getElementById('kpiApps').textContent = ovRes.summary.web_apps_count;
-      document.getElementById('kpiMqttTotal').textContent = (ovRes.summary.mqtt_db_stats?.total_logs ?? 0).toLocaleString('id-ID');
-      document.getElementById('kpiMqttRate').textContent = `${mqttSt.messages_per_min || 0} msg/menit`;
-      document.getElementById('kpiRules').textContent = `${ovRes.summary.rules_count ?? 0} Rule`;
-
-      document.getElementById('recentEventsList').innerHTML = (ovRes.recent_events || []).map(e =>
-        `<div style="padding:5px 0; border-bottom:1px solid var(--border);">
-          <span class="pill ${e.level === 'action' ? 'pill-purple' : e.level === 'error' ? 'pill-bad' : e.level === 'warn' ? 'pill-warn' : 'pill-blue'}">${esc(e.source)}</span>
-          <span style="margin-left:6px;">${esc(e.message)}</span>
-          <span style="float:right; color:var(--dim); font-size:11px;">${fmtTime(e.created_at)}</span>
-        </div>`
-      ).join('') || '<div style="color:var(--muted)">Belum ada event.</div>';
-
-      renderTopology(); renderServicesTable();
-    }
-
-    function renderServicesTable() {
-      const cat = document.getElementById('filterCategory').value;
-      const rows = state.services.filter(s => cat === 'all' || s.category === cat);
-      document.getElementById('servicesTbody').innerHTML = rows.map(s => `
-        <tr>
-          <td><strong>${esc(s.name)}</strong><div style="font-size:11px;color:var(--muted)">${esc(s.description)}</div></td>
-          <td><span class="pill pill-purple">${esc(s.category)}</span></td>
-          <td>${statusPill(s.status, s.latency_ms)}</td>
-          <td>${s.local_domain ? `<a href="http://${esc(s.local_domain)}" target="_blank">${esc(s.local_domain)}</a>` : '-'}</td>
-          <td>${s.public_domain ? `<a href="https://${esc(s.public_domain)}" target="_blank">${esc(s.public_domain)}</a>` : '-'}</td>
-          <td><code>${esc(s.internal_url || '-')}</code></td>
-          <td style="white-space:nowrap;">
-            ${s.category === 'web-app' ? `<button class="btn btn-emerald" onclick="syncRoute('${esc(s.slug)}')">Sync Route</button> ` : ''}
-            ${s.slug !== 'aaron-core' ? `<button class="btn btn-rose" onclick="deleteService('${esc(s.slug)}')">Hapus</button>` : '<span class="pill pill-blue">CORE</span>'}
-          </td>
-        </tr>`).join('');
-    }
-
-    async function probeServices() {
-      showToast('Memindai kesehatan semua layanan...');
-      await fetch('/api/services/probe', { method: 'POST' });
-      await loadOverviewAndTopology();
-      showToast('Health check selesai!');
-    }
-    async function saveService(ev) {
-      ev.preventDefault();
-      const payload = {
-        slug: document.getElementById('svcSlug').value, name: document.getElementById('svcName').value,
-        category: document.getElementById('svcCategory').value, internal_url: document.getElementById('svcInternal').value,
-        local_domain: document.getElementById('svcLocal').value, public_domain: document.getElementById('svcPublic').value,
-        port: document.getElementById('svcPort').value ? Number(document.getElementById('svcPort').value) : null,
-        managed_by: document.getElementById('svcManaged').value, description: document.getElementById('svcDesc').value,
-        auto_route: document.getElementById('svcAutoRoute').checked
-      };
-      const res = await apiFetch('/api/services', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      if (!res.ok) { showToast('Gagal menyimpan layanan'); return; }
-      ev.target.reset();
-      showToast('Aplikasi tersimpan & routing disinkronkan!');
-      await loadOverviewAndTopology();
-    }
-    async function syncRoute(slug) {
-      showToast(`Menyinkronkan ${slug} (Nginx + CoreDNS + Cloudflare)...`);
-      const res = await apiFetch('/api/routing/sync/' + encodeURIComponent(slug), { method: 'POST' });
-      const d = await res.json();
-      if (!res.ok) { showToast(d.detail || `Gagal sync route ${slug}`); return; }
-      const healedTxt = (d.auto_healed && d.auto_healed.length) ? ` | Auto-fix: ${d.auto_healed.join(', ')}` : '';
-      showToast(`Routing ${slug}: Nginx=${d.nginx}, DNS=${d.dns}, File=${d.cloudflare}, CF=${d.cloudflare_live || '-'}${healedTxt}`);
-      loadOverviewAndTopology();
-    }
-    async function deleteService(slug) {
-      if (!confirm(`Hapus layanan "${slug}"?`)) return;
-      await apiFetch('/api/services/' + encodeURIComponent(slug) + '?remove_routes=true', { method: 'DELETE' });
-      showToast('Layanan & route dihapus.');
-      await loadOverviewAndTopology();
-    }
-
-    // Databases, SQL Runner & PSM Migration
-    async function loadDatabases() {
-      const data = await fetch('/api/databases').then(r => r.json());
-      state.databases = data;
-      const pg = data.postgresql || {}, my = data.mysql || {}, rd = data.redis || {}, sq = data.sqlite_legacy || {};
-      const onlineCount = [pg, my, rd, sq].filter(x => x.status === 'online').length;
-      document.getElementById('kpiDbs').textContent = `${onlineCount} / 4 Online`;
-
-      document.getElementById('dbEnginesGrid').innerHTML = `
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">PostgreSQL 16 (${esc(pg.host || 'postgres:5432')})</div>
-            <div style="display:flex; gap:6px; align-items:center;">${statusPill(pg.status)} <button class="btn btn-emerald" onclick="triggerDbBackup('postgresql')">Backup .sql.gz</button></div>
-          </div>
-          <div class="table-wrap"><table>
-            <thead><tr><th>Database</th><th>Ukuran</th><th>Koneksi</th><th>Aksi</th></tr></thead>
-            <tbody>${(pg.databases || []).map(d => `<tr><td><code>${esc(d.name)}</code></td><td>${fmtBytes(d.size_bytes)}</td><td>${d.connections}</td><td><button class="btn" onclick="inspectTables('postgresql','${esc(d.name)}')">Tabel</button></td></tr>`).join('') || '<tr><td colspan="4" style="color:var(--muted)">Offline</td></tr>'}</tbody>
-          </table></div>
-        </div>
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">MySQL 8.4 (${esc(my.host || 'mysql:3306')})</div>
-            <div style="display:flex; gap:6px; align-items:center;">${statusPill(my.status)} <button class="btn btn-emerald" onclick="triggerDbBackup('mysql')">Backup .sql.gz</button></div>
-          </div>
-          <div class="table-wrap"><table>
-            <thead><tr><th>Database</th><th>Tabel</th><th>Ukuran</th><th>Aksi</th></tr></thead>
-            <tbody>${(my.databases || []).map(d => `<tr><td><code>${esc(d.name)}</code></td><td>${d.table_count ?? 0}</td><td>${fmtBytes(d.size_bytes)}</td><td><button class="btn" onclick="inspectTables('mysql','${esc(d.name)}')">Tabel</button></td></tr>`).join('') || '<tr><td colspan="4" style="color:var(--muted)">Offline</td></tr>'}</tbody>
-          </table></div>
-        </div>
-        <div class="card">
-          <div class="card-header"><div class="card-title">Redis 7 (${esc(rd.host || 'redis:6379')})</div>${statusPill(rd.status)}</div>
-          <div style="font-size:12.5px;color:var(--muted);">${rd.status === 'online' ? `${esc(rd.version)} • Mem: <strong>${esc(rd.used_memory_human)}</strong> • Clients: <strong>${rd.connected_clients}</strong> • Keys: <strong>${rd.db0_keys}</strong>` : esc(rd.error || 'Offline')}</div>
-        </div>
-        <div class="card">
-          <div class="card-header"><div class="card-title">Legacy SQLite (<code>psm.db</code>)</div>${statusPill(sq.status)}</div>
-          <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;">${sq.status === 'online' ? `Ukuran: <strong>${fmtBytes(sq.size_bytes)}</strong> • Tabel: <strong>${sq.table_count}</strong>` : 'Tidak ditemukan'}</div>
-          ${sq.status === 'online' ? `<div style="display:flex; gap:6px;"><button class="btn" onclick="inspectTables('sqlite','psm.db')">Lihat Tabel</button><button class="btn btn-purple" onclick="migratePsm()">Migrasi ke Aaron Core</button></div>` : ''}
-        </div>`;
-    }
-
-    async function inspectTables(engine, dbName) {
-      document.getElementById('dbInspectLabel').textContent = `${engine} / ${dbName}`;
-      document.getElementById('sqlEngine').value = engine;
-      document.getElementById('sqlDbName').value = dbName;
-      const res = await fetch(`/api/databases/${engine}/${encodeURIComponent(dbName)}/tables`);
-      const data = await res.json();
-      document.getElementById('dbTablesTbody').innerHTML = (data.tables || []).map(t => `<tr><td><code>${esc(t.table_name)}</code></td><td>${t.rows != null ? t.rows + ' rows' : fmtBytes(t.size_bytes)}</td></tr>`).join('') || '<tr><td colspan="2">Kosong</td></tr>';
-    }
-    async function runSqlQuery() {
-      const payload = {
-        engine: document.getElementById('sqlEngine').value,
-        database_name: document.getElementById('sqlDbName').value.trim(),
-        sql: document.getElementById('sqlInput').value
-      };
-      const res = await apiFetch('/api/databases/query', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      const data = await res.json();
-      const wrap = document.getElementById('sqlResultWrap');
-      if (!res.ok) { wrap.innerHTML = `<div class="pill pill-bad">${esc(data.detail || 'Query error')}</div>`; return; }
-      const cols = data.columns || [];
-      wrap.innerHTML = `<table><thead><tr>${cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${(data.rows || []).map(r => `<tr>${cols.map(c => `<td>${esc(r[c])}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
-    }
-    async function createDatabase(ev) {
-      ev.preventDefault();
-      const res = await apiFetch('/api/databases/create', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ engine: document.getElementById('newDbEngine').value, database_name: document.getElementById('newDbName').value })
-      });
-      const d = await res.json();
-      if (!res.ok) { showToast('Error: ' + (d.detail || 'Gagal')); return; }
-      ev.target.reset(); showToast('Database berhasil dibuat!'); await loadDatabases();
-    }
-    async function triggerDbBackup(engine) {
-      showToast(`Membuat backup ${engine} (.sql.gz)...`);
-      const res = await apiFetch('/api/databases/backup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ engine }) });
-      const d = await res.json();
-      showToast(`Backup ${d.database} (${d.method}, ${fmtBytes(d.size_bytes)}) selesai!`);
-      await loadStorage();
-    }
-    async function migratePsm() {
-      const res = await apiFetch('/api/databases/migrate-psm', { method: 'POST' });
-      const d = await res.json();
-      showToast(`Migrasi psm.db: ${d.imported_projects} project baru diimpor.`);
-      await loadOverviewAndTopology();
-    }
-
-    // Storage
-    async function loadStorage() {
-      const [st, bk] = await Promise.all([fetch('/api/storage').then(r => r.json()), fetch('/api/storage/backups').then(r => r.json())]);
-      state.storage = st;
-      const s3 = st.s3 || {}, loc = st.local || {};
-      document.getElementById('kpiStorageSub').textContent = s3.status === 'online' ? `${(s3.buckets || []).length} S3 bucket (${fmtBytes(s3.total_size_bytes)})` : `Lokal: ${loc.file_count || 0} file`;
-      document.getElementById('s3BucketsTbody').innerHTML = (s3.buckets || []).map(b => `<tr><td><code>${esc(b.name)}</code></td><td>${b.object_count}</td><td>${fmtBytes(b.size_bytes)}</td><td><button class="btn" onclick="browseBucket('${esc(b.name)}')">Buka</button></td></tr>`).join('') || `<tr><td colspan="4" style="color:var(--muted)">MinIO S3 (${esc(s3.status || 'offline')})</td></tr>`;
-      document.getElementById('storageFilesTbody').innerHTML = (loc.files || []).map(f => `<tr><td><code>${esc(f.path)}</code></td><td>${fmtBytes(f.size_bytes)}</td><td>${fmtTime(f.modified_at)}</td></tr>`).join('') || '<tr><td colspan="3">Kosong</td></tr>';
-      document.getElementById('backupsTbody').innerHTML = (bk.backups || []).map(b => `<tr><td>${fmtTime(b.created_at)}</td><td><span class="pill pill-blue">${esc(b.backup_type)}</span></td><td>${esc(b.target_name)}</td><td><code>${esc(b.bucket_name)}</code></td><td><code>${esc(b.object_key)}</code></td><td>${fmtBytes(b.size_bytes)}</td><td>${esc(b.notes)}</td></tr>`).join('') || '<tr><td colspan="7" style="color:var(--muted)">Belum ada backup.</td></tr>';
-    }
-    async function browseBucket(bucket) {
-      document.getElementById('bucketViewTitle').textContent = 'S3 Bucket: ' + bucket;
-      const res = await fetch('/api/storage/buckets/' + encodeURIComponent(bucket));
-      const d = await res.json();
-      document.getElementById('storageFilesTbody').innerHTML = (d.objects || []).map(o => `<tr><td><code>${esc(o.key)}</code></td><td>${fmtBytes(o.size_bytes)}</td><td>${fmtTime(o.last_modified)}</td></tr>`).join('') || '<tr><td colspan="3">Kosong</td></tr>';
-    }
-    async function uploadFile(ev) {
-      ev.preventDefault();
-      const fd = new FormData();
-      fd.append('bucket', document.getElementById('uploadBucket').value);
-      fd.append('file', document.getElementById('uploadFileInput').files[0]);
-      const res = await apiFetch('/api/storage/upload', { method: 'POST', body: fd });
-      const d = await res.json();
-      if (!res.ok) { showToast('Upload gagal: ' + (d.detail || '')); return; }
-      showToast(`File ${d.key} diupload ke ${d.bucket}!`); await loadStorage();
-    }
-    async function triggerBackup() {
-      const res = await apiFetch('/api/storage/backup', { method: 'POST' });
-      const d = await res.json();
-      showToast(`Snapshot config selesai (${fmtBytes(d.size_bytes)})!`); await loadStorage();
-    }
-
-    // MQTT
-    let mqttDebounce;
-    function debounceMqtt() { clearTimeout(mqttDebounce); mqttDebounce = setTimeout(loadMqttLogs, 300); }
-    async function loadMqttLogs() {
-      const qs = new URLSearchParams({ group: document.getElementById('mqttGroupFilter').value, limit: '100' });
-      const t = document.getElementById('mqttTopicSearch').value.trim(), dv = document.getElementById('mqttDeviceSearch').value.trim();
-      if (t) qs.set('topic', t); if (dv) qs.set('device', dv);
-      const data = await fetch('/api/mqtt/logs?' + qs.toString()).then(r => r.json());
-      document.getElementById('mqttLogsTbody').innerHTML = (data.logs || []).map(l => `<tr>
-        <td style="white-space:nowrap;">${fmtTime(l.received_at)}</td>
-        <td><span class="pill ${l.source_group === 'eternal' ? 'pill-ok' : l.source_group === 'pt' ? 'pill-warn' : 'pill-purple'}">${esc(l.source_group)}</span></td>
-        <td><code>${esc(l.device_id)}</code></td><td>${esc(l.event_type)}</td><td><code>${esc(l.topic)}</code></td>
-        <td><div class="payload-box">${esc(l.payload_json ? JSON.stringify(l.payload_json) : l.payload_raw)}</div></td></tr>`).join('') || '<tr><td colspan="6" style="color:var(--muted)">Belum ada log MQTT.</td></tr>';
-    }
-    async function publishMqtt(ev) {
-      ev.preventDefault();
-      let payload = document.getElementById('pubPayload').value;
-      try { payload = JSON.parse(payload); } catch {}
-      const res = await apiFetch('/api/mqtt/publish', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ topic: document.getElementById('pubTopic').value, payload }) });
-      const d = await res.json();
-      showToast(d.published ? `Terkirim ke ${d.topic}!` : `Tercatat di Aaron History`);
-      await Promise.all([loadMqttLogs(), loadOverviewAndTopology()]);
-    }
-    async function pruneMqttLogs() {
-      const res = await apiFetch('/api/mqtt/prune?days=30', { method: 'POST' });
-      const d = await res.json();
-      showToast(`Pruning selesai: ${d.deleted_rows} log lama dihapus.`); await loadMqttLogs();
-    }
-
-    // Docker (Tahap 2)
-    async function loadDocker() {
-      const d = await fetch('/api/docker/containers').then(r => r.json());
-      document.getElementById('dockerStatusMsg').textContent = d.status === 'online' ? `Total: ${d.total} container (${d.running} running)` : `Docker Engine tidak tersedia: ${d.error || ''}`;
-      document.getElementById('dockerTbody').innerHTML = (d.containers || []).map(c => `<tr>
-        <td><strong>${esc(c.name)}</strong><div style="font-size:11px;color:var(--muted)">${esc(c.image)}</div></td>
-        <td>${statusPill(c.state)}</td><td>${esc(c.status)}</td><td><code>${esc(c.ports || '-')}</code></td>
-        <td style="white-space:nowrap;">
-          <button class="btn" onclick="viewDockerLogs('${esc(c.name)}')">Logs</button>
-          <button class="btn btn-amber" onclick="dockerAct('${esc(c.name)}','restart')">Restart</button>
-          ${c.state === 'running' ? `<button class="btn btn-rose" onclick="dockerAct('${esc(c.name)}','stop')">Stop</button>` : `<button class="btn btn-emerald" onclick="dockerAct('${esc(c.name)}','start')">Start</button>`}
-        </td></tr>`).join('') || '<tr><td colspan="5" style="color:var(--muted)">Mount /var/run/docker.sock untuk mengaktifkan kontrol Docker.</td></tr>';
-    }
-    async function dockerAct(cid, action) {
-      await apiFetch(`/api/docker/containers/${encodeURIComponent(cid)}/${action}`, { method: 'POST' });
-      showToast(`Container ${cid} -> ${action}`); await loadDocker();
-    }
-    async function viewDockerLogs(cid) {
-      document.getElementById('dockerLogName').textContent = cid;
-      const res = await fetch(`/api/docker/containers/${encodeURIComponent(cid)}/logs?tail=100`);
-      const d = await res.json();
-      document.getElementById('dockerLogsBox').textContent = (d.lines || []).join('\n') || '(Kosong)';
-    }
-
-    // Aaron Brain Rules & Notifications (Tahap 1 & 3)
-    async function loadRules() {
-      const d = await fetch('/api/rules').then(r => r.json());
-      document.getElementById('rulesTbody').innerHTML = (d.rules || []).map(r => `<tr>
-        <td><strong>${esc(r.name)}</strong><div style="font-size:11px;color:var(--muted)">group=${esc(r.source_group)} ${r.topic_contains ? `• topic~${esc(r.topic_contains)}` : ''}</div></td>
-        <td><code>${esc(r.field_name)} ${esc(r.operator)} ${esc(r.threshold)}</code></td>
-        <td>${r.action_notify ? '<span class="pill pill-blue">Alert</span>' : ''} ${r.action_mqtt_topic ? `<code>${esc(r.action_mqtt_topic)}</code>` : ''}</td>
-        <td>${r.trigger_count || 0}x</td>
-        <td>${r.is_enabled ? '<span class="pill pill-ok">ON</span>' : '<span class="pill">OFF</span>'}</td>
-        <td style="white-space:nowrap;">
-          <button class="btn" onclick="toggleRule(${r.id})">Toggle</button>
-          <button class="btn btn-rose" onclick="deleteRule(${r.id})">Hapus</button>
-        </td></tr>`).join('') || '<tr><td colspan="6">Belum ada rule.</td></tr>';
-    }
-    async function createRule(ev) {
-      ev.preventDefault();
-      const payload = {
-        name: document.getElementById('rName').value, source_group: document.getElementById('rGroup').value,
-        topic_contains: document.getElementById('rTopic').value, field_name: document.getElementById('rField').value,
-        operator: document.getElementById('rOp').value, threshold: document.getElementById('rVal').value,
-        action_mqtt_topic: document.getElementById('rActTopic').value, action_mqtt_payload: document.getElementById('rActPay').value,
-        cooldown_sec: Number(document.getElementById('rCd').value || 300), action_notify: true
-      };
-      await apiFetch('/api/rules', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      ev.target.reset(); showToast('Rule baru ditambahkan ke Aaron Brain!'); await loadRules(); await loadOverviewAndTopology();
-    }
-    async function toggleRule(id) { await apiFetch(`/api/rules/${id}/toggle`, { method: 'POST' }); await loadRules(); }
-    async function deleteRule(id) { await apiFetch(`/api/rules/${id}`, { method: 'DELETE' }); await loadRules(); }
-
-    async function loadNotifConfig() {
-      const res = await fetch('/api/notifications/config');
-      if (!res.ok) return;
-      const c = await res.json();
-      document.getElementById('nfEnabled').checked = Boolean(c.enabled);
-      document.getElementById('nfDiscord').value = c.discord_webhook_url || '';
-      document.getElementById('nfTgToken').value = c.telegram_bot_token || '';
-      document.getElementById('nfTgChat').value = c.telegram_chat_id || '';
-    }
-
-    let dnsCache = { public_routes: [], local_hosts: [], domain: 'homelabfa.online', cloudflare_api_configured: false };
-
-    async function loadDnsRoutes() {
-      try {
-        const res = await fetch('/api/dns/routes');
-        dnsCache = await res.json();
-        document.getElementById('dnsDomainLabel').textContent = dnsCache.domain || 'homelabfa.online';
-        const badge = document.getElementById('dnsCfBadge');
-        badge.textContent = dnsCache.cloudflare_api_configured ? 'CF API: Siap' : 'CF API: Token Belum Diset';
-        badge.className = 'pill ' + (dnsCache.cloudflare_api_configured ? 'pill-ok' : 'pill-warn');
-        renderDnsRoutes();
-      } catch (e) {
-        showToast('Gagal memuat daftar DNS.');
-      }
-    }
-
-    function renderDnsRoutes() {
-      const q = (document.getElementById('dnsSearch')?.value || '').trim().toLowerCase();
-      const pub = (dnsCache.public_routes || []).filter(r =>
-        !q || r.hostname.toLowerCase().includes(q) || r.service.toLowerCase().includes(q) || (r.note || '').toLowerCase().includes(q)
-      );
-      const body = document.getElementById('dnsPublicBody');
-      if (!pub.length) {
-        body.innerHTML = '<tr><td colspan="5" style="color:var(--muted);">Belum ada rute DNS yang cocok.</td></tr>';
-      } else {
-        body.innerHTML = pub.map(r => `
-          <tr>
-            <td><a href="${esc(r.url)}" target="_blank" rel="noopener" style="color:#38bdf8;font-weight:600;text-decoration:none;">${esc(r.hostname)} &#8599;</a></td>
-            <td><code>${esc(r.service)}</code></td>
-            <td><span class="pill ${r.otp_recommended ? 'pill-warn' : 'pill-ok'}">${r.otp_recommended ? 'OTP Disarankan' : 'Publik'}</span></td>
-            <td style="color:var(--muted);font-size:12px;">${esc(r.note || '-')}</td>
-            <td style="white-space:nowrap;">
-              <button class="btn btn-primary" style="padding:4px 8px;font-size:11px;margin-right:4px;" onclick="editDnsRoute('${esc(r.hostname)}')">Edit</button>
-              <button class="btn btn-rose" style="padding:4px 8px;font-size:11px;" onclick="deleteDnsRoute('${esc(r.hostname)}')">Hapus</button>
-            </td>
-          </tr>`).join('');
-      }
-
-      const loc = (dnsCache.local_hosts || []).filter(h =>
-        !q || h.hostname.toLowerCase().includes(q) || h.ip.toLowerCase().includes(q)
-      );
-      document.getElementById('dnsLocalCount').textContent = `${loc.length} host`;
-      document.getElementById('dnsLocalBody').innerHTML = loc.length
-        ? loc.map(h => `<tr><td><a href="${esc(h.url)}" target="_blank" rel="noopener" style="color:#a78bfa;text-decoration:none;">${esc(h.hostname)}</a></td><td><code>${esc(h.ip)}</code></td></tr>`).join('')
-        : '<tr><td colspan="2" style="color:var(--muted);">Tidak ada host lokal.</td></tr>';
-    }
-
-    function editDnsRoute(host) {
-      const item = (dnsCache.public_routes || []).find(r => r.hostname === host);
-      if (!item) return;
-      const domain = (dnsCache.domain || 'homelabfa.online').toLowerCase();
-      const sub = host === domain ? '@' : (host.endsWith('.' + domain) ? host.slice(0, -(domain.length + 1)) : host);
-      document.getElementById('dnsOldHostname').value = host;
-      document.getElementById('dnsSubdomain').value = sub;
-      document.getElementById('dnsService').value = item.service || '';
-      document.getElementById('dnsLocalDomain').value = '';
-      document.getElementById('dnsNote').value = item.note || '';
-      document.getElementById('dnsFormTitle').textContent = `Edit DNS: ${host}`;
-      document.getElementById('btnDnsSubmit').textContent = 'Update DNS Route';
-      document.getElementById('btnDnsCancelEdit').style.display = 'inline-block';
-      document.getElementById('dnsForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }
-
-    function cancelEditDns() {
-      document.getElementById('dnsOldHostname').value = '';
-      document.getElementById('dnsForm').reset();
-      document.getElementById('dnsSyncLocal').checked = true;
-      document.getElementById('dnsFormTitle').textContent = 'Tambah / Update DNS Project Baru';
-      document.getElementById('btnDnsSubmit').textContent = 'Simpan DNS Route';
-      document.getElementById('btnDnsCancelEdit').style.display = 'none';
-    }
-
-    async function saveDnsRoute(ev) {
-      ev.preventDefault();
-      const oldHost = document.getElementById('dnsOldHostname').value.trim();
-      const payload = {
-        subdomain: document.getElementById('dnsSubdomain').value.trim(),
-        service: document.getElementById('dnsService').value.trim(),
-        local_domain: document.getElementById('dnsLocalDomain').value.trim(),
-        note: document.getElementById('dnsNote').value.trim(),
-        sync_local: document.getElementById('dnsSyncLocal').checked,
-        sync_cloudflare: document.getElementById('dnsSyncCf').checked,
-      };
-      const url = oldHost ? `/api/dns/routes/${encodeURIComponent(oldHost)}` : '/api/dns/routes';
-      const method = oldHost ? 'PUT' : 'POST';
-      const res = await fetch(url, {
-        method, headers: {'Content-Type':'application/json'}, body: JSON.stringify(payload)
-      });
-      const data = await res.json();
-      if (!res.ok) { showToast(data.detail || 'Gagal menyimpan DNS route.'); return; }
-      showToast(`DNS ${data.action}: ${data.hostname}`);
-      cancelEditDns();
-      loadDnsRoutes();
-    }
-
-    async function deleteDnsRoute(host) {
-      if (!confirm(`Hapus DNS route ${host} dari routes.json?`)) return;
-      const res = await fetch(`/api/dns/routes/${encodeURIComponent(host)}`, { method: 'DELETE' });
-      const data = await res.json();
-      if (!res.ok) { showToast(data.detail || 'Gagal menghapus route.'); return; }
-      showToast(`Dihapus: ${host}`);
-      loadDnsRoutes();
-    }
-
-    async function cleanupAndSyncCf() {
-      if (!confirm('Hapus semua DNS record lama (.homelabfa.com / .homelab.com / duplikat tunnel) di Cloudflare lalu sync ulang sesuai routes.json?')) return;
-      showToast('Merapikan DNS lama & sync ke Cloudflare...');
-      const res = await fetch('/api/dns/sync?clean=true', { method: 'POST' });
-      const data = await res.json();
-      if (!res.ok) { showToast(data.detail || 'Rapikan DNS gagal.'); return; }
-      showToast(`Selesai! Dihapus lama:${data.cleaned_stale || 0}, Total:${data.total_hostnames} (new:${data.created}, upd:${data.updated})`);
-      loadDnsRoutes();
-    }
-
-    async function syncCloudflareDns() {
-      showToast('Menyinkronkan ke Cloudflare API...');
-      const res = await fetch('/api/dns/sync', { method: 'POST' });
-      const data = await res.json();
-      if (!res.ok) { showToast(data.detail || 'Sync Cloudflare gagal.'); return; }
-      showToast(`Sync OK: ${data.total_hostnames} host (new:${data.created}, upd:${data.updated})`);
-      loadDnsRoutes();
-    }
-    async function saveNotifConfig(ev) {
-      ev.preventDefault();
-      const payload = {
-        enabled: document.getElementById('nfEnabled').checked,
-        discord_webhook_url: document.getElementById('nfDiscord').value.trim(),
-        telegram_bot_token: document.getElementById('nfTgToken').value.trim(),
-        telegram_chat_id: document.getElementById('nfTgChat').value.trim()
-      };
-      await apiFetch('/api/notifications/config', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-      showToast('Pengaturan notifikasi Discord/Telegram disimpan!');
-    }
-    async function testNotification() {
-      const res = await apiFetch('/api/notifications/test', { method: 'POST' });
-      const d = await res.json();
-      showToast(`Test Alert: Discord=${d.channels?.discord}, Telegram=${d.channels?.telegram}`);
-    }
-
     async function refreshAll(toast = false) {
       const ok = await checkAuth();
       if (!ok) return;
-      await Promise.all([loadOverviewAndTopology(), loadDatabases(), loadStorage(), loadMqttLogs()]);
-      if (toast) showToast('Semua data Aaron Core v2.0 diperbarui.');
+      await Promise.all([
+        loadOverviewAndTopology(),
+        loadDatabases(),
+        loadStorage(),
+        loadMqttLogs(),
+        loadProjectsList(),
+      ]);
+      if (toast) showToast('Semua data Aaron Core v3.0 diperbarui.');
     }
 
     (async () => {

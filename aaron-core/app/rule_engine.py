@@ -2,12 +2,17 @@ import asyncio
 import json
 import logging
 import time
-from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from collections import deque
+from datetime import datetime, timedelta, timezone
+from typing import Any, Deque, Dict, List, Optional
+
+import httpx
 
 from .realtime import realtime_hub
 
 logger = logging.getLogger("aaron.rules")
+
+_WIB_TZ = timezone(timedelta(hours=7))
 
 
 def _extract_field(payload: Any, field_path: str) -> Any:
@@ -48,19 +53,45 @@ def _compare(actual: Any, op: str, threshold_str: str) -> bool:
     return False
 
 
+def is_in_quiet_hours(quiet_hours: str, now_dt: Optional[datetime] = None) -> bool:
+    """Check if current WIB time falls inside 'HH:MM-HH:MM' quiet window (supports overnight e.g. 23:00-06:00)."""
+    spec = (quiet_hours or "").strip()
+    if not spec or "-" not in spec:
+        return False
+    try:
+        start_s, end_s = spec.split("-", 1)
+        sh, sm = [int(x) for x in start_s.strip().split(":", 1)]
+        eh, em = [int(x) for x in end_s.strip().split(":", 1)]
+        now = now_dt or datetime.now(_WIB_TZ)
+        cur_m = now.hour * 60 + now.minute
+        start_m = sh * 60 + sm
+        end_m = eh * 60 + em
+        if start_m == end_m:
+            return False
+        if start_m < end_m:
+            return start_m <= cur_m < end_m
+        return cur_m >= start_m or cur_m < end_m
+    except Exception:
+        return False
+
+
 class AaronRuleEngine:
-    """Lightweight If-This-Then-That Rule Engine ('Aaron Brain') for IoT & Homelab events."""
+    """Aaron Brain v3.0 — Multi-source Rule Engine (MQTT, Prometheus Metrics, Self-Healing Restart & Webhooks)."""
 
     def __init__(self, db_manager, notifier) -> None:
         self.db = db_manager
         self.notifier = notifier
         self._last_fired: Dict[int, float] = {}
+        self._restart_history: Dict[str, Deque[float]] = {}
         self._mqtt_publisher = None
+        self._docker_manager = None
         self._loop: Optional[asyncio.AbstractEventLoop] = None
 
-    def bind(self, mqtt_publisher, loop: Optional[asyncio.AbstractEventLoop] = None) -> None:
+    def bind(self, mqtt_publisher, loop: Optional[asyncio.AbstractEventLoop] = None, docker_manager=None) -> None:
         self._mqtt_publisher = mqtt_publisher
         self._loop = loop
+        if docker_manager is not None:
+            self._docker_manager = docker_manager
 
     def list_rules(self) -> List[Dict[str, Any]]:
         return self.db.query_all(
@@ -70,6 +101,9 @@ class AaronRuleEngine:
 
     def create_rule(self, payload: Dict[str, Any]) -> Dict[str, Any]:
         name = str(payload["name"]).strip()
+        trigger_type = str(payload.get("trigger_type", "mqtt")).strip().lower()
+        if trigger_type not in ("mqtt", "metric", "service"):
+            trigger_type = "mqtt"
         source_group = str(payload.get("source_group", "all")).strip()
         topic_contains = str(payload.get("topic_contains", "")).strip()
         field_name = str(payload["field_name"]).strip()
@@ -78,6 +112,11 @@ class AaronRuleEngine:
         action_notify = bool(payload.get("action_notify", True))
         action_mqtt_topic = str(payload.get("action_mqtt_topic", "")).strip()
         action_mqtt_payload = str(payload.get("action_mqtt_payload", "")).strip()
+        action_webhook_url = str(payload.get("action_webhook_url", "")).strip()
+        action_restart_container = str(payload.get("action_restart_container", "")).strip()
+        if action_restart_container == "aaron-core":
+            raise ValueError("Self-healing restart tidak diizinkan untuk container 'aaron-core'.")
+        quiet_hours = str(payload.get("quiet_hours", "")).strip()
         cooldown_sec = max(5, int(payload.get("cooldown_sec", 300)))
         is_enabled = bool(payload.get("is_enabled", True))
 
@@ -85,9 +124,12 @@ class AaronRuleEngine:
         self.db.execute(
             """
             INSERT INTO aaron_rules
-            (name, source_group, topic_contains, field_name, operator, threshold, action_notify, action_mqtt_topic, action_mqtt_payload, cooldown_sec, is_enabled)
-            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            (name, trigger_type, source_group, topic_contains, field_name, operator, threshold,
+             action_notify, action_mqtt_topic, action_mqtt_payload, action_webhook_url, action_restart_container,
+             quiet_hours, cooldown_sec, is_enabled)
+            VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
             ON CONFLICT (name) DO UPDATE SET
+                trigger_type = EXCLUDED.trigger_type,
                 source_group = EXCLUDED.source_group,
                 topic_contains = EXCLUDED.topic_contains,
                 field_name = EXCLUDED.field_name,
@@ -96,14 +138,20 @@ class AaronRuleEngine:
                 action_notify = EXCLUDED.action_notify,
                 action_mqtt_topic = EXCLUDED.action_mqtt_topic,
                 action_mqtt_payload = EXCLUDED.action_mqtt_payload,
+                action_webhook_url = EXCLUDED.action_webhook_url,
+                action_restart_container = EXCLUDED.action_restart_container,
+                quiet_hours = EXCLUDED.quiet_hours,
                 cooldown_sec = EXCLUDED.cooldown_sec,
                 is_enabled = EXCLUDED.is_enabled
             """,
             """
             INSERT INTO aaron_rules
-            (name, source_group, topic_contains, field_name, operator, threshold, action_notify, action_mqtt_topic, action_mqtt_payload, cooldown_sec, is_enabled)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?)
+            (name, trigger_type, source_group, topic_contains, field_name, operator, threshold,
+             action_notify, action_mqtt_topic, action_mqtt_payload, action_webhook_url, action_restart_container,
+             quiet_hours, cooldown_sec, is_enabled)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT (name) DO UPDATE SET
+                trigger_type = excluded.trigger_type,
                 source_group = excluded.source_group,
                 topic_contains = excluded.topic_contains,
                 field_name = excluded.field_name,
@@ -112,17 +160,26 @@ class AaronRuleEngine:
                 action_notify = excluded.action_notify,
                 action_mqtt_topic = excluded.action_mqtt_topic,
                 action_mqtt_payload = excluded.action_mqtt_payload,
+                action_webhook_url = excluded.action_webhook_url,
+                action_restart_container = excluded.action_restart_container,
+                quiet_hours = excluded.quiet_hours,
                 cooldown_sec = excluded.cooldown_sec,
                 is_enabled = excluded.is_enabled
             """,
             (
-                name, source_group, topic_contains, field_name, operator, threshold,
+                name, trigger_type, source_group, topic_contains, field_name, operator, threshold,
                 int(action_notify) if is_sq else action_notify,
-                action_mqtt_topic, action_mqtt_payload, cooldown_sec,
+                action_mqtt_topic, action_mqtt_payload, action_webhook_url, action_restart_container,
+                quiet_hours, cooldown_sec,
                 int(is_enabled) if is_sq else is_enabled,
             ),
         )
-        self.db.record_event("action", "rule-engine", "rule_saved", f"Rule '{name}' disimpan ({field_name} {operator} {threshold})")
+        self.db.record_event(
+            "action",
+            "rule-engine",
+            "rule_saved",
+            f"Rule [{trigger_type}] '{name}' disimpan ({field_name} {operator} {threshold})",
+        )
         rows = self.db.query_all(
             "SELECT * FROM aaron_rules WHERE name = %s",
             "SELECT * FROM aaron_rules WHERE name = ?",
@@ -156,6 +213,108 @@ class AaronRuleEngine:
         )
         return True
 
+    def _can_self_heal(self, container: str) -> bool:
+        """Anti-loop guard: allow at most 2 self-healing restarts per container per hour."""
+        if not container or container == "aaron-core":
+            return False
+        now = time.time()
+        q = self._restart_history.setdefault(container, deque())
+        while q and now - q[0] > 3600.0:
+            q.popleft()
+        if len(q) >= 2:
+            return False
+        q.append(now)
+        return True
+
+    async def _run_async_actions(self, rule: Dict[str, Any], title: str, msg: str, context: Dict[str, Any]) -> None:
+        cd = int(rule.get("cooldown_sec") or 300)
+        rid = int(rule["id"])
+
+        # 1. Self-Healing Container Restart
+        target_cid = str(rule.get("action_restart_container") or "").strip()
+        if target_cid and self._docker_manager is not None:
+            if self._can_self_heal(target_cid):
+                try:
+                    await self._docker_manager.container_action(target_cid, "restart")
+                    self.db.record_event(
+                        "action",
+                        "self-healing",
+                        "container_restarted",
+                        f"Self-Healing: Container '{target_cid}' di-restart otomatis oleh rule '{rule['name']}'",
+                        details=context,
+                    )
+                    msg += f" | Self-Healing: container `{target_cid}` di-restart."
+                except Exception as exc:
+                    logger.warning("Self-healing restart failed for %s: %s", target_cid, exc)
+            else:
+                msg += f" | Self-Healing ditahan (maks 2x/jam untuk `{target_cid}`)."
+
+        # 2. HTTP Webhook Dispatch (Node-RED, Coolify, n8n, custom)
+        webhook_url = str(rule.get("action_webhook_url") or "").strip()
+        if webhook_url.startswith(("http://", "https://")):
+            try:
+                async with httpx.AsyncClient(timeout=5.0) as client:
+                    await client.post(
+                        webhook_url,
+                        json={
+                            "source": "aaron-brain-v3",
+                            "rule_id": rid,
+                            "rule_name": rule["name"],
+                            "message": msg,
+                            "context": context,
+                            "ts": datetime.now(timezone.utc).isoformat(),
+                        },
+                    )
+            except Exception as exc:
+                logger.warning("Rule webhook failed (%s): %s", webhook_url, exc)
+
+        # 3. Discord/Telegram Alert (respecting quiet_hours)
+        if bool(rule.get("action_notify", True)):
+            qh = str(rule.get("quiet_hours") or "").strip()
+            if qh and is_in_quiet_hours(qh):
+                logger.info("Notification suppressed for rule '%s' due to quiet_hours (%s)", rule["name"], qh)
+                return
+            await self.notifier.send_alert(
+                title=title,
+                message=msg,
+                level="warn",
+                dedup_key=f"rule:{rid}",
+                cooldown_sec=cd,
+            )
+
+    def _fire_rule(self, rule: Dict[str, Any], title: str, msg: str, context: Dict[str, Any]) -> Dict[str, Any]:
+        rid = int(rule["id"])
+        now_iso = datetime.now(timezone.utc).isoformat()
+        try:
+            self.db.execute(
+                "UPDATE aaron_rules SET trigger_count = trigger_count + 1, last_triggered_at = NOW() WHERE id = %s",
+                "UPDATE aaron_rules SET trigger_count = trigger_count + 1, last_triggered_at = ? WHERE id = ?",
+                (rid,) if self.db.backend == "postgresql" else (now_iso, rid),
+            )
+        except Exception:
+            pass
+
+        self.db.record_event("warn", "rule-engine", "rule_triggered", msg, {"rule_id": rid, **context})
+        realtime_hub.publish_threadsafe("rule_triggered", {"rule_id": rid, "name": rule["name"], "message": msg, **context})
+
+        # Optional MQTT automation action
+        act_topic = str(rule.get("action_mqtt_topic") or "").strip()
+        if act_topic and self._mqtt_publisher is not None:
+            act_payload = str(rule.get("action_mqtt_payload") or json.dumps({"rule": rule["name"], **context}))
+            try:
+                self._mqtt_publisher(act_topic, act_payload)
+            except Exception as exc:
+                logger.warning("Rule MQTT action failed: %s", exc)
+
+        # Async actions (Self-Healing, Webhook, Discord/Telegram)
+        if self._loop is not None:
+            try:
+                asyncio.run_coroutine_threadsafe(self._run_async_actions(rule, title, msg, context), self._loop)
+            except Exception:
+                pass
+
+        return {"rule_id": rid, "name": rule["name"], "message": msg}
+
     def evaluate_mqtt(self, entry: Dict[str, Any]) -> List[Dict[str, Any]]:
         payload = entry.get("payload_json")
         if not isinstance(payload, dict):
@@ -175,6 +334,8 @@ class AaronRuleEngine:
         for rule in rules:
             if not bool(rule.get("is_enabled", True)):
                 continue
+            if str(rule.get("trigger_type") or "mqtt").lower() != "mqtt":
+                continue
             rg = str(rule.get("source_group", "all")).lower()
             if rg != "all" and rg != group:
                 continue
@@ -192,45 +353,69 @@ class AaronRuleEngine:
                 continue
             self._last_fired[rid] = now
 
-            now_iso = datetime.now(timezone.utc).isoformat()
-            try:
-                self.db.execute(
-                    "UPDATE aaron_rules SET trigger_count = trigger_count + 1, last_triggered_at = NOW() WHERE id = %s",
-                    "UPDATE aaron_rules SET trigger_count = trigger_count + 1, last_triggered_at = ? WHERE id = ?",
-                    (rid,) if self.db.backend == "postgresql" else (now_iso, rid),
-                )
-            except Exception:
-                pass
-
             msg = f"Rule '{rule['name']}' aktif! Device={device}, Topic={topic}, {rule['field_name']}={val} ({rule['operator']} {rule['threshold']})"
-            self.db.record_event("warn", "rule-engine", "rule_triggered", msg, {"rule_id": rid, "device": device, "value": val})
-            realtime_hub.publish_threadsafe("rule_triggered", {"rule_id": rid, "name": rule["name"], "message": msg, "device": device})
+            triggered.append(
+                self._fire_rule(rule, f"IoT Rule: {rule['name']}", msg, {"device": device, "topic": topic, "value": val})
+            )
 
-            # Optional MQTT automation action
-            act_topic = str(rule.get("action_mqtt_topic") or "").strip()
-            if act_topic and self._mqtt_publisher is not None:
-                act_payload = str(rule.get("action_mqtt_payload") or json.dumps({"rule": rule["name"], "device": device, "value": val}))
-                try:
-                    self._mqtt_publisher(act_topic, act_payload)
-                except Exception as exc:
-                    logger.warning("Rule MQTT action failed: %s", exc)
+        return triggered
 
-            # Optional Discord/Telegram alert
-            if bool(rule.get("action_notify", True)) and self._loop is not None:
-                try:
-                    asyncio.run_coroutine_threadsafe(
-                        self.notifier.send_alert(
-                            title=f"IoT Rule: {rule['name']}",
-                            message=msg,
-                            level="warn",
-                            dedup_key=f"rule:{rid}",
-                            cooldown_sec=cd,
-                        ),
-                        self._loop,
+    async def evaluate_metrics(self, flat_metrics: Dict[str, Any]) -> List[Dict[str, Any]]:
+        """Evaluate 'metric' rules AND built-in notification_settings thresholds (CPU/RAM/Disk)."""
+        if not flat_metrics:
+            return []
+
+        triggered: List[Dict[str, Any]] = []
+        now = time.time()
+
+        # 1. Built-in Host Resource Thresholds from notification_settings.json
+        try:
+            ncfg = self.notifier.get_config()
+            checks = [
+                ("cpu_pct", float(ncfg.get("cpu_threshold", 85.0)), "CPU Host Tinggi", "host_cpu"),
+                ("memory_pct", float(ncfg.get("memory_threshold", 90.0)), "RAM Host Tinggi", "host_mem"),
+                ("disk_pct", float(ncfg.get("disk_threshold", 90.0)), "Disk Host Hampir Penuh", "host_disk"),
+            ]
+            for key, thresh, title, dedup in checks:
+                val = flat_metrics.get(key)
+                if val is not None and float(val) >= thresh:
+                    await self.notifier.send_alert(
+                        title=title,
+                        message=f"Metrik `{key}` mencapai **{val}%** (ambang batas: {thresh}%).",
+                        level="warn",
+                        dedup_key=f"threshold:{dedup}",
+                        cooldown_sec=600,
                     )
-                except Exception:
-                    pass
+        except Exception as exc:
+            logger.debug("Built-in threshold eval skipped: %s", exc)
 
-            triggered.append({"rule_id": rid, "name": rule["name"], "message": msg})
+        # 2. Custom metric rules in aaron_rules
+        try:
+            rules = self.list_rules()
+        except Exception:
+            return triggered
+
+        for rule in rules:
+            if not bool(rule.get("is_enabled", True)):
+                continue
+            if str(rule.get("trigger_type") or "mqtt").lower() != "metric":
+                continue
+            field = str(rule.get("field_name") or "").strip()
+            val = _extract_field(flat_metrics, field)
+            if not _compare(val, str(rule.get("operator") or ">"), str(rule.get("threshold") or "")):
+                continue
+
+            rid = int(rule["id"])
+            cd = int(rule.get("cooldown_sec") or 300)
+            if now - self._last_fired.get(rid, 0.0) < cd:
+                continue
+            self._last_fired[rid] = now
+
+            msg = f"Metric Rule '{rule['name']}' aktif! {field}={val} ({rule['operator']} {rule['threshold']})"
+            res = self._fire_rule(rule, f"Metric Alert: {rule['name']}", msg, {"metric": field, "value": val})
+            # If evaluate_metrics is called directly without _loop bound (e.g. unit tests), run async actions directly
+            if self._loop is None:
+                await self._run_async_actions(rule, f"Metric Alert: {rule['name']}", msg, {"metric": field, "value": val})
+            triggered.append(res)
 
         return triggered

@@ -17,7 +17,14 @@ ROLE_RANK = {"viewer": 1, "developer": 2, "owner": 3}
 
 _PBKDF2_ITERATIONS = 120_000
 _auth_db = None
+_redis_store = None
 _REVOKED_JTIS: Dict[str, int] = {}
+
+
+def bind_redis_store(store: Any) -> None:
+    """Bind AaronRedisStore so revoked JTIs persist across restarts when Redis is online."""
+    global _redis_store
+    _redis_store = store
 
 
 def _prune_revoked_jtis(now_ts: Optional[int] = None) -> None:
@@ -147,6 +154,8 @@ def verify_session_payload(token: Optional[str]) -> Optional[Dict[str, Any]]:
             if not username or exp < now:
                 return None
             if jti:
+                if _redis_store is not None and _redis_store.is_jti_revoked(jti):
+                    return None
                 _prune_revoked_jtis(now)
                 if jti in _REVOKED_JTIS:
                     return None
@@ -181,6 +190,11 @@ def revoke_session_token(token: Optional[str]) -> bool:
         return False
     _prune_revoked_jtis()
     _REVOKED_JTIS[jti] = exp
+    if _redis_store is not None:
+        try:
+            _redis_store.revoke_jti(jti, exp)
+        except Exception:
+            pass
     return True
 
 

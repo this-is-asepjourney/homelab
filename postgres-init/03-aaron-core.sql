@@ -149,24 +149,33 @@ CREATE TABLE IF NOT EXISTS aaron_api_keys (
 );
 CREATE INDEX IF NOT EXISTS idx_aaron_api_keys_project ON aaron_api_keys(project_slug);
 
--- 6. Rule Engine ("Aaron Brain" — If-This-Then-That untuk IoT & Sistem)
+-- 6. Rule Engine ("Aaron Brain v3.0" — MQTT, Metrics & Self-Healing Automation)
 CREATE TABLE IF NOT EXISTS aaron_rules (
     id SERIAL PRIMARY KEY,
     name VARCHAR(120) NOT NULL UNIQUE,
-    source_group VARCHAR(32) NOT NULL DEFAULT 'all', -- all, eternal, pt, sysctrl, aaron
+    trigger_type VARCHAR(24) NOT NULL DEFAULT 'mqtt', -- mqtt, metric, service
+    source_group VARCHAR(32) NOT NULL DEFAULT 'all', -- all, eternal, pt, sysctrl, aaron, host, power
     topic_contains VARCHAR(128) DEFAULT '',
-    field_name VARCHAR(64) NOT NULL,                 -- mis. temperature_c, alert_type
+    field_name VARCHAR(64) NOT NULL,                 -- mis. temperature_c, alert_type, cpu_pct, memory_pct, power_watts
     operator VARCHAR(16) NOT NULL DEFAULT '>',       -- >, >=, <, <=, ==, !=, contains
     threshold VARCHAR(128) NOT NULL,
     action_notify BOOLEAN DEFAULT TRUE,
     action_mqtt_topic VARCHAR(255) DEFAULT '',
     action_mqtt_payload TEXT DEFAULT '',
+    action_webhook_url TEXT DEFAULT '',
+    action_restart_container VARCHAR(128) DEFAULT '',
+    quiet_hours VARCHAR(32) DEFAULT '',              -- mis. 23:00-06:00
     cooldown_sec INT DEFAULT 300,
     is_enabled BOOLEAN DEFAULT TRUE,
     trigger_count INT DEFAULT 0,
     last_triggered_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
 );
+
+ALTER TABLE aaron_rules ADD COLUMN IF NOT EXISTS trigger_type VARCHAR(24) NOT NULL DEFAULT 'mqtt';
+ALTER TABLE aaron_rules ADD COLUMN IF NOT EXISTS action_webhook_url TEXT DEFAULT '';
+ALTER TABLE aaron_rules ADD COLUMN IF NOT EXISTS action_restart_container VARCHAR(128) DEFAULT '';
+ALTER TABLE aaron_rules ADD COLUMN IF NOT EXISTS quiet_hours VARCHAR(32) DEFAULT '';
 
 INSERT INTO aaron_rules (name, source_group, topic_contains, field_name, operator, threshold, action_notify, cooldown_sec, is_enabled)
 VALUES

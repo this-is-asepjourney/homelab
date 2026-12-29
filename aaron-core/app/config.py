@@ -5,11 +5,11 @@ from typing import Any, Dict
 
 
 class Settings:
-    """Centralized configuration for Aaron Core (Tahap 1-3)."""
+    """Centralized configuration for Aaron Core v3.0."""
 
     def __init__(self) -> None:
         self.app_name: str = "Aaron Core"
-        self.version: str = "2.0.0"
+        self.version: str = "3.0.0"
         self.port: int = int(os.getenv("AARON_PORT", "8090"))
         self.tz: str = os.getenv("TZ", "Asia/Jakarta")
         self.server_lan_ip: str = os.getenv("SERVER_LAN_IP", "192.168.25.105")
@@ -57,16 +57,19 @@ class Settings:
         self.backup_retention: int = int(os.getenv("AARON_BACKUP_RETENTION", "7"))
         self.mqtt_retention_days: int = int(os.getenv("AARON_MQTT_RETENTION_DAYS", "30"))
 
-        # Docker Engine Control (Tahap 2)
+        # Docker Engine Control (Tahap 2 & v3.0 Exec/Reload)
         self.docker_socket: str = os.getenv("AARON_DOCKER_SOCKET", "/var/run/docker.sock")
         self.docker_host: str = os.getenv("AARON_DOCKER_HOST", "")
+        self.router_container_name: str = os.getenv("AARON_ROUTER_CONTAINER", "homelab_router")
 
-        # PostgreSQL
+        # PostgreSQL & Connection Pooling (v3.0)
         self.pg_host: str = os.getenv("POSTGRES_HOST", "postgres")
         self.pg_port: int = int(os.getenv("POSTGRES_PORT", "5432"))
         self.pg_user: str = os.getenv("POSTGRES_USER", "fadb")
         self.pg_password: str = os.getenv("POSTGRES_PASSWORD", "wokeh123")
         self.pg_db: str = os.getenv("AARON_DB_NAME", "aaron_core")
+        self.pg_pool_min: int = max(1, int(os.getenv("AARON_PG_POOL_MIN", "1")))
+        self.pg_pool_max: int = max(2, int(os.getenv("AARON_PG_POOL_MAX", "8")))
 
         # Eternal IoT Database (PostgreSQL eternal_iot + SQLite fallback)
         self.eternal_pg_db: str = os.getenv("IOT_POSTGRES_DB", "eternal_iot")
@@ -97,9 +100,12 @@ class Settings:
         self.mqtt_password: str = os.getenv("MQTT_PASSWORD", "25022002")
         self.mqtt_enabled: bool = os.getenv("AARON_MQTT_ENABLED", "true").lower() == "true"
 
-        # Observability & Node-RED
+        # Observability, Telemetry & PLN Power Cost (v3.0)
         self.prometheus_url: str = os.getenv("PROMETHEUS_URL", "http://prometheus:9090")
         self.nodered_url: str = os.getenv("NODERED_URL", "http://nodered:1880")
+        self.prometheus_cache_ttl_sec: int = max(5, int(os.getenv("AARON_PROM_CACHE_TTL", "15")))
+        self.pln_tariff_idr: float = float(os.getenv("AARON_PLN_TARIFF_IDR", "1444.70"))
+        self.power_base_watts: float = float(os.getenv("AARON_POWER_BASE_WATTS", "12.0"))
 
         # Storage, Legacy & Routing paths (Tahap 2 auto-routing)
         default_root = Path(__file__).resolve().parents[2]

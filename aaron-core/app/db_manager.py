@@ -2,6 +2,7 @@ import json
 import logging
 import re
 import sqlite3
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
@@ -13,8 +14,10 @@ logger = logging.getLogger("aaron.db")
 try:
     import psycopg2
     import psycopg2.extras
+    from psycopg2.pool import ThreadedConnectionPool
 except ImportError:
     psycopg2 = None  # type: ignore
+    ThreadedConnectionPool = None  # type: ignore
 
 try:
     import pymysql
@@ -75,10 +78,11 @@ class AaronDBManager:
     def __init__(self) -> None:
         self.backend: str = "sqlite"
         self.pg_ready: bool = False
+        self._pg_pool = None
         self._init_control_plane()
 
     # ------------------------------------------------------------------
-    # Control-plane bootstrap (PostgreSQL primary, SQLite automatic fallback)
+    # Control-plane bootstrap (PostgreSQL primary with pool, SQLite fallback)
     # ------------------------------------------------------------------
     def _pg_connect(self, dbname: Optional[str] = None, autocommit: bool = False):
         if psycopg2 is None:
@@ -93,6 +97,53 @@ class AaronDBManager:
         )
         conn.autocommit = autocommit
         return conn
+
+    def _init_pg_pool(self) -> None:
+        if ThreadedConnectionPool is None:
+            return
+        try:
+            self._pg_pool = ThreadedConnectionPool(
+                minconn=settings.pg_pool_min,
+                maxconn=settings.pg_pool_max,
+                host=settings.pg_host,
+                port=settings.pg_port,
+                user=settings.pg_user,
+                password=settings.pg_password,
+                dbname=settings.pg_db,
+                connect_timeout=4,
+            )
+        except Exception as exc:
+            logger.debug("PG pool init skipped: %s", exc)
+            self._pg_pool = None
+
+    @contextmanager
+    def _pg_conn(self, autocommit: bool = False):
+        if self._pg_pool is not None:
+            conn = self._pg_pool.getconn()
+            broken = False
+            try:
+                conn.autocommit = autocommit
+                yield conn
+            except Exception as exc:
+                if psycopg2 is not None and isinstance(exc, (psycopg2.OperationalError, psycopg2.InterfaceError)):
+                    broken = True
+                elif not autocommit:
+                    try:
+                        conn.rollback()
+                    except Exception:
+                        broken = True
+                raise
+            finally:
+                try:
+                    self._pg_pool.putconn(conn, close=broken or bool(conn.closed))
+                except Exception:
+                    pass
+            return
+        conn = self._pg_connect(autocommit=autocommit)
+        try:
+            yield conn
+        finally:
+            conn.close()
 
     def _sqlite_connect(self) -> sqlite3.Connection:
         settings.fallback_sqlite_path.parent.mkdir(parents=True, exist_ok=True)
@@ -119,9 +170,10 @@ class AaronDBManager:
                     self._bootstrap_pg_schema(conn)
                 finally:
                     conn.close()
+                self._init_pg_pool()
                 self.backend = "postgresql"
                 self.pg_ready = True
-                logger.info("Aaron Core control-plane connected to PostgreSQL (%s/%s)", settings.pg_host, settings.pg_db)
+                logger.info("Aaron Core control-plane connected to PostgreSQL (%s/%s, pool=%s)", settings.pg_host, settings.pg_db, "on" if self._pg_pool else "direct")
                 return
             except Exception as exc:
                 logger.warning("PostgreSQL unavailable (%s); using local SQLite control-plane fallback.", exc)
@@ -251,6 +303,7 @@ class AaronDBManager:
                 CREATE TABLE IF NOT EXISTS aaron_rules (
                     id SERIAL PRIMARY KEY,
                     name VARCHAR(120) NOT NULL UNIQUE,
+                    trigger_type VARCHAR(24) NOT NULL DEFAULT 'mqtt',
                     source_group VARCHAR(32) NOT NULL DEFAULT 'all',
                     topic_contains VARCHAR(128) DEFAULT '',
                     field_name VARCHAR(64) NOT NULL,
@@ -259,12 +312,19 @@ class AaronDBManager:
                     action_notify BOOLEAN DEFAULT TRUE,
                     action_mqtt_topic VARCHAR(255) DEFAULT '',
                     action_mqtt_payload TEXT DEFAULT '',
+                    action_webhook_url TEXT DEFAULT '',
+                    action_restart_container VARCHAR(128) DEFAULT '',
+                    quiet_hours VARCHAR(32) DEFAULT '',
                     cooldown_sec INT DEFAULT 300,
                     is_enabled BOOLEAN DEFAULT TRUE,
                     trigger_count INT DEFAULT 0,
                     last_triggered_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
                     created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
                 );
+                ALTER TABLE aaron_rules ADD COLUMN IF NOT EXISTS trigger_type VARCHAR(24) NOT NULL DEFAULT 'mqtt';
+                ALTER TABLE aaron_rules ADD COLUMN IF NOT EXISTS action_webhook_url TEXT DEFAULT '';
+                ALTER TABLE aaron_rules ADD COLUMN IF NOT EXISTS action_restart_container VARCHAR(128) DEFAULT '';
+                ALTER TABLE aaron_rules ADD COLUMN IF NOT EXISTS quiet_hours VARCHAR(32) DEFAULT '';
                 INSERT INTO aaron_rules (name, source_group, topic_contains, field_name, operator, threshold, action_notify, cooldown_sec, is_enabled)
                 VALUES
                   ('Eternal Suhu Tinggi (>35C)', 'eternal', '', 'temperature_c', '>', '35', TRUE, 300, TRUE),
@@ -443,6 +503,7 @@ class AaronDBManager:
             CREATE TABLE IF NOT EXISTS aaron_rules (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 name TEXT NOT NULL UNIQUE,
+                trigger_type TEXT NOT NULL DEFAULT 'mqtt',
                 source_group TEXT NOT NULL DEFAULT 'all',
                 topic_contains TEXT DEFAULT '',
                 field_name TEXT NOT NULL,
@@ -451,6 +512,9 @@ class AaronDBManager:
                 action_notify INTEGER DEFAULT 1,
                 action_mqtt_topic TEXT DEFAULT '',
                 action_mqtt_payload TEXT DEFAULT '',
+                action_webhook_url TEXT DEFAULT '',
+                action_restart_container TEXT DEFAULT '',
+                quiet_hours TEXT DEFAULT '',
                 cooldown_sec INTEGER DEFAULT 300,
                 is_enabled INTEGER DEFAULT 1,
                 trigger_count INTEGER DEFAULT 0,
@@ -481,13 +545,23 @@ class AaronDBManager:
                     svc["container_name"], svc["managed_by"],
                 ),
             )
-        # Safe migration for existing SQLite databases created before Tahap 1 collaboration
+        # Safe migration for existing SQLite databases created before Tahap 1 / v3.0
         ev_cols = {row[1] for row in conn.execute("PRAGMA table_info(aaron_events)").fetchall()}
         if "actor" not in ev_cols:
             conn.execute("ALTER TABLE aaron_events ADD COLUMN actor TEXT DEFAULT 'system'")
         if "project_slug" not in ev_cols:
             conn.execute("ALTER TABLE aaron_events ADD COLUMN project_slug TEXT DEFAULT ''")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_aaron_events_project_time ON aaron_events(project_slug, created_at DESC)")
+
+        rule_cols = {row[1] for row in conn.execute("PRAGMA table_info(aaron_rules)").fetchall()}
+        if "trigger_type" not in rule_cols:
+            conn.execute("ALTER TABLE aaron_rules ADD COLUMN trigger_type TEXT NOT NULL DEFAULT 'mqtt'")
+        if "action_webhook_url" not in rule_cols:
+            conn.execute("ALTER TABLE aaron_rules ADD COLUMN action_webhook_url TEXT DEFAULT ''")
+        if "action_restart_container" not in rule_cols:
+            conn.execute("ALTER TABLE aaron_rules ADD COLUMN action_restart_container TEXT DEFAULT ''")
+        if "quiet_hours" not in rule_cols:
+            conn.execute("ALTER TABLE aaron_rules ADD COLUMN quiet_hours TEXT DEFAULT ''")
 
         from .auth import hash_password
 
@@ -540,13 +614,10 @@ class AaronDBManager:
 
     def query_all(self, sql_pg: str, sql_sqlite: str, params: Tuple[Any, ...] = ()) -> List[Dict[str, Any]]:
         if self.backend == "postgresql":
-            conn = self._pg_connect()
-            try:
+            with self._pg_conn(autocommit=True) as conn:
                 with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
                     cur.execute(sql_pg, params)
                     return [self._serialize_row(dict(r)) for r in cur.fetchall()]
-            finally:
-                conn.close()
         conn = self._sqlite_connect()
         try:
             rows = conn.execute(sql_sqlite, params).fetchall()
@@ -556,12 +627,9 @@ class AaronDBManager:
 
     def execute(self, sql_pg: str, sql_sqlite: str, params: Tuple[Any, ...] = ()) -> None:
         if self.backend == "postgresql":
-            conn = self._pg_connect(autocommit=True)
-            try:
+            with self._pg_conn(autocommit=True) as conn:
                 with conn.cursor() as cur:
                     cur.execute(sql_pg, params)
-            finally:
-                conn.close()
             return
         conn = self._sqlite_connect()
         try:

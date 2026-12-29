@@ -94,8 +94,11 @@ def classify_mqtt_message(topic: str, payload_obj: Any) -> Dict[str, str]:
     return {"source_group": group, "device_id": device_id[:120], "event_type": event_type[:60]}
 
 
+PT_TARGET_MACHINES = ["SSE-03A", "LHZ-033", "AN-3015DP", "LHZ-034S", "WB013"]
+
+
 class AaronMQTTHub:
-    """Persistent MQTT Listener, Ring-Buffer & Command Publisher managed by Aaron Core."""
+    """Persistent MQTT Listener, Ring-Buffer, PT Industrial Tracker & Command Publisher managed by Aaron Core."""
 
     def __init__(self, db: AaronDBManager, rule_engine=None, eternal_manager=None) -> None:
         self.db = db
@@ -107,6 +110,11 @@ class AaronMQTTHub:
         self.group_counts: Dict[str, int] = {"eternal": 0, "pt": 0, "sysctrl": 0, "aaron": 0, "general": 0}
         self._recent: Deque[Dict[str, Any]] = deque(maxlen=250)
         self._timestamps: Deque[float] = deque(maxlen=600)
+        self._pt_collector: Dict[str, Any] = {"status": "unknown", "last_seen_at": None, "payload": {}}
+        self._pt_machines: Dict[str, Dict[str, Any]] = {
+            m: {"machine_id": m, "status": "unknown", "last_topic": "", "last_event": "-", "last_seen_at": None, "payload": {}}
+            for m in PT_TARGET_MACHINES
+        }
         self._lock = threading.Lock()
         self._client = None
 
@@ -187,6 +195,8 @@ class AaronMQTTHub:
             self.group_counts[meta["source_group"]] = self.group_counts.get(meta["source_group"], 0) + 1
             self._recent.appendleft(entry)
             self._timestamps.append(now_ts)
+            if meta["source_group"] == "pt":
+                self._update_pt_tracker(topic, payload_obj, meta, now_iso)
 
         try:
             self.db.insert_mqtt_log(
@@ -244,6 +254,63 @@ class AaronMQTTHub:
             "messages_per_min": self.messages_per_minute(),
             "last_message_at": self.last_message_at,
             "group_counts": dict(self.group_counts),
+        }
+
+    def _update_pt_tracker(self, topic: str, payload_obj: Any, meta: Dict[str, str], now_iso: str) -> None:
+        t_low = topic.lower()
+        parts = [p for p in topic.split("/") if p]
+        if t_low.startswith("company/pt/_collector/status"):
+            st = "online"
+            if isinstance(payload_obj, dict):
+                st = str(payload_obj.get("status") or ("online" if payload_obj.get("connected", True) else "offline")).lower()
+            self._pt_collector = {
+                "status": st,
+                "last_seen_at": now_iso,
+                "payload": payload_obj if isinstance(payload_obj, dict) else {"raw": str(payload_obj)[:200]},
+            }
+            return
+
+        machine_id = ""
+        if t_low.startswith("company/pt/_collector/machine/") and len(parts) >= 5:
+            machine_id = parts[4].upper()
+        elif len(parts) >= 3 and parts[2].upper() in self._pt_machines:
+            machine_id = parts[2].upper()
+        elif meta.get("device_id") and meta["device_id"] != "-":
+            cand = meta["device_id"].upper()
+            if cand in self._pt_machines or any(cand.startswith(p) for p in ("SSE-", "LHZ-", "AN-", "WB")):
+                machine_id = cand
+
+        if machine_id:
+            st = "online"
+            if isinstance(payload_obj, dict):
+                raw_st = str(payload_obj.get("status") or payload_obj.get("STS") or "").strip().lower()
+                if raw_st in ("offline", "off", "down", "error", "fault"):
+                    st = "offline"
+                elif raw_st in ("warn", "warning", "degraded", "idle"):
+                    st = "degraded"
+            self._pt_machines[machine_id] = {
+                "machine_id": machine_id,
+                "status": st,
+                "last_topic": topic,
+                "last_event": meta.get("event_type", "telemetry"),
+                "last_seen_at": now_iso,
+                "payload": payload_obj if isinstance(payload_obj, dict) else {"raw": str(payload_obj)[:200]},
+            }
+
+    def pt_summary(self) -> Dict[str, Any]:
+        with self._lock:
+            machines = sorted(self._pt_machines.values(), key=lambda x: x["machine_id"])
+            collector = dict(self._pt_collector)
+            total_pt = self.group_counts.get("pt", 0)
+        recent_logs = self.db.query_mqtt_logs(source_group="pt", limit=25)
+        return {
+            "ok": True,
+            "collector": collector,
+            "machines": machines,
+            "online_machines": sum(1 for m in machines if m["status"] == "online"),
+            "total_machines": len(machines),
+            "messages_session": total_pt,
+            "recent_logs": recent_logs,
         }
 
     def recent_live(self, source_group: Optional[str] = None, limit: int = 80) -> List[Dict[str, Any]]:

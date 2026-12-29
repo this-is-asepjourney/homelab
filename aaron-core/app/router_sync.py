@@ -20,8 +20,14 @@ CF_API_BASE = "https://api.cloudflare.com/client/v4"
 class AaronRouterSync:
     """Smart One-Click Auto-Routing generator for Nginx vhosts, CoreDNS hosts, routes.json & Cloudflare API."""
 
-    def __init__(self, db_manager) -> None:
+    def __init__(self, db_manager, docker_manager=None) -> None:
         self.db = db_manager
+        self.docker_manager = docker_manager
+
+    async def reload_nginx_async(self) -> Dict[str, Any]:
+        if self.docker_manager is None:
+            return {"ok": False, "skipped": "docker_manager_not_bound"}
+        return await self.docker_manager.reload_nginx()
 
     def normalize_internal_url(self, raw_url: str, port: Any = None) -> str:
         url = str(raw_url or "").strip()

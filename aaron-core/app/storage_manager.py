@@ -144,6 +144,129 @@ class AaronStorageManager:
             raise RuntimeError("MinIO client unavailable")
         return self.client.presigned_get_object(bucket, object_key, expires=timedelta(minutes=expires_minutes))
 
+    def get_object_bytes(self, bucket: str, object_key: str) -> bytes:
+        if self.client is None:
+            raise RuntimeError("MinIO client unavailable")
+        resp = self.client.get_object(bucket, object_key)
+        try:
+            return resp.read()
+        finally:
+            resp.close()
+            resp.release_conn()
+
+    def delete_object(self, bucket: str, object_key: str) -> Dict[str, Any]:
+        if self.client is None:
+            raise RuntimeError("MinIO client unavailable")
+        self.client.remove_object(bucket, object_key)
+        return {"ok": True, "bucket": bucket, "key": object_key}
+
+    def prune_s3_backups(self, engine: str, db_name: str, keep: Optional[int] = None) -> int:
+        """Apply retention policy to MinIO 'backups' bucket so S3 does not grow unbounded."""
+        if self.client is None:
+            return 0
+        limit = max(1, int(keep if keep is not None else settings.backup_retention))
+        prefix = f"db-dumps/{engine}/{engine}_{db_name}_"
+        pruned = 0
+        try:
+            objs = list(self.client.list_objects("backups", prefix=prefix, recursive=True))
+            objs.sort(key=lambda o: o.last_modified or datetime.min.replace(tzinfo=timezone.utc), reverse=True)
+            for old_obj in objs[limit:]:
+                try:
+                    self.client.remove_object("backups", old_obj.object_name)
+                    pruned += 1
+                except Exception:
+                    pass
+        except Exception as exc:
+            logger.debug("S3 backup retention skipped: %s", exc)
+        return pruned
+
+    def restore_database_dump(
+        self,
+        db_manager,
+        engine: str,
+        target_db: str,
+        object_key: str,
+        source: str = "local",
+        dry_run: bool = True,
+        actor: str = "system",
+    ) -> Dict[str, Any]:
+        """Verify and optionally restore a .sql / .sql.gz backup dump into PostgreSQL or MySQL."""
+        import re as _re
+
+        if engine not in ("postgresql", "mysql"):
+            raise ValueError("Engine restore hanya mendukung postgresql atau mysql.")
+        if not _re.match(r"^[a-zA-Z_][a-zA-Z0-9_]{0,62}$", target_db or ""):
+            raise ValueError("Nama database target tidak valid.")
+        clean_key = (object_key or "").strip().lstrip("/")
+        if not clean_key or ".." in clean_key:
+            raise ValueError("Object key / filename backup tidak valid.")
+        if not clean_key.endswith((".sql.gz", ".sql")):
+            raise ValueError("Hanya file dump .sql atau .sql.gz yang dapat di-restore (snapshot JSON tidak bisa di-restore langsung).")
+
+        raw_bytes = b""
+        if source == "s3":
+            raw_bytes = self.get_object_bytes("backups", clean_key)
+        else:
+            local_path = (settings.storage_dir / "backups" / Path(clean_key).name).resolve()
+            backup_root = (settings.storage_dir / "backups").resolve()
+            if not str(local_path).startswith(str(backup_root)) or not local_path.exists():
+                raise ValueError(f"File backup lokal tidak ditemukan: {clean_key}")
+            raw_bytes = local_path.read_bytes()
+
+        sql_bytes = gzip.decompress(raw_bytes) if clean_key.endswith(".gz") else raw_bytes
+        preview = sql_bytes[:400].decode("utf-8", errors="replace")
+
+        if dry_run:
+            return {
+                "ok": True,
+                "dry_run": True,
+                "engine": engine,
+                "database": target_db,
+                "source": source,
+                "object_key": clean_key,
+                "compressed_bytes": len(raw_bytes),
+                "sql_bytes": len(sql_bytes),
+                "preview": preview,
+            }
+
+        if engine == "postgresql":
+            psql_bin = shutil.which("psql")
+            if not psql_bin:
+                raise RuntimeError("Binary psql tidak tersedia di container.")
+            env = {**os.environ, "PGPASSWORD": settings.pg_password}
+            cmd = [psql_bin, "-h", settings.pg_host, "-p", str(settings.pg_port), "-U", settings.pg_user, "-d", target_db, "-v", "ON_ERROR_STOP=1"]
+            proc = subprocess.run(cmd, input=sql_bytes, env=env, capture_output=True, timeout=180)
+        else:
+            mysql_bin = shutil.which("mysql") or shutil.which("mariadb")
+            if not mysql_bin:
+                raise RuntimeError("Binary mysql client tidak tersedia di container.")
+            user = "root" if settings.mysql_root_password else settings.mysql_user
+            pwd = settings.mysql_root_password or settings.mysql_password
+            cmd = [mysql_bin, "-h", settings.mysql_host, "-P", str(settings.mysql_port), "-u", user, f"-p{pwd}", target_db]
+            proc = subprocess.run(cmd, input=sql_bytes, capture_output=True, timeout=180)
+
+        if proc.returncode != 0:
+            err_txt = proc.stderr.decode("utf-8", errors="replace")[:500]
+            db_manager.record_event("error", "storage-manager", "db_restore_failed", f"Restore {engine}/{target_db} gagal: {err_txt}", actor=actor)
+            raise RuntimeError(f"Restore gagal (exit {proc.returncode}): {err_txt}")
+
+        db_manager.record_event(
+            "action",
+            "storage-manager",
+            "db_restore_completed",
+            f"Restore {engine}/{target_db} dari {source}:{clean_key} selesai ({len(sql_bytes)} B)",
+            actor=actor,
+        )
+        return {
+            "ok": True,
+            "dry_run": False,
+            "engine": engine,
+            "database": target_db,
+            "source": source,
+            "object_key": clean_key,
+            "sql_bytes": len(sql_bytes),
+        }
+
     def backup_configs_snapshot(self, db_manager) -> Dict[str, Any]:
         ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
         snapshot = {
@@ -252,7 +375,7 @@ class AaronStorageManager:
             except Exception as exc:
                 logger.warning("S3 DB backup upload skipped: %s", exc)
 
-        # Apply local retention (keep newest N files per engine_db prefix)
+        # Apply local & S3 retention (keep newest N files per engine_db prefix)
         prefix = f"{engine}_{db_name}_"
         matching = sorted([p for p in backup_dir.glob(f"{prefix}*") if p.is_file()], key=lambda p: p.stat().st_mtime, reverse=True)
         pruned_local = 0
@@ -262,8 +385,9 @@ class AaronStorageManager:
                 pruned_local += 1
             except Exception:
                 pass
+        pruned_s3 = self.prune_s3_backups(engine, db_name) if uploaded_s3 else 0
 
-        notes = f"Method={method}; S3={'yes' if uploaded_s3 else 'local-only'}; pruned={pruned_local}"
+        notes = f"Method={method}; S3={'yes' if uploaded_s3 else 'local-only'}; pruned_local={pruned_local}; pruned_s3={pruned_s3}"
         db_manager.record_backup(
             backup_type=engine,
             target_name=db_name,
@@ -283,4 +407,5 @@ class AaronStorageManager:
             "uploaded_to_s3": uploaded_s3,
             "size_bytes": len(raw_gz),
             "pruned_local": pruned_local,
+            "pruned_s3": pruned_s3,
         }

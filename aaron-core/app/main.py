@@ -2,7 +2,6 @@ import asyncio
 import json
 import logging
 import time
-from collections import defaultdict, deque
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -10,6 +9,7 @@ from typing import Any, Dict, Optional
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from .auth import (
@@ -17,9 +17,11 @@ from .auth import (
     SESSION_TTL_SEC,
     authenticate_user,
     bind_auth_db,
+    bind_redis_store,
     check_project_access,
     create_session_token,
     get_current_actor_info,
+    has_role,
     hash_password,
     is_https_request,
     require_auth,
@@ -36,10 +38,12 @@ from .mqtt_hub import AaronMQTTHub
 from .notifier import AaronNotifier
 from .project_manager import AaronProjectManager
 from .realtime import realtime_hub
+from .redis_store import redis_store
 from .router_sync import AaronRouterSync
 from .rule_engine import AaronRuleEngine
 from .service_manager import AaronServiceManager
 from .storage_manager import AaronStorageManager
+from .telemetry_manager import AaronTelemetryManager
 
 logging.basicConfig(
     level=logging.INFO,
@@ -49,6 +53,7 @@ logger = logging.getLogger("aaron.main")
 
 db_manager = AaronDBManager()
 bind_auth_db(db_manager)
+bind_redis_store(redis_store)
 project_manager = AaronProjectManager(db_manager)
 storage_manager = AaronStorageManager()
 notifier = AaronNotifier(db_manager)
@@ -57,7 +62,8 @@ eternal_manager = AaronEternalManager(db_manager)
 mqtt_hub = AaronMQTTHub(db_manager, rule_engine=rule_engine, eternal_manager=eternal_manager)
 docker_manager = AaronDockerManager(db_manager)
 service_manager = AaronServiceManager(db_manager, mqtt_hub, notifier=notifier, docker_manager=docker_manager)
-router_sync = AaronRouterSync(db_manager)
+router_sync = AaronRouterSync(db_manager, docker_manager=docker_manager)
+telemetry_manager = AaronTelemetryManager(db_manager)
 
 _bg_tasks = []
 
@@ -89,20 +95,41 @@ async def _background_health_loop() -> None:
         await asyncio.sleep(60)
 
 
+async def _background_telemetry_loop() -> None:
+    """Periodic Prometheus/RAPL telemetry collection + Aaron Brain v3.0 metric rule evaluation."""
+    await asyncio.sleep(5)
+    while True:
+        try:
+            snap = await telemetry_manager.collect(force=True)
+            if snap.get("status") == "online":
+                await rule_engine.evaluate_metrics(snap.get("flat_metrics") or {})
+                await realtime_hub.publish(
+                    "telemetry",
+                    {
+                        "host": snap.get("host", {}),
+                        "power": snap.get("power", {}),
+                        "checked_at": snap.get("checked_at"),
+                    },
+                )
+        except Exception as exc:
+            logger.debug("Background telemetry loop warning: %s", exc)
+        await asyncio.sleep(30)
+
+
 async def _background_maintenance_loop() -> None:
-    """Daily auto-backup (Tahap 1) & MQTT log retention pruning (Tahap 3)."""
+    """Daily auto-backup (non-blocking) & MQTT/Eternal log retention pruning."""
     await asyncio.sleep(300)
     interval_sec = max(3600, settings.backup_interval_hours * 3600)
     while True:
         try:
-            prune_res = db_manager.prune_old_mqtt_logs()
+            prune_res = await asyncio.to_thread(db_manager.prune_old_mqtt_logs)
             logger.info("MQTT retention check: %s", prune_res)
-            et_prune = eternal_manager.prune_old_telemetry()
+            et_prune = await asyncio.to_thread(eternal_manager.prune_old_telemetry)
             logger.info("Eternal telemetry retention check: %s", et_prune)
             if settings.backup_enabled:
-                b_pg = storage_manager.backup_database_dump(db_manager, engine="postgresql", target_db=settings.pg_db)
-                b_et = storage_manager.backup_database_dump(db_manager, engine="postgresql", target_db=settings.eternal_pg_db)
-                b_cfg = storage_manager.backup_configs_snapshot(db_manager)
+                b_pg = await asyncio.to_thread(storage_manager.backup_database_dump, db_manager, "postgresql", settings.pg_db)
+                b_et = await asyncio.to_thread(storage_manager.backup_database_dump, db_manager, "postgresql", settings.eternal_pg_db)
+                b_cfg = await asyncio.to_thread(storage_manager.backup_configs_snapshot, db_manager)
                 await notifier.send_alert(
                     title="Auto-Backup Harian Selesai",
                     message=f"DB `{settings.pg_db}` ({b_pg['size_bytes']} B), `{settings.eternal_pg_db}` ({b_et['size_bytes']} B) & Config ({b_cfg['size_bytes']} B) berhasil dibackup.",
@@ -119,14 +146,20 @@ async def _background_maintenance_loop() -> None:
 async def lifespan(app: FastAPI):
     loop = asyncio.get_running_loop()
     realtime_hub.bind_loop(loop)
-    rule_engine.bind(mqtt_publisher=mqtt_hub.publish, loop=loop)
+    rule_engine.bind(mqtt_publisher=mqtt_hub.publish, loop=loop, docker_manager=docker_manager)
 
-    storage_manager.ensure_buckets()
+    await asyncio.to_thread(storage_manager.ensure_buckets)
     mqtt_hub.start()
-    db_manager.record_event("info", "aaron-core", "startup", f"Aaron Core v{settings.version} online (backend={db_manager.backend})")
+    db_manager.record_event(
+        "info",
+        "aaron-core",
+        "startup",
+        f"Aaron Core v{settings.version} online (db={db_manager.backend}, redis={redis_store.status()['backend']})",
+    )
 
     _bg_tasks.append(asyncio.create_task(_background_health_loop()))
     _bg_tasks.append(asyncio.create_task(_background_docker_watch_loop()))
+    _bg_tasks.append(asyncio.create_task(_background_telemetry_loop()))
     _bg_tasks.append(asyncio.create_task(_background_maintenance_loop()))
     try:
         yield
@@ -182,9 +215,6 @@ async def security_headers_middleware(request: Request, call_next):
     return response
 
 
-_LOGIN_FAILS: Dict[str, deque] = defaultdict(deque)
-
-
 def _client_ip(request: Request) -> str:
     cf_ip = request.headers.get("CF-Connecting-IP")
     if cf_ip:
@@ -196,11 +226,8 @@ def _client_ip(request: Request) -> str:
 
 
 def _check_login_rate_limit(ip: str) -> None:
-    now = time.time()
-    q = _LOGIN_FAILS[ip]
-    while q and now - q[0] > settings.login_window_sec:
-        q.popleft()
-    if len(q) >= settings.login_max_attempts:
+    fails = redis_store.get_login_fails(ip, settings.login_window_sec)
+    if fails >= settings.login_max_attempts:
         raise HTTPException(
             status_code=429,
             detail=f"Terlalu banyak percobaan login gagal. Coba lagi dalam {settings.login_window_sec} detik.",
@@ -215,8 +242,12 @@ def _mask_secret(value: str) -> str:
         return "****"
     return f"{v[:4]}****{v[-4:]}"
 
-STATIC_INDEX = Path(__file__).resolve().parents[1] / "static" / "index.html"
-STATIC_LOGIN = Path(__file__).resolve().parents[1] / "static" / "login.html"
+
+STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
+STATIC_INDEX = STATIC_DIR / "index.html"
+STATIC_LOGIN = STATIC_DIR / "login.html"
+if STATIC_DIR.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
 # ------------------------------------------------------------------
@@ -266,6 +297,14 @@ class DatabaseBackupRequest(BaseModel):
     database_name: Optional[str] = None
 
 
+class DatabaseRestoreRequest(BaseModel):
+    engine: str = Field(..., pattern="^(postgresql|mysql)$")
+    database_name: str = Field(..., min_length=2, max_length=63)
+    object_key: str = Field(..., min_length=3, max_length=255)
+    source: str = Field(default="local", pattern="^(local|s3)$")
+    dry_run: bool = True
+
+
 class MQTTIngestRequest(BaseModel):
     topic: str
     payload: Any
@@ -282,6 +321,7 @@ class MQTTPublishRequest(BaseModel):
 
 class RuleCreateRequest(BaseModel):
     name: str = Field(..., min_length=2, max_length=120)
+    trigger_type: str = Field(default="mqtt", pattern="^(mqtt|metric|service)$")
     source_group: str = "all"
     topic_contains: str = ""
     field_name: str = Field(..., min_length=1, max_length=64)
@@ -290,8 +330,18 @@ class RuleCreateRequest(BaseModel):
     action_notify: bool = True
     action_mqtt_topic: str = ""
     action_mqtt_payload: str = ""
+    action_webhook_url: str = ""
+    action_restart_container: str = ""
+    quiet_hours: str = ""
     cooldown_sec: int = Field(default=300, ge=5, le=86400)
     is_enabled: bool = True
+
+
+class TelemetryConfigRequest(BaseModel):
+    pln_tariff_idr: Optional[float] = Field(default=None, ge=100, le=50000)
+    power_base_watts: Optional[float] = Field(default=None, ge=0, le=2000)
+    pln_tariff_label: Optional[str] = None
+    prometheus_url: Optional[str] = None
 
 
 class ProjectUpsertRequest(BaseModel):
@@ -395,7 +445,7 @@ async def auth_login(req: LoginRequest, request: Request, response: Response):
     _check_login_rate_limit(ip)
     user = authenticate_user(req.username, req.password)
     if not user:
-        _LOGIN_FAILS[ip].append(time.time())
+        redis_store.record_login_fail(ip, settings.login_window_sec)
         db_manager.record_event(
             "warn",
             "auth",
@@ -404,7 +454,7 @@ async def auth_login(req: LoginRequest, request: Request, response: Response):
             actor=req.username,
         )
         raise HTTPException(status_code=401, detail="Username atau password salah.")
-    _LOGIN_FAILS.pop(ip, None)
+    redis_store.clear_login_fails(ip)
     ttl = SESSION_TTL_SEC if req.remember_me else 43200
     secure = should_set_secure_cookie(request)
     token = create_session_token(user["username"], role=user["role"], ttl_sec=ttl)
@@ -498,10 +548,16 @@ async def health():
         "service": "aaron-core",
         "version": settings.version,
         "control_plane_db": db_manager.backend,
+        "redis_backend": redis_store.status()["backend"],
         "mqtt_connected": mqtt_hub.connected,
         "mqtt_received_session": mqtt_hub.total_received,
         "sse_clients": realtime_hub.client_count,
     }
+
+
+@app.get("/api/system/redis")
+async def system_redis_status():
+    return redis_store.status()
 
 
 @app.get("/api/overview")
@@ -510,18 +566,24 @@ async def overview():
     online = sum(1 for s in services if s.get("status") == "online")
     web_apps = [s for s in services if s.get("category") == "web-app"]
     rules = rule_engine.list_rules()
+    projects = project_manager.list_projects()
+    last_tel = telemetry_manager.last_snapshot or {}
     return {
         "service": "aaron-core",
         "version": settings.version,
         "control_plane_db": db_manager.backend,
+        "redis_status": redis_store.status(),
         "summary": {
             "total_services": len(services),
             "online_services": online,
             "web_apps_count": len(web_apps),
+            "projects_count": len(projects),
             "rules_count": len(rules),
             "sse_clients": realtime_hub.client_count,
             "mqtt_status": mqtt_hub.status(),
             "mqtt_db_stats": db_manager.mqtt_log_stats(),
+            "host": last_tel.get("host", {}),
+            "power": last_tel.get("power", {}),
         },
         "recent_events": db_manager.get_events(limit=25),
     }
@@ -549,7 +611,7 @@ async def get_topology(mode: str = Query(default="auto", pattern="^(auto|live|co
 @app.post("/api/topology/discover")
 async def discover_topology(
     mode: str = Query(default="auto", pattern="^(auto|live|compact)$"),
-    _actor: str = Depends(require_auth),
+    _actor_info: Dict[str, Any] = Depends(require_role("developer")),
 ):
     snap = await service_manager.refresh_runtime_graph(force=True)
     topo = service_manager.build_topology(mode=mode, runtime_snapshot=snap)
@@ -558,7 +620,7 @@ async def discover_topology(
 
 
 # ------------------------------------------------------------------
-# Web Apps, Services & Auto-Routing Sync (Tahap 2)
+# Web Apps, Services & Auto-Routing Sync (Tahap 2 + v3.0 Auto-Reload Nginx)
 # ------------------------------------------------------------------
 @app.get("/api/services")
 async def list_services(category: Optional[str] = Query(default=None)):
@@ -566,7 +628,7 @@ async def list_services(category: Optional[str] = Query(default=None)):
 
 
 @app.post("/api/services")
-async def upsert_service(req: ServiceUpsertRequest, _actor: str = Depends(require_auth)):
+async def upsert_service(req: ServiceUpsertRequest, actor_info: Dict[str, Any] = Depends(require_role("developer"))):
     try:
         data = req.model_dump()
         auto_route = bool(data.pop("auto_route", False))
@@ -578,19 +640,23 @@ async def upsert_service(req: ServiceUpsertRequest, _actor: str = Depends(requir
         item = service_manager.upsert_service(data)
         route_res = None
         if auto_route:
-            route_res = router_sync.sync_service_routes(item, push_cloudflare=True)
+            route_res = await asyncio.to_thread(router_sync.sync_service_routes, item, True)
+            route_res["nginx_reload"] = await router_sync.reload_nginx_async()
         return {"ok": True, "service": item, "routing": route_res}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.delete("/api/services/{slug}")
-async def delete_service(slug: str, remove_routes: bool = False, _actor: str = Depends(require_auth)):
+async def delete_service(slug: str, remove_routes: bool = False, _actor_info: Dict[str, Any] = Depends(require_role("owner"))):
     try:
         rows = db_manager.query_all("SELECT public_domain FROM aaron_services WHERE slug = %s", "SELECT public_domain FROM aaron_services WHERE slug = ?", (slug,))
         pub = rows[0].get("public_domain", "") if rows else ""
         service_manager.delete_service(slug)
-        route_res = router_sync.remove_service_routes(slug, public_domain=pub) if remove_routes else None
+        route_res = None
+        if remove_routes:
+            route_res = await asyncio.to_thread(router_sync.remove_service_routes, slug, pub)
+            route_res["nginx_reload"] = await router_sync.reload_nginx_async()
         return {"ok": True, "deleted": slug, "routing": route_res}
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
@@ -608,14 +674,21 @@ async def routing_status():
 
 
 @app.post("/api/routing/sync/{slug}")
-async def sync_routing(slug: str, _actor: str = Depends(require_auth)):
+async def sync_routing(slug: str, _actor_info: Dict[str, Any] = Depends(require_role("developer"))):
     rows = db_manager.query_all("SELECT * FROM aaron_services WHERE slug = %s", "SELECT * FROM aaron_services WHERE slug = ?", (slug,))
     if not rows:
         raise HTTPException(status_code=404, detail="Service tidak ditemukan.")
     try:
-        return router_sync.sync_service_routes(rows[0])
+        res = await asyncio.to_thread(router_sync.sync_service_routes, rows[0])
+        res["nginx_reload"] = await router_sync.reload_nginx_async()
+        return res
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.post("/api/routing/reload-nginx")
+async def reload_nginx(_actor_info: Dict[str, Any] = Depends(require_role("developer"))):
+    return await router_sync.reload_nginx_async()
 
 
 # ------------------------------------------------------------------
@@ -640,7 +713,10 @@ async def list_dns_routes():
 @app.post("/api/dns/routes")
 async def upsert_dns_route(req: DnsRouteRequest, actor_info: Dict[str, Any] = Depends(require_role("developer"))):
     try:
-        return router_sync.upsert_dns_route(req.model_dump(), actor=actor_info["username"])
+        res = await asyncio.to_thread(router_sync.upsert_dns_route, req.model_dump(), actor_info["username"])
+        if req.sync_local:
+            res["nginx_reload"] = await router_sync.reload_nginx_async()
+        return res
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -650,7 +726,10 @@ async def update_dns_route(hostname: str, req: DnsRouteRequest, actor_info: Dict
     payload = req.model_dump()
     payload["old_hostname"] = hostname
     try:
-        return router_sync.upsert_dns_route(payload, actor=actor_info["username"])
+        res = await asyncio.to_thread(router_sync.upsert_dns_route, payload, actor_info["username"])
+        if req.sync_local:
+            res["nginx_reload"] = await router_sync.reload_nginx_async()
+        return res
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -658,7 +737,7 @@ async def update_dns_route(hostname: str, req: DnsRouteRequest, actor_info: Dict
 @app.delete("/api/dns/routes/{hostname}")
 async def delete_dns_route(hostname: str, actor_info: Dict[str, Any] = Depends(require_role("owner"))):
     try:
-        return router_sync.delete_dns_route(hostname, actor=actor_info["username"])
+        return await asyncio.to_thread(router_sync.delete_dns_route, hostname, actor_info["username"])
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
 
@@ -669,7 +748,7 @@ async def cleanup_cloudflare_dns(
     actor_info: Dict[str, Any] = Depends(require_role("owner")),
 ):
     try:
-        return router_sync.cleanup_stale_cloudflare_dns(dry_run=dry_run, actor=actor_info["username"])
+        return await asyncio.to_thread(router_sync.cleanup_stale_cloudflare_dns, dry_run, actor_info["username"])
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -680,13 +759,13 @@ async def sync_cloudflare_dns(
     actor_info: Dict[str, Any] = Depends(require_role("owner")),
 ):
     try:
-        return router_sync.sync_to_cloudflare(actor=actor_info["username"], clean_stale=clean)
+        return await asyncio.to_thread(router_sync.sync_to_cloudflare, actor_info["username"], clean)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
 
 # ------------------------------------------------------------------
-# Docker Container Control & Live Logs (Tahap 2)
+# Docker Container Control & Live Logs (Tahap 2 + v3.0 RBAC & SSE Stream)
 # ------------------------------------------------------------------
 @app.get("/api/docker/containers")
 async def docker_list():
@@ -694,7 +773,9 @@ async def docker_list():
 
 
 @app.post("/api/docker/containers/{cid}/{action}")
-async def docker_action(cid: str, action: str, _actor: str = Depends(require_auth)):
+async def docker_action(cid: str, action: str, actor_info: Dict[str, Any] = Depends(require_role("developer"))):
+    if action == "stop" and not has_role(actor_info, "owner"):
+        raise HTTPException(status_code=403, detail="Menghentikan container membutuhkan role 'owner'.")
     try:
         return await docker_manager.container_action(cid, action)
     except ValueError as exc:
@@ -704,7 +785,7 @@ async def docker_action(cid: str, action: str, _actor: str = Depends(require_aut
 
 
 @app.get("/api/docker/containers/{cid}/logs")
-async def docker_logs(cid: str, tail: int = Query(default=100, ge=10, le=500), _actor: str = Depends(require_auth)):
+async def docker_logs(cid: str, tail: int = Query(default=100, ge=10, le=500), _actor_info: Dict[str, Any] = Depends(require_role("developer"))):
     try:
         return await docker_manager.container_logs(cid, tail=tail)
     except ValueError as exc:
@@ -713,81 +794,162 @@ async def docker_logs(cid: str, tail: int = Query(default=100, ge=10, le=500), _
         raise HTTPException(status_code=503, detail=str(exc))
 
 
+@app.get("/api/docker/containers/{cid}/logs/stream")
+async def docker_logs_stream(cid: str, tail: int = Query(default=60, ge=10, le=300), _actor_info: Dict[str, Any] = Depends(require_role("developer"))):
+    return StreamingResponse(
+        docker_manager.stream_container_logs(cid, tail=tail),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
+
+
 # ------------------------------------------------------------------
-# Unified Database Management, SQL Runner, Backup & PSM Migration (Tahap 1 & 2)
+# Unified Database Management, SQL Runner, Backup, Restore & PSM Migration
 # ------------------------------------------------------------------
 @app.get("/api/databases")
-async def inspect_databases():
-    return db_manager.inspect_all_engines()
+async def inspect_databases(force: bool = Query(default=False)):
+    if not force:
+        cached = redis_store.cache_get_json("databases:overview")
+        if cached is not None:
+            return cached
+    data = await asyncio.to_thread(db_manager.inspect_all_engines)
+    redis_store.cache_set_json("databases:overview", data, ttl_sec=15)
+    return data
 
 
 @app.get("/api/databases/{engine}/{db_name}/tables")
 async def list_database_tables(engine: str, db_name: str):
     try:
-        tables = db_manager.list_tables(engine, db_name)
+        tables = await asyncio.to_thread(db_manager.list_tables, engine, db_name)
         return {"engine": engine, "database": db_name, "tables": tables}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.post("/api/databases/create")
-async def create_database(req: DatabaseCreateRequest, _actor: str = Depends(require_auth)):
+async def create_database(req: DatabaseCreateRequest, _actor_info: Dict[str, Any] = Depends(require_role("owner"))):
     try:
-        return db_manager.create_database(req.engine, req.database_name)
+        res = await asyncio.to_thread(db_manager.create_database, req.engine, req.database_name)
+        redis_store.cache_delete("databases:overview")
+        return res
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.post("/api/databases/query")
-async def query_database(req: DatabaseQueryRequest, _actor: str = Depends(require_auth)):
+async def query_database(req: DatabaseQueryRequest, _actor_info: Dict[str, Any] = Depends(require_role("developer"))):
     try:
-        return db_manager.run_readonly_query(req.engine, req.database_name, req.sql, max_rows=req.max_rows)
+        return await asyncio.to_thread(db_manager.run_readonly_query, req.engine, req.database_name, req.sql, req.max_rows)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
 
 @app.post("/api/databases/backup")
-async def backup_database(req: DatabaseBackupRequest, _actor: str = Depends(require_auth)):
-    res = storage_manager.backup_database_dump(db_manager, engine=req.engine, target_db=req.database_name)
+async def backup_database(req: DatabaseBackupRequest, _actor_info: Dict[str, Any] = Depends(require_role("developer"))):
+    res = await asyncio.to_thread(storage_manager.backup_database_dump, db_manager, req.engine, req.database_name)
+    redis_store.cache_delete("storage:overview")
     return res
 
 
+@app.post("/api/databases/restore")
+async def restore_database(req: DatabaseRestoreRequest, actor_info: Dict[str, Any] = Depends(require_role("owner"))):
+    try:
+        res = await asyncio.to_thread(
+            storage_manager.restore_database_dump,
+            db_manager,
+            req.engine,
+            req.database_name,
+            req.object_key,
+            req.source,
+            req.dry_run,
+            actor_info["username"],
+        )
+        redis_store.cache_delete("databases:overview")
+        return res
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
 @app.post("/api/databases/migrate-psm")
-async def migrate_psm(_actor: str = Depends(require_auth)):
-    return db_manager.migrate_legacy_psm()
+async def migrate_psm(_actor_info: Dict[str, Any] = Depends(require_role("owner"))):
+    return await asyncio.to_thread(db_manager.migrate_legacy_psm)
 
 
 # ------------------------------------------------------------------
-# Unified Storage Gateway & Notifications (Tahap 1)
+# Unified Storage Gateway & Notifications (Tahap 1 + v3.0 Download/Delete)
 # ------------------------------------------------------------------
 @app.get("/api/storage")
-async def storage_overview():
-    return storage_manager.overview()
+async def storage_overview(force: bool = Query(default=False)):
+    if not force:
+        cached = redis_store.cache_get_json("storage:overview")
+        if cached is not None:
+            return cached
+    data = await asyncio.to_thread(storage_manager.overview)
+    redis_store.cache_set_json("storage:overview", data, ttl_sec=15)
+    return data
 
 
 @app.get("/api/storage/buckets/{bucket}")
 async def list_bucket_objects(bucket: str, prefix: str = ""):
     try:
-        return {"bucket": bucket, "objects": storage_manager.list_objects(bucket, prefix=prefix)}
+        return {"bucket": bucket, "objects": await asyncio.to_thread(storage_manager.list_objects, bucket, prefix)}
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+
+@app.get("/api/storage/buckets/{bucket}/download")
+async def download_bucket_object(bucket: str, key: str = Query(..., min_length=1)):
+    try:
+        raw = await asyncio.to_thread(storage_manager.get_object_bytes, bucket, key)
+        fname = Path(key).name or "download.bin"
+        return Response(
+            content=raw,
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+        )
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+
+@app.delete("/api/storage/buckets/{bucket}/objects")
+async def delete_bucket_object(
+    bucket: str,
+    key: str = Query(..., min_length=1),
+    actor_info: Dict[str, Any] = Depends(require_role("owner")),
+):
+    try:
+        res = await asyncio.to_thread(storage_manager.delete_object, bucket, key)
+        redis_store.cache_delete("storage:overview")
+        db_manager.record_event("action", "storage-manager", "object_deleted", f"Deleted {bucket}/{key}", actor=actor_info["username"])
+        return res
     except Exception as exc:
         raise HTTPException(status_code=503, detail=str(exc))
 
 
 @app.post("/api/storage/upload")
-async def upload_object(bucket: str = Form("homelab-storage"), file: UploadFile = File(...), _actor: str = Depends(require_auth)):
+async def upload_object(
+    bucket: str = Form("homelab-storage"),
+    file: UploadFile = File(...),
+    actor_info: Dict[str, Any] = Depends(require_role("developer")),
+):
     try:
         data = await file.read()
         key = file.filename or "upload.bin"
-        res = storage_manager.upload_bytes(bucket, key, data, content_type=file.content_type or "application/octet-stream")
-        db_manager.record_event("action", "storage-manager", "object_uploaded", f"Uploaded {key} to {bucket} ({len(data)} bytes)")
+        res = await asyncio.to_thread(storage_manager.upload_bytes, bucket, key, data, file.content_type or "application/octet-stream")
+        redis_store.cache_delete("storage:overview")
+        db_manager.record_event("action", "storage-manager", "object_uploaded", f"Uploaded {key} to {bucket} ({len(data)} bytes)", actor=actor_info["username"])
         return {"ok": True, **res}
     except Exception as exc:
         raise HTTPException(status_code=503, detail=str(exc))
 
 
 @app.post("/api/storage/backup")
-async def trigger_backup(_actor: str = Depends(require_auth)):
-    return storage_manager.backup_configs_snapshot(db_manager)
+async def trigger_backup(_actor_info: Dict[str, Any] = Depends(require_role("developer"))):
+    res = await asyncio.to_thread(storage_manager.backup_configs_snapshot, db_manager)
+    redis_store.cache_delete("storage:overview")
+    return res
 
 
 @app.get("/api/storage/backups")
@@ -796,7 +958,7 @@ async def list_backups(limit: int = 30):
 
 
 @app.get("/api/notifications/config")
-async def get_notifications_config(_actor: str = Depends(require_auth)):
+async def get_notifications_config(_actor_info: Dict[str, Any] = Depends(require_role("developer"))):
     cfg = dict(notifier.get_config())
     if cfg.get("discord_webhook_url"):
         cfg["discord_webhook_url"] = _mask_secret(str(cfg["discord_webhook_url"]))
@@ -806,22 +968,55 @@ async def get_notifications_config(_actor: str = Depends(require_auth)):
 
 
 @app.put("/api/notifications/config")
-async def update_notifications_config(payload: Dict[str, Any], _actor: str = Depends(require_auth)):
-    return {"ok": True, "config": notifier.update_config(payload)}
+async def update_notifications_config(payload: Dict[str, Any], _actor_info: Dict[str, Any] = Depends(require_role("owner"))):
+    # Preserve existing secrets if frontend sends masked placeholder (contains ****)
+    cur = notifier.get_config()
+    clean = dict(payload)
+    for secret_key in ("discord_webhook_url", "telegram_bot_token"):
+        if secret_key in clean and "****" in str(clean[secret_key]):
+            clean[secret_key] = cur.get(secret_key, "")
+    return {"ok": True, "config": notifier.update_config(clean)}
 
 
 @app.post("/api/notifications/test")
-async def test_notification(_actor: str = Depends(require_auth)):
+async def test_notification(_actor_info: Dict[str, Any] = Depends(require_role("developer"))):
     return await notifier.send_alert(
         title="Test Notifikasi Aaron Core",
-        message="Pesan uji coba dari Aaron Core v2.0 berhasil dikirim!",
+        message=f"Pesan uji coba dari Aaron Core v{settings.version} berhasil dikirim!",
         level="info",
         force=True,
     )
 
 
 # ------------------------------------------------------------------
-# MQTT Event Hub, Retention Pruning & Rule Engine (Tahap 3)
+# Telemetry Hub (Prometheus + Node Exporter + cAdvisor + RAPL/PLN) v3.0
+# ------------------------------------------------------------------
+@app.get("/api/telemetry")
+async def get_telemetry(force: bool = Query(default=False)):
+    return await telemetry_manager.collect(force=force)
+
+
+@app.get("/api/telemetry/config")
+async def get_telemetry_config():
+    return telemetry_manager.get_config()
+
+
+@app.put("/api/telemetry/config")
+async def update_telemetry_config(req: TelemetryConfigRequest, actor_info: Dict[str, Any] = Depends(require_role("owner"))):
+    payload = {k: v for k, v in req.model_dump().items() if v is not None}
+    return {"ok": True, "config": telemetry_manager.update_config(payload, actor=actor_info["username"])}
+
+
+# ------------------------------------------------------------------
+# PT Industrial IoT Monitor (pt-mqtt-collector) v3.0
+# ------------------------------------------------------------------
+@app.get("/api/iot/pt/summary")
+async def pt_industrial_summary():
+    return mqtt_hub.pt_summary()
+
+
+# ------------------------------------------------------------------
+# MQTT Event Hub, Retention Pruning & Rule Engine (Aaron Brain v3.0)
 # ------------------------------------------------------------------
 @app.get("/api/mqtt/status")
 async def mqtt_status():
@@ -845,19 +1040,19 @@ async def mqtt_logs(
 
 
 @app.post("/api/mqtt/ingest")
-async def mqtt_ingest(req: MQTTIngestRequest):
+async def mqtt_ingest(req: MQTTIngestRequest, _actor_info: Dict[str, Any] = Depends(require_role("developer"))):
     raw = req.payload if isinstance(req.payload, str) else json.dumps(req.payload, ensure_ascii=False)
     entry = mqtt_hub.ingest_message(topic=req.topic, payload_raw=raw, qos=req.qos, retained=req.retained)
     return {"ok": True, "entry": entry}
 
 
 @app.post("/api/mqtt/publish")
-async def mqtt_publish(req: MQTTPublishRequest, _actor: str = Depends(require_auth)):
+async def mqtt_publish(req: MQTTPublishRequest, _actor_info: Dict[str, Any] = Depends(require_role("developer"))):
     return mqtt_hub.publish(topic=req.topic, payload=req.payload, qos=req.qos, retain=req.retain)
 
 
 @app.post("/api/mqtt/prune")
-async def mqtt_prune(days: int = Query(default=30, ge=1, le=365), _actor: str = Depends(require_auth)):
+async def mqtt_prune(days: int = Query(default=30, ge=1, le=365), _actor_info: Dict[str, Any] = Depends(require_role("owner"))):
     return db_manager.prune_old_mqtt_logs(retention_days=days)
 
 
@@ -867,7 +1062,7 @@ async def list_rules():
 
 
 @app.post("/api/rules")
-async def create_rule(req: RuleCreateRequest, _actor: str = Depends(require_auth)):
+async def create_rule(req: RuleCreateRequest, _actor_info: Dict[str, Any] = Depends(require_role("developer"))):
     try:
         return {"ok": True, "rule": rule_engine.create_rule(req.model_dump())}
     except Exception as exc:
@@ -875,7 +1070,7 @@ async def create_rule(req: RuleCreateRequest, _actor: str = Depends(require_auth
 
 
 @app.post("/api/rules/{rule_id}/toggle")
-async def toggle_rule(rule_id: int, _actor: str = Depends(require_auth)):
+async def toggle_rule(rule_id: int, _actor_info: Dict[str, Any] = Depends(require_role("developer"))):
     try:
         return {"ok": True, "rule": rule_engine.toggle_rule(rule_id)}
     except ValueError as exc:
@@ -883,7 +1078,7 @@ async def toggle_rule(rule_id: int, _actor: str = Depends(require_auth)):
 
 
 @app.delete("/api/rules/{rule_id}")
-async def delete_rule(rule_id: int, _actor: str = Depends(require_auth)):
+async def delete_rule(rule_id: int, _actor_info: Dict[str, Any] = Depends(require_role("owner"))):
     rule_engine.delete_rule(rule_id)
     return {"ok": True, "deleted": rule_id}
 
@@ -1114,10 +1309,16 @@ async def eternal_export_sessions_csv(
 async def prometheus_metrics():
     services = service_manager.list_services()
     online = sum(1 for s in services if s.get("status") == "online")
+    snap = telemetry_manager.last_snapshot or {}
+    flat = snap.get("flat_metrics") or {}
     lines = [
         "# HELP aaron_up Aaron Core availability (1 = up)",
         "# TYPE aaron_up gauge",
         "aaron_up 1",
+        f'aaron_version_info{{version="{settings.version}"}} 1',
+        "# HELP aaron_redis_connected Aaron Redis state store connection (1 = connected)",
+        "# TYPE aaron_redis_connected gauge",
+        f"aaron_redis_connected {1 if redis_store.connected else 0}",
         "# HELP aaron_services_total Total services registered in Aaron Core",
         "# TYPE aaron_services_total gauge",
         f"aaron_services_total {len(services)}",
@@ -1137,4 +1338,11 @@ async def prometheus_metrics():
         "# TYPE aaron_sse_clients gauge",
         f"aaron_sse_clients {realtime_hub.client_count}",
     ]
+    if flat:
+        lines.extend([
+            f"aaron_host_cpu_pct {flat.get('cpu_pct', 0.0)}",
+            f"aaron_host_ram_pct {flat.get('memory_pct', 0.0)}",
+            f"aaron_rapl_watts {flat.get('power_watts', 0.0)}",
+            f"aaron_pln_daily_idr {flat.get('pln_daily_idr', 0.0)}",
+        ])
     return PlainTextResponse("\n".join(lines) + "\n", media_type="text/plain; version=0.0.4")
