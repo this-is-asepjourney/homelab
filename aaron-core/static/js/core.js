@@ -90,19 +90,18 @@ async function checkAuth() {
   state.authEnabled = d.auth_enabled;
   state.user = d.user;
   state.role = d.role || 'viewer';
-  const btn = document.getElementById('btnAuth');
   const pwBtn = document.getElementById('btnChangePw');
-  const rolePill = document.getElementById('pillRole');
+  const avatar = document.getElementById('accountAvatar');
+  const lbl = document.getElementById('accountUserLabel');
+  const mName = document.getElementById('menuUserName');
+  const mMeta = document.getElementById('menuUserMeta');
   if (!d.auth_enabled || d.authenticated) {
-    btn.textContent = d.authenticated ? `Logout (${d.user})` : 'Local Mode';
-    btn.onclick = d.authenticated ? logout : openLoginModal;
-    btn.className = 'btn btn-emerald';
-    if (rolePill) {
-      rolePill.style.display = 'inline-flex';
-      rolePill.textContent = `ROLE: ${String(state.role).toUpperCase()}`;
-      rolePill.className = 'pill ' + (state.role === 'owner' ? 'pill-purple' : state.role === 'developer' ? 'pill-blue' : '');
-    }
-    if (pwBtn) pwBtn.style.display = (d.authenticated && d.auth_type === 'session') ? 'inline-flex' : 'none';
+    const uname = d.authenticated ? d.user : 'local';
+    if (avatar) avatar.textContent = String(uname || 'A').slice(0, 1).toUpperCase();
+    if (lbl) lbl.textContent = uname;
+    if (mName) mName.textContent = uname;
+    if (mMeta) mMeta.textContent = `Role: ${String(state.role).toUpperCase()}`;
+    if (pwBtn) pwBtn.style.display = (d.authenticated && d.auth_type === 'session') ? 'flex' : 'none';
     return true;
   } else {
     if (pwBtn) pwBtn.style.display = 'none';
@@ -111,6 +110,22 @@ async function checkAuth() {
     return false;
   }
 }
+
+function toggleAccountMenu(ev) {
+  if (ev) ev.stopPropagation();
+  const menu = document.getElementById('accountMenu');
+  if (menu) menu.classList.toggle('open');
+}
+
+function closeAccountMenu() {
+  const menu = document.getElementById('accountMenu');
+  if (menu) menu.classList.remove('open');
+}
+
+document.addEventListener('click', (e) => {
+  const wrap = document.querySelector('.account-wrap');
+  if (wrap && !wrap.contains(e.target)) closeAccountMenu();
+});
 
 function openLoginModal() {
   const nextPath = encodeURIComponent(window.location.pathname + window.location.search);
@@ -147,16 +162,47 @@ async function submitChangePw(ev) {
   showToast(d.message || 'Password berhasil diperbarui!');
 }
 
-function switchTab(tabName) {
+function switchSubtab(tabName, subtab) {
+  const sec = document.getElementById('tab-' + tabName);
+  if (!sec) return;
+  sec.querySelectorAll('.subtab-btn').forEach(b => b.classList.toggle('active', b.dataset.subtab === subtab));
+  sec.querySelectorAll('.subtab-pane').forEach(p => p.classList.toggle('active', p.id === `${tabName}-pane-${subtab}`));
+  if (tabName === 'monitor' && subtab === 'efficiency' && window.loadEfficiencyTab) window.loadEfficiencyTab();
+  if (tabName === 'monitor' && subtab === 'telemetry' && window.loadTelemetry) window.loadTelemetry();
+  if (tabName === 'apps' && subtab === 'dns' && window.loadDnsRoutes) window.loadDnsRoutes();
+  if (tabName === 'data' && subtab === 'databases' && window.loadDatabases) window.loadDatabases();
+  if (tabName === 'data' && subtab === 'storage' && window.loadStorage) window.loadStorage();
+  if (tabName === 'iot' && window.switchIotSubtab) window.switchIotSubtab(subtab);
+}
+
+function switchTab(tabName, subtab = null) {
+  // Backward-compatible aliases for merged pages
+  if (tabName === 'efficiency') { tabName = 'monitor'; subtab = subtab || 'efficiency'; }
+  if (tabName === 'telemetry') { tabName = 'monitor'; subtab = subtab || 'telemetry'; }
+  if (tabName === 'dns') { tabName = 'apps'; subtab = subtab || 'dns'; }
+  if (tabName === 'databases') { tabName = 'data'; subtab = subtab || 'databases'; }
+  if (tabName === 'storage') { tabName = 'data'; subtab = subtab || 'storage'; }
+
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
   document.querySelectorAll('.tab-view').forEach(v => v.classList.toggle('active', v.id === 'tab-' + tabName));
-  if (tabName === 'efficiency' && window.loadEfficiencyTab) window.loadEfficiencyTab();
+
+  if (subtab) {
+    switchSubtab(tabName, subtab);
+    return;
+  }
+  if (tabName === 'monitor') {
+    if (window.loadEfficiencyTab) window.loadEfficiencyTab();
+    if (window.loadTelemetry) window.loadTelemetry();
+  }
+  if (tabName === 'apps' && window.loadDnsRoutes) window.loadDnsRoutes();
   if (tabName === 'docker' && window.loadDocker) window.loadDocker();
-  if (tabName === 'dns' && window.loadDnsRoutes) window.loadDnsRoutes();
-  if (tabName === 'brain' && window.loadBrainTab) window.loadBrainTab();
-  if (tabName === 'telemetry' && window.loadTelemetry) window.loadTelemetry();
-  if (tabName === 'projects' && window.loadProjectsTab) window.loadProjectsTab();
+  if (tabName === 'data') {
+    if (window.loadDatabases) window.loadDatabases();
+    if (window.loadStorage) window.loadStorage();
+  }
   if (tabName === 'iot' && window.loadIotTab) window.loadIotTab();
+  if (tabName === 'brain' && window.loadBrainTab) window.loadBrainTab();
+  if (tabName === 'projects' && window.loadProjectsTab) window.loadProjectsTab();
 }
 
 // Command Palette (Ctrl+K)
@@ -176,18 +222,18 @@ function closeCmdPalette() {
 function renderCmdResults() {
   const q = (document.getElementById('cmdInput')?.value || '').trim().toLowerCase();
   const items = [
-    { label: 'Tab: Efficiency & Autopilot (v3.5)', badge: 'TAB', fn: () => switchTab('efficiency') },
-    { label: 'Tab: Skema Flow (Topologi)', badge: 'TAB', fn: () => switchTab('flow') },
-    { label: 'Tab: Telemetry & Listrik PLN', badge: 'TAB', fn: () => switchTab('telemetry') },
-    { label: 'Tab: Projects, Tim & API Keys', badge: 'TAB', fn: () => switchTab('projects') },
-    { label: 'Tab: IoT Hub (Eternal, PT & MQTT)', badge: 'TAB', fn: () => switchTab('iot') },
-    { label: 'Tab: Web Apps & Auto-Routing', badge: 'TAB', fn: () => switchTab('apps') },
-    { label: 'Tab: Databases, SQL & Restore', badge: 'TAB', fn: () => switchTab('databases') },
-    { label: 'Tab: Storage & Backup MinIO', badge: 'TAB', fn: () => switchTab('storage') },
-    { label: 'Tab: Docker & Live Logs', badge: 'TAB', fn: () => switchTab('docker') },
-    { label: 'Tab: DNS & Cloudflare Tunnel', badge: 'TAB', fn: () => switchTab('dns') },
-    { label: 'Tab: Aaron Brain v3 & Alerting', badge: 'TAB', fn: () => switchTab('brain') },
-    { label: 'Aksi: Smart Optimize All (Safe Bundle)', badge: 'OPTIMIZE', fn: () => { switchTab('efficiency'); window.runEfficiencyAction?.('smart_optimize_all'); } },
+    { label: 'Flow: Skema Topologi & Live Events', badge: 'NAV', fn: () => switchTab('flow') },
+    { label: 'Monitor: Efisiensi Server & Autopilot', badge: 'NAV', fn: () => switchTab('monitor', 'efficiency') },
+    { label: 'Monitor: Telemetry Host & Daya PLN', badge: 'NAV', fn: () => switchTab('monitor', 'telemetry') },
+    { label: 'Apps & DNS: Layanan & Web Apps', badge: 'NAV', fn: () => switchTab('apps', 'services') },
+    { label: 'Apps & DNS: DNS & Cloudflare Tunnel', badge: 'NAV', fn: () => switchTab('apps', 'dns') },
+    { label: 'Docker: Containers & Live SSE Logs', badge: 'NAV', fn: () => switchTab('docker') },
+    { label: 'Data: Databases & SQL Explorer', badge: 'NAV', fn: () => switchTab('data', 'databases') },
+    { label: 'Data: MinIO Storage, Backup & Restore', badge: 'NAV', fn: () => switchTab('data', 'storage') },
+    { label: 'IoT: Eternal IoT, PT Industrial & MQTT', badge: 'NAV', fn: () => switchTab('iot', 'eternal') },
+    { label: 'Brain: Automation Rules & Alerting', badge: 'NAV', fn: () => switchTab('brain') },
+    { label: 'Workspace: Projects, Tim & API Keys', badge: 'NAV', fn: () => switchTab('projects') },
+    { label: 'Aksi: Smart Optimize All (Safe Bundle)', badge: 'OPTIMIZE', fn: () => { switchTab('monitor', 'efficiency'); window.runEfficiencyAction?.('smart_optimize_all'); } },
     { label: 'Aksi: Aktifkan ECO Mode Aaron', badge: 'ECO', fn: () => window.runEfficiencyAction?.('set_eco_mode') },
     { label: 'Aksi: Scan Server & Topologi Docker', badge: 'ACTION', fn: () => { switchTab('flow'); window.discoverTopology?.(); } },
     { label: 'Aksi: Probe Health Semua Layanan', badge: 'ACTION', fn: () => window.probeServices?.() },

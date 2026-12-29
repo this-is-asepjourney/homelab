@@ -23,11 +23,13 @@ function renderEfficiencyReport(r) {
   if (kpiScore) kpiScore.textContent = `${r.score}/100`;
   if (kpiSub) kpiSub.textContent = `${r.grade} • ${r.findings_count} temuan • Mode ${String(fp.effective_mode || 'auto').toUpperCase()}`;
 
-  const modePill = document.getElementById('pillMode');
-  if (modePill) {
-    const em = String(fp.effective_mode || 'eco').toUpperCase();
-    modePill.textContent = `MODE: ${em}`;
-    modePill.className = 'pill ' + (em === 'ECO' ? 'pill-ok' : em === 'TURBO' ? 'pill-warn' : 'pill-blue');
+  const lblMode = document.getElementById('lblMode');
+  const menuMode = document.getElementById('menuModePill');
+  const em = String(fp.effective_mode || 'eco').toUpperCase();
+  if (lblMode) lblMode.textContent = em;
+  if (menuMode) {
+    menuMode.textContent = em;
+    menuMode.className = 'pill ' + (em === 'ECO' ? 'pill-ok' : em === 'TURBO' ? 'pill-warn' : 'pill-blue');
   }
 
   // Score Banner

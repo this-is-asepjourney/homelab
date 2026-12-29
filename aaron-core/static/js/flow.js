@@ -2,10 +2,12 @@
 
 function connectSSE() {
   if (state.sse) state.sse.close();
-  const pill = document.getElementById('pillSse');
+  const dot = document.getElementById('dotSse');
   const es = new EventSource('/api/stream');
   state.sse = es;
-  es.addEventListener('connected', () => { pill.textContent = 'SSE: LIVE'; pill.className = 'pill pill-ok'; });
+  es.addEventListener('connected', () => {
+    if (dot) { dot.className = 'status-dot ok'; dot.title = 'SSE: LIVE'; }
+  });
   es.addEventListener('mqtt', () => {
     pulseMqttEdges();
     if (window.loadMqttLogs) window.loadMqttLogs();
@@ -22,7 +24,7 @@ function connectSSE() {
     try {
       const d = JSON.parse(ev.data);
       updateTelemetryKpi(d.host, d.power);
-      if (document.getElementById('tab-telemetry')?.classList.contains('active') && window.loadTelemetry) {
+      if (document.getElementById('tab-monitor')?.classList.contains('active') && window.loadTelemetry) {
         window.loadTelemetry(false);
       }
     } catch {}
@@ -42,7 +44,9 @@ function connectSSE() {
   es.addEventListener('alert', (ev) => {
     try { const d = JSON.parse(ev.data); showToast(`Alert: ${d.title}`); loadOverviewAndTopology(); } catch {}
   });
-  es.onerror = () => { pill.textContent = 'SSE: RECONNECT'; pill.className = 'pill pill-warn'; };
+  es.onerror = () => {
+    if (dot) { dot.className = 'status-dot warn'; dot.title = 'SSE: RECONNECT'; }
+  };
 }
 
 function updateTelemetryKpi(host, power) {
@@ -246,21 +250,25 @@ async function loadOverviewAndTopology() {
   updateTopoBadge();
 
   const mqttSt = ovRes.summary.mqtt_status || {};
-  const pm = document.getElementById('pillMqtt');
-  pm.textContent = mqttSt.connected ? `MQTT: ONLINE (${mqttSt.messages_per_min}/m)` : 'MQTT: STANDBY';
-  pm.className = 'pill ' + (mqttSt.connected ? 'pill-ok' : 'pill-warn');
+  const dotM = document.getElementById('dotMqtt');
+  const lblM = document.getElementById('lblMqtt');
+  if (dotM) dotM.className = 'status-dot ' + (mqttSt.connected ? 'ok' : 'warn');
+  if (lblM) lblM.textContent = mqttSt.connected ? `${mqttSt.messages_per_min}/m` : 'MQTT';
 
-  const pr = document.getElementById('pillRedis');
-  if (pr && ovRes.redis_status) {
-    pr.textContent = ovRes.redis_status.connected ? 'REDIS: ON' : 'CACHE: MEM';
-    pr.className = 'pill ' + (ovRes.redis_status.connected ? 'pill-ok' : 'pill-warn');
+  const mMeta = document.getElementById('menuUserMeta');
+  if (mMeta && ovRes.redis_status) {
+    mMeta.textContent = `Role: ${String(state.role || 'viewer').toUpperCase()} • Cache: ${ovRes.redis_status.connected ? 'Redis' : 'Mem'}`;
   }
 
-  const pmMode = document.getElementById('pillMode');
-  if (pmMode && ovRes.footprint) {
+  const lblMode = document.getElementById('lblMode');
+  const menuMode = document.getElementById('menuModePill');
+  if (ovRes.footprint) {
     const em = String(ovRes.footprint.effective_mode || 'auto').toUpperCase();
-    pmMode.textContent = `MODE: ${em}`;
-    pmMode.className = 'pill ' + (em === 'ECO' ? 'pill-ok' : em === 'TURBO' ? 'pill-warn' : 'pill-blue');
+    if (lblMode) lblMode.textContent = em;
+    if (menuMode) {
+      menuMode.textContent = em;
+      menuMode.className = 'pill ' + (em === 'ECO' ? 'pill-ok' : em === 'TURBO' ? 'pill-warn' : 'pill-blue');
+    }
   }
   const ks = document.getElementById('kpiEffScore');
   const ksub = document.getElementById('kpiEffSub');

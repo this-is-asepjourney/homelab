@@ -3,82 +3,142 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AARON CORE v3.5 — Lightweight Server Efficiency &amp; Flow Control Plane</title>
-  <link rel="stylesheet" href="/static/css/app.css?v=3.5.0" />
+  <title>AARON CORE v3.5 — Server Control Plane</title>
+  <link rel="stylesheet" href="/static/css/app.css?v=3.5.1" />
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
+    <div class="brand" onclick="switchTab('flow')">
       <div class="brand-logo">A</div>
-      <div>
-        <div class="brand-title">AARON CORE <span class="pill pill-purple" style="margin-left:5px;">v3.5</span></div>
-        <div class="brand-sub">Lightweight Server Brain • Efficiency &amp; Autopilot • Flow Optimizer • Telemetry &amp; PLN</div>
+      <div class="brand-text">
+        <span class="brand-title">AARON CORE</span>
+        <span class="brand-ver">v3.5</span>
       </div>
     </div>
 
-    <nav class="nav-tabs">
-      <button class="tab-btn active" data-tab="flow">Skema Flow</button>
-      <button class="tab-btn" data-tab="efficiency">Efficiency &amp; Autopilot</button>
-      <button class="tab-btn" data-tab="telemetry">Telemetry &amp; PLN</button>
-      <button class="tab-btn" data-tab="projects">Projects &amp; RBAC</button>
-      <button class="tab-btn" data-tab="iot">IoT Hub</button>
-      <button class="tab-btn" data-tab="apps">Web Apps</button>
-      <button class="tab-btn" data-tab="databases">Databases &amp; SQL</button>
-      <button class="tab-btn" data-tab="storage">Storage &amp; Backup</button>
-      <button class="tab-btn" data-tab="docker">Docker</button>
-      <button class="tab-btn" data-tab="dns">DNS &amp; Domain</button>
-      <button class="tab-btn" data-tab="brain">Aaron Brain v3</button>
+    <nav class="nav-tabs" aria-label="Primary Navigation">
+      <button class="tab-btn active" data-tab="flow">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.5 11.2L16.5 7M7.5 12.8L16.5 17"/></svg>
+        <span>Flow</span>
+      </button>
+      <button class="tab-btn" data-tab="monitor">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+        <span>Monitor</span>
+      </button>
+      <button class="tab-btn" data-tab="apps">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+        <span>Apps &amp; DNS</span>
+      </button>
+      <button class="tab-btn" data-tab="docker">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="10" width="5" height="5" rx="1"/><rect x="9.5" y="10" width="5" height="5" rx="1"/><rect x="16" y="10" width="5" height="5" rx="1"/><rect x="9.5" y="4" width="5" height="5" rx="1"/><path d="M2 16.5h20a4 4 0 0 1-4 3.5H6a4 4 0 0 1-4-3.5z"/></svg>
+        <span>Docker</span>
+      </button>
+      <button class="tab-btn" data-tab="data">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
+        <span>Data</span>
+      </button>
+      <button class="tab-btn" data-tab="iot">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/></svg>
+        <span>IoT</span>
+      </button>
+      <button class="tab-btn" data-tab="brain">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg>
+        <span>Brain</span>
+      </button>
+      <button class="tab-btn" data-tab="projects">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        <span>Workspace</span>
+      </button>
     </nav>
 
     <div class="right-bar">
-      <button class="btn btn-sm" onclick="openCmdPalette()" title="Command Palette (Ctrl+K)">⌘K</button>
-      <span id="pillMode" class="pill pill-ok">MODE: AUTO</span>
-      <span id="pillSse" class="pill pill-warn">SSE: ...</span>
-      <span id="pillRedis" class="pill">REDIS: ...</span>
-      <span id="pillMqtt" class="pill">MQTT: ...</span>
-      <span id="pillRole" class="pill" style="display:none;">ROLE</span>
-      <button id="btnChangePw" class="btn btn-sm" style="display:none;" onclick="openChangePwModal()">Password</button>
-      <button id="btnAuth" class="btn btn-purple btn-sm" onclick="openLoginModal()">Login</button>
-      <button class="btn btn-primary btn-sm" onclick="refreshAll(true)">Refresh</button>
+      <button class="cmd-trigger" onclick="openCmdPalette()" title="Command Palette (Ctrl+K)">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+        <span class="cmd-label">Cari...</span>
+        <span class="cmd-kbd">⌘K</span>
+      </button>
+
+      <div class="status-cluster" onclick="switchTab('monitor', 'efficiency')" title="Klik untuk melihat Efisiensi & Status Sistem">
+        <span class="status-dot warn" id="dotSse" title="SSE Live Stream"></span>
+        <span id="lblMode">AUTO</span>
+        <span class="status-sep"></span>
+        <span class="status-dot" id="dotMqtt" title="MQTT Hub"></span>
+        <span id="lblMqtt">MQTT</span>
+      </div>
+
+      <button class="icon-btn" onclick="refreshAll(true)" title="Refresh Semua Data">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+      </button>
+
+      <div class="account-wrap">
+        <button class="account-btn" id="btnAccountMenu" onclick="toggleAccountMenu(event)">
+          <span class="avatar-badge" id="accountAvatar">A</span>
+          <span id="accountUserLabel">admin</span>
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="account-menu" id="accountMenu">
+          <div class="account-head">
+            <div class="account-name" id="menuUserName">admin</div>
+            <div class="account-meta" id="menuUserMeta">Role: OWNER • Redis: ...</div>
+          </div>
+          <button class="account-item" id="btnChangePw" style="display:none;" onclick="closeAccountMenu(); openChangePwModal();">
+            <span>Ubah Password</span>
+            <span class="pill">Akun</span>
+          </button>
+          <button class="account-item" onclick="closeAccountMenu(); switchTab('monitor', 'efficiency');">
+            <span>Efisiensi &amp; Autopilot</span>
+            <span class="pill pill-ok" id="menuModePill">AUTO</span>
+          </button>
+          <button class="account-item" onclick="closeAccountMenu(); switchTab('projects');">
+            <span>Tim &amp; API Keys</span>
+            <span class="pill pill-purple">RBAC</span>
+          </button>
+          <button class="account-item danger" id="btnAuthLogout" onclick="logout()">
+            <span>Keluar (Logout)</span>
+          </button>
+        </div>
+      </div>
     </div>
   </header>
 
   <main class="container">
     <!-- KPI Row -->
     <section class="kpi-grid">
-      <div class="card" style="cursor:pointer;" onclick="switchTab('efficiency')">
+      <div class="card clickable" onclick="switchTab('monitor', 'efficiency')">
         <div class="kpi-label">Efisiensi Server</div>
         <div class="kpi-val" id="kpiEffScore">-</div>
         <div class="kpi-sub" id="kpiEffSub">Klik untuk audit &amp; optimasi</div>
       </div>
-      <div class="card">
-        <div class="kpi-label">Layanan Terhubung</div>
+      <div class="card clickable" onclick="switchTab('apps', 'services')">
+        <div class="kpi-label">Layanan Aktif</div>
         <div class="kpi-val" id="kpiServices">-</div>
         <div class="kpi-sub" id="kpiServicesSub">Memindai komponen...</div>
       </div>
-      <div class="card">
+      <div class="card clickable" onclick="switchTab('monitor', 'telemetry')">
         <div class="kpi-label">Daya &amp; PLN Server</div>
         <div class="kpi-val" id="kpiPower">-</div>
         <div class="kpi-sub" id="kpiPowerSub">RAPL &amp; Node Exporter</div>
       </div>
-      <div class="card">
-        <div class="kpi-label">Engine Database</div>
+      <div class="card clickable" onclick="switchTab('data', 'databases')">
+        <div class="kpi-label">Data &amp; Database</div>
         <div class="kpi-val" id="kpiDbs">4 Engine</div>
-        <div class="kpi-sub" id="kpiApps">PG Pool, MySQL, Redis, SQLite</div>
+        <div class="kpi-sub" id="kpiApps">PG Pool, MySQL, Redis, S3</div>
       </div>
-      <div class="card">
+      <div class="card clickable" onclick="switchTab('iot', 'mqtt')">
         <div class="kpi-label">Riwayat Log MQTT</div>
         <div class="kpi-val" id="kpiMqttTotal">-</div>
         <div class="kpi-sub" id="kpiMqttRate">0 msg/menit</div>
       </div>
-      <div class="card">
+      <div class="card clickable" onclick="switchTab('brain')">
         <div class="kpi-label">Aaron Brain v3</div>
         <div class="kpi-val" id="kpiRules">-</div>
         <div class="kpi-sub" id="kpiStorageSub">Storage &amp; Self-Healing aktif</div>
       </div>
     </section>
 
-    <!-- TAB 1: SKEMA FLOW -->
+    <!-- ====================================================================
+         1. FLOW (TOPOLOGI & LIVE EVENTS)
+         ==================================================================== -->
     <section id="tab-flow" class="tab-view active">
       <div class="flow-wrap">
         <div class="flow-toolbar">
@@ -99,7 +159,7 @@
             <button class="btn btn-primary btn-sm" onclick="discoverTopology()">Scan Server</button>
             <button class="btn btn-sm" id="btnToggleAnts" onclick="toggleAnts()">Jeda Garis Semut</button>
             <button class="btn btn-emerald btn-sm" onclick="probeServices()">Probe Health Live</button>
-            <a class="btn btn-purple btn-sm" href="https://nodered.homelabfa.online/dashboard" target="_blank">Node-RED Dashboard</a>
+            <a class="btn btn-purple btn-sm" href="https://nodered.homelabfa.online/dashboard" target="_blank">Node-RED ↗</a>
           </div>
         </div>
         <svg id="topologySvg" viewBox="0 0 1340 700" preserveAspectRatio="xMidYMid meet"></svg>
@@ -125,111 +185,549 @@
       </div>
     </section>
 
-    <!-- TAB 1B: EFFICIENCY & AUTOPILOT (NEW v3.5) -->
-    <section id="tab-efficiency" class="tab-view">
-      <div class="card" id="effScoreBanner" style="margin-bottom:12px;">
-        <div style="color:var(--muted);">Memindai efisiensi server &amp; flow...</div>
+    <!-- ====================================================================
+         2. MONITOR (GABUNGAN EFISIENSI & AUTOPILOT + TELEMETRY & PLN)
+         ==================================================================== -->
+    <section id="tab-monitor" class="tab-view">
+      <div class="subtabs">
+        <button class="subtab-btn active" data-subtab="efficiency" onclick="switchSubtab('monitor', 'efficiency')">Efisiensi &amp; Autopilot</button>
+        <button class="subtab-btn" data-subtab="telemetry" onclick="switchSubtab('monitor', 'telemetry')">Telemetry Host &amp; Daya PLN</button>
       </div>
 
-      <div id="effAuditCards" class="mini-grid" style="grid-template-columns:repeat(auto-fit,minmax(290px,1fr));margin-bottom:12px;"></div>
+      <!-- Subtab: Efficiency & Autopilot -->
+      <div id="monitor-pane-efficiency" class="subtab-pane active">
+        <div class="card" id="effScoreBanner" style="margin-bottom:12px;">
+          <div style="color:var(--muted);">Memindai efisiensi server &amp; flow...</div>
+        </div>
+        <div id="effAuditCards" class="mini-grid" style="grid-template-columns:repeat(auto-fit,minmax(290px,1fr));margin-bottom:12px;"></div>
+        <div class="grid-main-side">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Temuan Flow &amp; Resource Tidak Efisien</div>
+              <span class="pill pill-purple">Cross-Stack Diagnostics</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Severity</th><th>Temuan</th><th>Rekomendasi Efisiensi</th><th>Aksi</th></tr></thead>
+                <tbody id="effFindingsTbody"><tr><td colspan="4" style="color:var(--muted);">Memuat analisis...</td></tr></tbody>
+              </table>
+            </div>
+          </div>
 
-      <div class="grid-main-side">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Pengaturan Mode Adaptif &amp; Autopilot</div>
+              <span class="pill pill-ok">Zero-Burden Core</span>
+            </div>
+            <form onsubmit="saveEfficiencyConfig(event)">
+              <div class="field" style="margin-bottom:8px;">
+                <label>Mode Sumber Daya Aaron Core</label>
+                <select id="effMode">
+                  <option value="auto">AUTO (ECO saat idle/padat, BALANCED saat aktif)</option>
+                  <option value="eco">ECO (Super Hemat — interval 180s/90s)</option>
+                  <option value="balanced">BALANCED (Normal — interval 60s/30s)</option>
+                  <option value="turbo">TURBO (Responsif — interval 20s/12s)</option>
+                </select>
+              </div>
+              <div style="display:flex;gap:14px;margin-bottom:10px;flex-wrap:wrap;font-size:12px;">
+                <label><input type="checkbox" id="effAutopilot" checked /> Efficiency Autopilot (tiap 15m)</label>
+                <label><input type="checkbox" id="effAutoHeal" checked /> Auto-Heal Unhealthy</label>
+              </div>
+              <div class="form-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:8px;">
+                <div class="field"><label>MQTT Dedup Window (detik)</label><input id="effDedupSec" type="number" step="1" min="0" max="300" value="5" /></div>
+                <div class="field"><label>Auto-Prune Image &gt;= (MB)</label><input id="effPruneMb" type="number" min="50" value="300" /></div>
+                <div class="field"><label>Auto-ECO RAM &gt;= (%)</label><input id="effEcoRam" type="number" min="50" max="98" value="82" /></div>
+                <div class="field"><label>Auto-ECO CPU &gt;= (%)</label><input id="effEcoCpu" type="number" min="40" max="98" value="75" /></div>
+              </div>
+              <div class="field" style="margin-bottom:10px;">
+                <label>Container Opsional untuk Server Relief Mode</label>
+                <input id="effOptContainers" value="cadvisor, dozzle, uptime-kuma" />
+              </div>
+              <button type="submit" class="btn btn-primary btn-sm">Simpan Pengaturan</button>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- Subtab: Telemetry & PLN -->
+      <div id="monitor-pane-telemetry" class="subtab-pane">
+        <div class="grid-2" style="margin-bottom:12px;">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Kesehatan Host Ubuntu (Node Exporter)</div>
+              <div style="display:flex;gap:6px;align-items:center;">
+                <span id="telStatusBadge" class="pill">Prometheus: ...</span>
+                <button class="btn btn-primary btn-sm" onclick="loadTelemetry(true)">Refresh Live</button>
+              </div>
+            </div>
+            <div id="telHostMeters" style="color:var(--muted);">Memuat metrik Prometheus...</div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Konsumsi Daya Listrik &amp; Kalkulator PLN (RAPL)</div>
+              <span class="pill pill-amber">Real-Time Watt</span>
+            </div>
+            <div id="telPowerCard" style="margin-bottom:12px;"></div>
+            <form onsubmit="savePlnConfig(event)" style="border-top:1px solid var(--border);padding-top:10px;">
+              <div class="form-grid">
+                <div class="field"><label>Tarif PLN (Rp/kWh)</label><input id="plnTariff" type="number" step="0.01" value="1444.70" required /></div>
+                <div class="field"><label>Base System (Watt)</label><input id="plnBaseWatts" type="number" step="0.5" value="12" required /></div>
+                <div class="field"><label>Golongan Tarif</label><input id="plnLabel" value="R-1/TR 1300VA+" /></div>
+              </div>
+              <div style="margin-top:8px;"><button class="btn btn-emerald btn-sm" type="submit">Simpan Tarif PLN</button></div>
+            </form>
+          </div>
+        </div>
+
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Temuan Flow &amp; Resource Tidak Efisien</div>
-            <span class="pill pill-purple">Cross-Stack Diagnostics</span>
+            <div class="card-title">Top Container Resource Usage (cAdvisor vs RAM Limit)</div>
+            <span class="pill pill-blue">Diurutkan RAM Tertinggi</span>
           </div>
           <div class="table-wrap">
             <table>
-              <thead><tr><th>Severity</th><th>Temuan</th><th>Rekomendasi Efisiensi</th><th>Aksi</th></tr></thead>
-              <tbody id="effFindingsTbody"><tr><td colspan="4" style="color:var(--muted);">Memuat analisis...</td></tr></tbody>
+              <thead><tr><th>Container</th><th>RAM Used</th><th>RAM Limit</th><th>% Limit</th><th>CPU %</th></tr></thead>
+              <tbody id="telContainersTbody"><tr><td colspan="5" style="color:var(--muted);">Memuat data cAdvisor...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         3. APPS & DNS (GABUNGAN WEB APPS + DNS & CLOUDFLARE TUNNEL)
+         ==================================================================== -->
+    <section id="tab-apps" class="tab-view">
+      <div class="subtabs">
+        <button class="subtab-btn active" data-subtab="services" onclick="switchSubtab('apps', 'services')">Layanan &amp; Web Apps</button>
+        <button class="subtab-btn" data-subtab="dns" onclick="switchSubtab('apps', 'dns')">DNS &amp; Cloudflare Tunnel</button>
+      </div>
+
+      <!-- Subtab: Services & Web Apps -->
+      <div id="apps-pane-services" class="subtab-pane active">
+        <div class="card" style="margin-bottom:12px;">
+          <div class="card-header">
+            <div class="card-title">Daftar Project Web Apps &amp; Layanan Homelab</div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <select id="filterCategory" onchange="renderServicesTable()">
+                <option value="all">Semua Kategori</option>
+                <option value="web-app">Web Apps</option>
+                <option value="orchestrator">Orchestrator</option>
+                <option value="iot">IoT &amp; MQTT</option>
+                <option value="core-db">Core Databases</option>
+                <option value="storage">Storage</option>
+                <option value="observability">Observability</option>
+                <option value="ingress">Ingress &amp; DNS</option>
+              </select>
+              <button class="btn btn-amber btn-sm" onclick="reloadNginxRouter()">Reload Nginx</button>
+              <button class="btn btn-emerald btn-sm" onclick="probeServices()">Cek Health Semua</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Layanan</th><th>Kategori</th><th>Status</th><th>Domain Lokal</th><th>Domain Publik</th><th>Internal Target</th><th>Aksi</th></tr></thead>
+              <tbody id="servicesTbody"></tbody>
             </table>
           </div>
         </div>
 
         <div class="card">
-          <div class="card-header">
-            <div class="card-title">Pengaturan Mode Adaptif &amp; Autopilot</div>
-            <span class="pill pill-ok">Zero-Burden Core</span>
-          </div>
-          <form onsubmit="saveEfficiencyConfig(event)">
-            <div class="field" style="margin-bottom:8px;">
-              <label>Mode Sumber Daya Aaron Core</label>
-              <select id="effMode">
-                <option value="auto">AUTO (ECO saat idle/server padat, BALANCED saat aktif)</option>
-                <option value="eco">ECO (Super Hemat — interval 180s/90s)</option>
-                <option value="balanced">BALANCED (Normal — interval 60s/30s)</option>
-                <option value="turbo">TURBO (Responsif — interval 20s/12s)</option>
-              </select>
-            </div>
-            <div style="display:flex;gap:14px;margin-bottom:10px;flex-wrap:wrap;font-size:12px;">
-              <label><input type="checkbox" id="effAutopilot" checked /> Aktifkan Efficiency Autopilot (tiap 15m)</label>
-              <label><input type="checkbox" id="effAutoHeal" checked /> Auto-Heal Container Unhealthy</label>
-            </div>
-            <div class="form-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:8px;">
-              <div class="field"><label>MQTT Dedup Window (detik, 0=off)</label><input id="effDedupSec" type="number" step="1" min="0" max="300" value="0" /></div>
-              <div class="field"><label>Auto-Prune Image jika &gt;= (MB)</label><input id="effPruneMb" type="number" min="50" value="300" /></div>
-              <div class="field"><label>Auto-ECO jika RAM &gt;= (%)</label><input id="effEcoRam" type="number" min="50" max="98" value="82" /></div>
-              <div class="field"><label>Auto-ECO jika CPU &gt;= (%)</label><input id="effEcoCpu" type="number" min="40" max="98" value="75" /></div>
-            </div>
-            <div class="field" style="margin-bottom:10px;">
-              <label>Container Opsional untuk Server Relief Mode (dipisah koma)</label>
-              <input id="effOptContainers" value="cadvisor, dozzle, uptime-kuma" />
-            </div>
-            <button type="submit" class="btn btn-primary btn-sm">Simpan Pengaturan Efisiensi</button>
-          </form>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 2: TELEMETRY & DAYA PLN (NEW v3.0) -->
-    <section id="tab-telemetry" class="tab-view">
-      <div class="grid-2" style="margin-bottom:12px;">
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">Kesehatan Host Ubuntu (Node Exporter)</div>
-            <div style="display:flex;gap:6px;align-items:center;">
-              <span id="telStatusBadge" class="pill">Prometheus: ...</span>
-              <button class="btn btn-primary btn-sm" onclick="loadTelemetry(true)">Refresh Live</button>
-            </div>
-          </div>
-          <div id="telHostMeters" style="color:var(--muted);">Memuat metrik Prometheus...</div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">Konsumsi Daya Listrik &amp; Kalkulator PLN (RAPL)</div>
-            <span class="pill pill-amber">Real-Time Watt</span>
-          </div>
-          <div id="telPowerCard" style="margin-bottom:12px;"></div>
-          <form onsubmit="savePlnConfig(event)" style="border-top:1px solid var(--border);padding-top:10px;">
+          <div class="card-header"><div class="card-title">Daftarkan / Perbarui Web App (One-Click Auto-Routing + Auto-Reload Nginx)</div></div>
+          <form id="serviceForm" onsubmit="saveService(event)">
             <div class="form-grid">
-              <div class="field"><label>Tarif PLN (Rp/kWh)</label><input id="plnTariff" type="number" step="0.01" value="1444.70" required /></div>
-              <div class="field"><label>Base System (Watt diluar CPU)</label><input id="plnBaseWatts" type="number" step="0.5" value="12" required /></div>
-              <div class="field"><label>Golongan Tarif</label><input id="plnLabel" value="R-1/TR 1300VA+" /></div>
+              <div class="field"><label>Slug (unik)</label><input id="svcSlug" required placeholder="contoh: kasir-app" /></div>
+              <div class="field"><label>Nama Aplikasi</label><input id="svcName" required placeholder="Contoh: Kasir App" /></div>
+              <div class="field"><label>Kategori</label><select id="svcCategory"><option value="web-app">web-app</option><option value="iot">iot</option><option value="storage">storage</option><option value="observability">observability</option></select></div>
+              <div class="field"><label>Internal URL</label><input id="svcInternal" placeholder="http://host.docker.internal:3200" /></div>
+              <div class="field"><label>Local Domain</label><input id="svcLocal" placeholder="kasir.homelab" /></div>
+              <div class="field"><label>Public Domain</label><input id="svcPublic" placeholder="kasir.homelabfa.online" /></div>
+              <div class="field"><label>Port</label><input id="svcPort" type="number" placeholder="3200" /></div>
+              <div class="field"><label>Managed By</label><input id="svcManaged" value="host" /></div>
+              <div class="field"><label>Deskripsi</label><input id="svcDesc" placeholder="Keterangan singkat aplikasi" /></div>
             </div>
-            <div style="margin-top:8px;">
-              <button class="btn btn-emerald btn-sm" type="submit">Simpan Tarif PLN</button>
+            <div style="margin-top:10px; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+              <label style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer;">
+                <input type="checkbox" id="svcAutoRoute" checked /> Auto-generate Nginx vhost + Reload Nginx + CoreDNS + Cloudflare
+              </label>
+              <button type="submit" class="btn btn-primary btn-sm">Simpan &amp; Sync ke Aaron</button>
             </div>
           </form>
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-header">
-          <div class="card-title">Top Container Resource Usage (cAdvisor vs RAM Limit)</div>
-          <span class="pill pill-blue">Diurutkan RAM Tertinggi</span>
+      <!-- Subtab: DNS & Cloudflare Tunnel -->
+      <div id="apps-pane-dns" class="subtab-pane">
+        <div class="card" style="margin-bottom:12px;">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Daftar DNS Publik &amp; Tunnel (<span id="dnsDomainLabel">homelabfa.online</span>)</div>
+              <div class="card-sub">Kelola subdomain publik, Nginx vhost lokal, dan sinkronisasi Cloudflare API</div>
+            </div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <span id="dnsCfBadge" class="pill pill-warn">CF API: ...</span>
+              <input id="dnsSearch" placeholder="Cari hostname / service..." oninput="renderDnsRoutes()" />
+              <button class="btn btn-primary btn-sm" onclick="loadDnsRoutes()">Refresh</button>
+              <button class="btn btn-amber btn-sm" onclick="cleanupAndSyncCf()">Rapikan .com &amp; Sync</button>
+              <button class="btn btn-emerald btn-sm" onclick="syncCloudflareDns()">Sync ke Cloudflare</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Hostname Publik</th><th>Target Service Internal</th><th>Keamanan</th><th>Catatan</th><th>Aksi</th></tr></thead>
+              <tbody id="dnsPublicBody"><tr><td colspan="5" style="color:var(--muted);">Memuat daftar DNS...</td></tr></tbody>
+            </table>
+          </div>
         </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Container</th><th>RAM Used</th><th>RAM Limit</th><th>% Limit</th><th>CPU %</th></tr></thead>
-            <tbody id="telContainersTbody"><tr><td colspan="5" style="color:var(--muted);">Memuat data cAdvisor...</td></tr></tbody>
-          </table>
+
+        <div class="grid-main-side">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title" id="dnsFormTitle">Tambah / Update DNS Project Baru</div>
+              <button type="button" class="btn btn-sm" id="btnDnsCancelEdit" style="display:none;" onclick="cancelEditDns()">Batal</button>
+            </div>
+            <form id="dnsForm" onsubmit="saveDnsRoute(event)">
+              <input type="hidden" id="dnsOldHostname" value="" />
+              <div class="form-grid">
+                <div class="field"><label>Subdomain (mis. api atau @)</label><input id="dnsSubdomain" placeholder="project-baru" required /></div>
+                <div class="field"><label>Target Service URL</label><input id="dnsService" placeholder="http://host.docker.internal:3200" required /></div>
+                <div class="field"><label>Domain Lokal (opsional)</label><input id="dnsLocalDomain" placeholder="project-baru.homelab" /></div>
+                <div class="field"><label>Catatan / Nama Project</label><input id="dnsNote" placeholder="Dashboard Project Baru" /></div>
+              </div>
+              <div style="display:flex;gap:16px;margin:10px 0;flex-wrap:wrap;font-size:12px;">
+                <label><input type="checkbox" id="dnsSyncLocal" checked /> Update Nginx vhost, Reload &amp; CoreDNS lokal</label>
+                <label><input type="checkbox" id="dnsSyncCf" /> Langsung push ke Cloudflare API</label>
+              </div>
+              <button type="submit" class="btn btn-primary btn-sm" id="btnDnsSubmit">Simpan DNS Route</button>
+            </form>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Daftar DNS Lokal (*.homelab)</div>
+              <span id="dnsLocalCount" class="pill">0 host</span>
+            </div>
+            <div class="table-wrap" style="max-height:260px;overflow-y:auto;">
+              <table>
+                <thead><tr><th>Hostname Lokal</th><th>IP Server</th></tr></thead>
+                <tbody id="dnsLocalBody"><tr><td colspan="2" style="color:var(--muted);">Memuat...</td></tr></tbody>
+              </table>
+            </div>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- TAB 3: PROJECTS WORKSPACES, TEAM RBAC & SCOPED API KEYS (NEW v3.0) -->
+    <!-- ====================================================================
+         4. DOCKER (CONTAINER CONTROL & LIVE SSE LOGS)
+         ==================================================================== -->
+    <section id="tab-docker" class="tab-view">
+      <div class="grid-main-side">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Kontrol Container Docker Homelab</div>
+            <button class="btn btn-primary btn-sm" onclick="loadDocker()">Refresh Containers</button>
+          </div>
+          <div id="dockerStatusMsg" style="font-size:12px; color:var(--muted); margin-bottom:8px;"></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Container</th><th>State</th><th>Status</th><th>Ports</th><th>Aksi</th></tr></thead>
+              <tbody id="dockerTbody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Container Logs (Snapshot / Live SSE)</div>
+            <div style="display:flex;gap:6px;align-items:center;">
+              <span id="dockerLogName" class="pill pill-blue">Pilih container</span>
+              <button id="btnStopLogStream" class="btn btn-rose btn-sm" style="display:none;" onclick="stopDockerLogStream()">Stop Live</button>
+            </div>
+          </div>
+          <div id="dockerLogsBox" class="log-box">Klik "Logs" (snapshot) atau "Live" (SSE stream) pada salah satu container.</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         5. DATA (GABUNGAN DATABASES & SQL + STORAGE & BACKUP/RESTORE)
+         ==================================================================== -->
+    <section id="tab-data" class="tab-view">
+      <div class="subtabs">
+        <button class="subtab-btn active" data-subtab="databases" onclick="switchSubtab('data', 'databases')">Databases &amp; SQL Explorer</button>
+        <button class="subtab-btn" data-subtab="storage" onclick="switchSubtab('data', 'storage')">MinIO Storage &amp; Backup / Restore</button>
+      </div>
+
+      <!-- Subtab: Databases & SQL -->
+      <div id="data-pane-databases" class="subtab-pane active">
+        <div class="grid-2" id="dbEnginesGrid" style="margin-bottom:12px;"></div>
+        <div class="grid-main-side">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Read-Only SQL Query Explorer (PostgreSQL / MySQL / SQLite)</div>
+              <span class="pill pill-purple">SELECT / SHOW / EXPLAIN</span>
+            </div>
+            <div style="display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+              <select id="sqlEngine"><option value="postgresql">PostgreSQL</option><option value="mysql">MySQL</option><option value="sqlite">SQLite (psm.db)</option></select>
+              <input id="sqlDbName" value="aaron_core" placeholder="Nama database" style="min-width:180px;" />
+              <button class="btn btn-primary btn-sm" onclick="runSqlQuery()">Jalankan Query</button>
+            </div>
+            <textarea id="sqlInput" rows="3">SELECT slug, name, category, status FROM aaron_services LIMIT 15;</textarea>
+            <div id="sqlResultWrap" class="table-wrap" style="margin-top:10px; max-height:260px; overflow:auto;"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Inspeksi Tabel &amp; Buat Database Baru</div>
+              <span id="dbInspectLabel" class="pill pill-blue">Pilih DB</span>
+            </div>
+            <div class="table-wrap" style="max-height:170px; overflow:auto; margin-bottom:12px;">
+              <table>
+                <thead><tr><th>Nama Tabel</th><th>Baris / Ukuran</th></tr></thead>
+                <tbody id="dbTablesTbody"><tr><td colspan="2" style="color:var(--muted)">Klik "Tabel" pada salah satu database.</td></tr></tbody>
+              </table>
+            </div>
+            <form onsubmit="createDatabase(event)" style="border-top:1px solid var(--border); padding-top:10px;">
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <select id="newDbEngine"><option value="postgresql">PostgreSQL 16</option><option value="mysql">MySQL 8.4</option></select>
+                <input id="newDbName" required placeholder="nama_db_baru" style="flex:1;" />
+                <button type="submit" class="btn btn-emerald btn-sm">Buat DB</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <!-- Subtab: Storage & Backup -->
+      <div id="data-pane-storage" class="subtab-pane">
+        <div class="grid-2" style="margin-bottom:12px;">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">MinIO / Silo S3 Buckets</div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button class="btn btn-emerald btn-sm" onclick="triggerDbBackup('postgresql')">Backup PostgreSQL (.sql.gz)</button>
+                <button class="btn btn-primary btn-sm" onclick="triggerBackup()">Backup Config</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Bucket</th><th>Objek</th><th>Ukuran</th><th>Aksi</th></tr></thead>
+                <tbody id="s3BucketsTbody"></tbody>
+              </table>
+            </div>
+            <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border);">
+              <form onsubmit="uploadFile(event)" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <select id="uploadBucket">
+                  <option value="homelab-storage">homelab-storage</option><option value="aaron-core">aaron-core</option>
+                  <option value="images">images</option><option value="stock-umkm">stock-umkm</option><option value="backups">backups</option>
+                </select>
+                <input type="file" id="uploadFileInput" required />
+                <button type="submit" class="btn btn-primary btn-sm">Upload via Aaron</button>
+              </form>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Isi Bucket &amp; Storage Lokal (<code>./storage/</code>)</div>
+              <span id="bucketViewTitle" class="pill pill-blue">Local Files</span>
+            </div>
+            <div class="table-wrap" style="max-height:290px; overflow:auto;">
+              <table>
+                <thead><tr><th>Path / Object Key</th><th>Ukuran</th><th>Diubah</th><th>Aksi</th></tr></thead>
+                <tbody id="storageFilesTbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Riwayat Backup Terpusat (SQL Dumps, Auto-Retention S3 &amp; Verified Restore)</div></div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Waktu</th><th>Tipe</th><th>Target</th><th>Bucket</th><th>Object Key</th><th>Ukuran</th><th>Catatan</th><th>Aksi</th></tr></thead>
+              <tbody id="backupsTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         6. IOT HUB (ETERNAL IOT + PT INDUSTRIAL + MQTT)
+         ==================================================================== -->
+    <section id="tab-iot" class="tab-view">
+      <div class="subtabs">
+        <button class="subtab-btn active" data-subtab="eternal" onclick="switchIotSubtab('eternal')">Eternal IoT (ESP32 &amp; Absensi)</button>
+        <button class="subtab-btn" data-subtab="pt" onclick="switchIotSubtab('pt')">PT Industrial (5 Mesin)</button>
+        <button class="subtab-btn" data-subtab="mqtt" onclick="switchIotSubtab('mqtt')">MQTT Riwayat &amp; Publish</button>
+      </div>
+
+      <div id="iot-pane-eternal" class="subtab-pane active">
+        <div class="card" style="margin-bottom:12px;">
+          <div class="card-header">
+            <div class="card-title">Eternal IoT — Status Perangkat &amp; Ringkasan Kerja</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <input type="date" id="etFromDate" onchange="loadEternalSummary()" />
+              <input type="date" id="etToDate" onchange="loadEternalSummary()" />
+              <input id="etSearch" placeholder="Cari nama / UID..." oninput="loadEternalSummary()" />
+              <button class="btn btn-emerald btn-sm" onclick="exportEternalCsv()">Export CSV</button>
+              <button class="btn btn-primary btn-sm" onclick="loadEternalSummary()">Refresh</button>
+            </div>
+          </div>
+          <div id="eternalDeviceCard" style="color:var(--muted);">Memuat data Eternal IoT...</div>
+        </div>
+
+        <div class="grid-main-side">
+          <div class="card">
+            <div class="card-header"><div class="card-title">Sesi Absensi Kerja Eternal</div></div>
+            <div class="table-wrap" style="max-height:360px;overflow:auto;">
+              <table>
+                <thead><tr><th>Operator</th><th>Status</th><th>Check-In</th><th>Check-Out</th><th>Durasi</th><th>Aksi</th></tr></thead>
+                <tbody id="eternalSessionsTbody"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header"><div class="card-title">Kartu RFID Terdaftar</div></div>
+            <div class="table-wrap" style="max-height:220px;overflow:auto;margin-bottom:10px;">
+              <table>
+                <thead><tr><th>UID</th><th>Nama</th><th>Role</th><th>Sesi</th><th>Aksi</th></tr></thead>
+                <tbody id="eternalUsersTbody"></tbody>
+              </table>
+            </div>
+            <form onsubmit="saveEternalUser(event)" style="border-top:1px solid var(--border);padding-top:10px;">
+              <div class="form-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));">
+                <div class="field"><label>UID RFID</label><input id="etUid" required placeholder="A3F72B91" /></div>
+                <div class="field"><label>Nama Lengkap</label><input id="etNama" required placeholder="Budi Santoso" /></div>
+                <div class="field"><label>Username</label><input id="etUsername" placeholder="budi_s" /></div>
+                <div class="field"><label>Role</label><input id="etRole" value="Operator" /></div>
+              </div>
+              <div style="margin-top:8px;"><button class="btn btn-primary btn-sm" type="submit">Simpan Kartu RFID</button></div>
+            </form>
+          </div>
+        </div>
+      </div>
+
+      <div id="iot-pane-pt" class="subtab-pane">
+        <div class="card" style="margin-bottom:12px;">
+          <div class="card-header">
+            <div class="card-title">PT Industrial Collector Monitor (<code>company/pt/#</code>)</div>
+            <div style="display:flex;gap:8px;align-items:center;">
+              <span id="ptCollectorBadge" style="font-size:12px;"></span>
+              <button class="btn btn-primary btn-sm" onclick="loadPtSummary()">Refresh</button>
+            </div>
+          </div>
+          <div id="ptMachinesGrid" class="mini-grid"></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">Log Telemetri PT Industrial Terbaru</div></div>
+          <div class="table-wrap" style="max-height:340px;overflow:auto;">
+            <table>
+              <thead><tr><th>Waktu</th><th>Mesin / Device</th><th>Event</th><th>Topic</th><th>Payload</th></tr></thead>
+              <tbody id="ptLogsTbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div id="iot-pane-mqtt" class="subtab-pane">
+        <div class="card" style="margin-bottom:12px;">
+          <div class="card-header">
+            <div class="card-title">Log Riwayat MQTT Real-Time &amp; Persisten</div>
+            <div style="display:flex; gap:7px; flex-wrap:wrap;">
+              <select id="mqttGroupFilter" onchange="loadMqttLogs()">
+                <option value="all">Semua Sumber</option><option value="eternal">Eternal IoT</option>
+                <option value="pt">PT Industrial</option><option value="sysctrl">SysCtrl</option><option value="aaron">Aaron Bus</option>
+              </select>
+              <input id="mqttTopicSearch" placeholder="Filter topic..." oninput="debounceMqtt()" />
+              <input id="mqttDeviceSearch" placeholder="Filter device..." oninput="debounceMqtt()" />
+              <button class="btn btn-amber btn-sm" onclick="pruneMqttLogs()">Prune Log &gt;30 Hari</button>
+              <button class="btn btn-primary btn-sm" onclick="loadMqttLogs()">Muat Ulang</button>
+            </div>
+          </div>
+          <div class="table-wrap" style="max-height:400px; overflow:auto;">
+            <table>
+              <thead><tr><th>Waktu</th><th>Grup</th><th>Device</th><th>Event</th><th>Topic</th><th>Payload</th></tr></thead>
+              <tbody id="mqttLogsTbody"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header"><div class="card-title">Publish / Test Pesan MQTT via Aaron Hub</div></div>
+          <form onsubmit="publishMqtt(event)" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <input id="pubTopic" value="Eternal/telemetry" style="min-width:220px;" required />
+            <input id="pubPayload" value='{"device_serial":"ETL-ESP32-001","temperature_c":29.2,"event":"TEST_PING"}' style="flex:1; min-width:260px;" required />
+            <button type="submit" class="btn btn-emerald btn-sm">Kirim MQTT</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         7. BRAIN (RULES v3, SELF-HEALING & ALERTING)
+         ==================================================================== -->
+    <section id="tab-brain" class="tab-view">
+      <div class="grid-main-side">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Aaron Brain v3 — Automation &amp; Self-Healing Rules</div>
+            <span class="pill pill-purple">MQTT + Prometheus Metrics</span>
+          </div>
+          <div class="table-wrap" style="margin-bottom:12px;">
+            <table>
+              <thead><tr><th>Nama Rule</th><th>Kondisi</th><th>Aksi</th><th>Trigger</th><th>Status</th><th>Kontrol</th></tr></thead>
+              <tbody id="rulesTbody"></tbody>
+            </table>
+          </div>
+          <form onsubmit="createRule(event)" style="border-top:1px solid var(--border); padding-top:10px;">
+            <div class="form-grid">
+              <div class="field"><label>Nama Rule</label><input id="rName" required placeholder="Mis: RAM Server Kritis / Suhu Panas" /></div>
+              <div class="field"><label>Tipe Trigger</label><select id="rTriggerType"><option value="mqtt">mqtt (IoT / Broker)</option><option value="metric">metric (Prometheus / RAPL)</option></select></div>
+              <div class="field"><label>Sumber / Group</label><select id="rGroup"><option value="all">all</option><option value="eternal">eternal</option><option value="pt">pt</option><option value="host">host</option><option value="power">power</option><option value="sysctrl">sysctrl</option></select></div>
+              <div class="field"><label>Topic Mengandung (MQTT)</label><input id="rTopic" placeholder="/Eternal/suhu" /></div>
+              <div class="field"><label>Field (JSON / cpu_pct / memory_pct)</label><input id="rField" required placeholder="memory_pct atau suhu" /></div>
+              <div class="field"><label>Operator</label><select id="rOp"><option value=">">&gt;</option><option value=">=">&gt;=</option><option value="<">&lt;</option><option value="<=">&lt;=</option><option value="==">==</option><option value="!=">!=</option><option value="contains">contains</option></select></div>
+              <div class="field"><label>Nilai Ambang</label><input id="rVal" required placeholder="85" /></div>
+              <div class="field"><label>Self-Heal Restart Container</label><input id="rSelfHeal" placeholder="mis: nodered (maks 2x/jam)" /></div>
+              <div class="field"><label>Webhook URL (Node-RED / Coolify)</label><input id="rWebhook" placeholder="http://nodered:1880/hook" /></div>
+              <div class="field"><label>Publish MQTT Topic</label><input id="rActTopic" placeholder="/Eternal/command" /></div>
+              <div class="field"><label>Publish Payload</label><input id="rActPay" placeholder='{"cmd":"BUZZER"}' /></div>
+              <div class="field"><label>Quiet Hours WIB</label><input id="rQuiet" placeholder="23:00-06:00" /></div>
+              <div class="field"><label>Cooldown (detik)</label><input id="rCd" type="number" value="300" /></div>
+            </div>
+            <div style="margin-top:10px;"><button type="submit" class="btn btn-primary btn-sm">Tambah Rule ke Aaron Brain</button></div>
+          </form>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Notifikasi &amp; Resource Thresholds</div>
+            <button class="btn btn-emerald btn-sm" onclick="testNotification()">Test Alert</button>
+          </div>
+          <form onsubmit="saveNotifConfig(event)">
+            <div class="field" style="margin-bottom:8px;">
+              <label><input type="checkbox" id="nfEnabled" /> Aktifkan Notifikasi Otomatis</label>
+            </div>
+            <div class="field" style="margin-bottom:8px;"><label>Discord Webhook URL</label><input id="nfDiscord" placeholder="https://discord.com/api/webhooks/..." /></div>
+            <div class="field" style="margin-bottom:8px;"><label>Telegram Bot Token</label><input id="nfTgToken" placeholder="123456:ABC..." /></div>
+            <div class="field" style="margin-bottom:10px;"><label>Telegram Chat ID</label><input id="nfTgChat" placeholder="-100..." /></div>
+            <div class="form-grid" style="margin-bottom:10px;">
+              <div class="field"><label>CPU Alert (%)</label><input id="nfCpu" type="number" value="85" /></div>
+              <div class="field"><label>RAM Alert (%)</label><input id="nfMem" type="number" value="90" /></div>
+              <div class="field"><label>Disk Alert (%)</label><input id="nfDisk" type="number" value="90" /></div>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Simpan Pengaturan</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ====================================================================
+         8. WORKSPACE (PROJECTS, TEAM USERS RBAC & SCOPED API KEYS)
+         ==================================================================== -->
     <section id="tab-projects" class="tab-view">
       <div class="grid-main-side" style="margin-bottom:12px;">
         <div class="card">
@@ -317,427 +815,6 @@
         </div>
       </div>
     </section>
-
-    <!-- TAB 4: UNIFIED IOT HUB (ETERNAL + PT INDUSTRIAL + MQTT) (NEW v3.0) -->
-    <section id="tab-iot" class="tab-view">
-      <div class="subtabs">
-        <button class="subtab-btn active" data-subtab="eternal" onclick="switchIotSubtab('eternal')">Eternal IoT (ESP32 &amp; Absensi)</button>
-        <button class="subtab-btn" data-subtab="pt" onclick="switchIotSubtab('pt')">PT Industrial (5 Mesin)</button>
-        <button class="subtab-btn" data-subtab="mqtt" onclick="switchIotSubtab('mqtt')">MQTT Riwayat &amp; Publish</button>
-      </div>
-
-      <!-- Eternal IoT Pane -->
-      <div id="iot-pane-eternal" class="subtab-pane active">
-        <div class="card" style="margin-bottom:12px;">
-          <div class="card-header">
-            <div class="card-title">Eternal IoT — Status Perangkat &amp; Ringkasan Kerja</div>
-            <div style="display:flex;gap:6px;flex-wrap:wrap;">
-              <input type="date" id="etFromDate" onchange="loadEternalSummary()" />
-              <input type="date" id="etToDate" onchange="loadEternalSummary()" />
-              <input id="etSearch" placeholder="Cari nama / UID..." oninput="loadEternalSummary()" />
-              <button class="btn btn-emerald btn-sm" onclick="exportEternalCsv()">Export CSV</button>
-              <button class="btn btn-primary btn-sm" onclick="loadEternalSummary()">Refresh</button>
-            </div>
-          </div>
-          <div id="eternalDeviceCard" style="color:var(--muted);">Memuat data Eternal IoT...</div>
-        </div>
-
-        <div class="grid-main-side">
-          <div class="card">
-            <div class="card-header"><div class="card-title">Sesi Absensi Kerja Eternal</div></div>
-            <div class="table-wrap" style="max-height:360px;overflow:auto;">
-              <table>
-                <thead><tr><th>Operator</th><th>Status</th><th>Check-In</th><th>Check-Out</th><th>Durasi</th><th>Aksi</th></tr></thead>
-                <tbody id="eternalSessionsTbody"></tbody>
-              </table>
-            </div>
-          </div>
-
-          <div class="card">
-            <div class="card-header"><div class="card-title">Kartu RFID Terdaftar</div></div>
-            <div class="table-wrap" style="max-height:220px;overflow:auto;margin-bottom:10px;">
-              <table>
-                <thead><tr><th>UID</th><th>Nama</th><th>Role</th><th>Sesi</th><th>Aksi</th></tr></thead>
-                <tbody id="eternalUsersTbody"></tbody>
-              </table>
-            </div>
-            <form onsubmit="saveEternalUser(event)" style="border-top:1px solid var(--border);padding-top:10px;">
-              <div class="form-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));">
-                <div class="field"><label>UID RFID</label><input id="etUid" required placeholder="A3F72B91" /></div>
-                <div class="field"><label>Nama Lengkap</label><input id="etNama" required placeholder="Budi Santoso" /></div>
-                <div class="field"><label>Username</label><input id="etUsername" placeholder="budi_s" /></div>
-                <div class="field"><label>Role</label><input id="etRole" value="Operator" /></div>
-              </div>
-              <div style="margin-top:8px;"><button class="btn btn-primary btn-sm" type="submit">Simpan Kartu RFID</button></div>
-            </form>
-          </div>
-        </div>
-      </div>
-
-      <!-- PT Industrial Pane -->
-      <div id="iot-pane-pt" class="subtab-pane">
-        <div class="card" style="margin-bottom:12px;">
-          <div class="card-header">
-            <div class="card-title">PT Industrial Collector Monitor (<code>company/pt/#</code>)</div>
-            <div style="display:flex;gap:8px;align-items:center;">
-              <span id="ptCollectorBadge" style="font-size:12px;"></span>
-              <button class="btn btn-primary btn-sm" onclick="loadPtSummary()">Refresh</button>
-            </div>
-          </div>
-          <div id="ptMachinesGrid" class="mini-grid"></div>
-        </div>
-        <div class="card">
-          <div class="card-header"><div class="card-title">Log Telemetri PT Industrial Terbaru</div></div>
-          <div class="table-wrap" style="max-height:340px;overflow:auto;">
-            <table>
-              <thead><tr><th>Waktu</th><th>Mesin / Device</th><th>Event</th><th>Topic</th><th>Payload</th></tr></thead>
-              <tbody id="ptLogsTbody"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <!-- MQTT History & Publish Pane -->
-      <div id="iot-pane-mqtt" class="subtab-pane">
-        <div class="card" style="margin-bottom:12px;">
-          <div class="card-header">
-            <div class="card-title">Log Riwayat MQTT Real-Time &amp; Persisten</div>
-            <div style="display:flex; gap:7px; flex-wrap:wrap;">
-              <select id="mqttGroupFilter" onchange="loadMqttLogs()">
-                <option value="all">Semua Sumber</option><option value="eternal">Eternal IoT</option>
-                <option value="pt">PT Industrial</option><option value="sysctrl">SysCtrl</option><option value="aaron">Aaron Bus</option>
-              </select>
-              <input id="mqttTopicSearch" placeholder="Filter topic..." oninput="debounceMqtt()" />
-              <input id="mqttDeviceSearch" placeholder="Filter device..." oninput="debounceMqtt()" />
-              <button class="btn btn-amber btn-sm" onclick="pruneMqttLogs()">Prune Log &gt;30 Hari</button>
-              <button class="btn btn-primary btn-sm" onclick="loadMqttLogs()">Muat Ulang</button>
-            </div>
-          </div>
-          <div class="table-wrap" style="max-height:400px; overflow:auto;">
-            <table>
-              <thead><tr><th>Waktu</th><th>Grup</th><th>Device</th><th>Event</th><th>Topic</th><th>Payload</th></tr></thead>
-              <tbody id="mqttLogsTbody"></tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header"><div class="card-title">Publish / Test Pesan MQTT via Aaron Hub</div></div>
-          <form onsubmit="publishMqtt(event)" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-            <input id="pubTopic" value="Eternal/telemetry" style="min-width:220px;" required />
-            <input id="pubPayload" value='{"device_serial":"ETL-ESP32-001","temperature_c":29.2,"event":"TEST_PING"}' style="flex:1; min-width:260px;" required />
-            <button type="submit" class="btn btn-emerald btn-sm">Kirim MQTT</button>
-          </form>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 5: WEB APPS & AUTO-ROUTING -->
-    <section id="tab-apps" class="tab-view">
-      <div class="card" style="margin-bottom:12px;">
-        <div class="card-header">
-          <div class="card-title">Daftar Project Web Apps &amp; Layanan Homelab</div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <select id="filterCategory" onchange="renderServicesTable()">
-              <option value="all">Semua Kategori</option>
-              <option value="web-app">Web Apps</option>
-              <option value="orchestrator">Orchestrator</option>
-              <option value="iot">IoT &amp; MQTT</option>
-              <option value="core-db">Core Databases</option>
-              <option value="storage">Storage</option>
-              <option value="observability">Observability</option>
-              <option value="ingress">Ingress &amp; DNS</option>
-            </select>
-            <button class="btn btn-amber btn-sm" onclick="reloadNginxRouter()">Reload Nginx</button>
-            <button class="btn btn-emerald btn-sm" onclick="probeServices()">Cek Health Semua</button>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr><th>Layanan</th><th>Kategori</th><th>Status</th><th>Domain Lokal</th><th>Domain Publik</th><th>Internal Target</th><th>Aksi</th></tr>
-            </thead>
-            <tbody id="servicesTbody"></tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-header"><div class="card-title">Daftarkan / Perbarui Project Web App (One-Click Auto-Routing + Auto-Reload Nginx)</div></div>
-        <form id="serviceForm" onsubmit="saveService(event)">
-          <div class="form-grid">
-            <div class="field"><label>Slug (unik)</label><input id="svcSlug" required placeholder="contoh: kasir-app" /></div>
-            <div class="field"><label>Nama Aplikasi</label><input id="svcName" required placeholder="Contoh: Kasir App" /></div>
-            <div class="field"><label>Kategori</label><select id="svcCategory"><option value="web-app">web-app</option><option value="iot">iot</option><option value="storage">storage</option><option value="observability">observability</option></select></div>
-            <div class="field"><label>Internal URL</label><input id="svcInternal" placeholder="http://host.docker.internal:3200" /></div>
-            <div class="field"><label>Local Domain</label><input id="svcLocal" placeholder="kasir.homelab" /></div>
-            <div class="field"><label>Public Domain</label><input id="svcPublic" placeholder="kasir.homelabfa.online" /></div>
-            <div class="field"><label>Port</label><input id="svcPort" type="number" placeholder="3200" /></div>
-            <div class="field"><label>Managed By</label><input id="svcManaged" value="host" /></div>
-            <div class="field"><label>Deskripsi</label><input id="svcDesc" placeholder="Keterangan singkat aplikasi" /></div>
-          </div>
-          <div style="margin-top:10px; display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
-            <label style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer;">
-              <input type="checkbox" id="svcAutoRoute" checked /> Auto-generate Nginx vhost + Reload Nginx + CoreDNS + Cloudflare
-            </label>
-            <button type="submit" class="btn btn-primary btn-sm">Simpan &amp; Sync ke Aaron</button>
-          </div>
-        </form>
-      </div>
-    </section>
-
-    <!-- TAB 6: DATABASE MANAGER + READ-ONLY SQL RUNNER -->
-    <section id="tab-databases" class="tab-view">
-      <div class="grid-2" id="dbEnginesGrid" style="margin-bottom:12px;"></div>
-
-      <div class="grid-main-side" style="margin-bottom:12px;">
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">Read-Only SQL Query Explorer (PostgreSQL / MySQL / SQLite)</div>
-            <span class="pill pill-purple">SELECT / SHOW / EXPLAIN</span>
-          </div>
-          <div style="display:flex; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
-            <select id="sqlEngine"><option value="postgresql">PostgreSQL</option><option value="mysql">MySQL</option><option value="sqlite">SQLite (psm.db)</option></select>
-            <input id="sqlDbName" value="aaron_core" placeholder="Nama database" style="min-width:180px;" />
-            <button class="btn btn-primary btn-sm" onclick="runSqlQuery()">Jalankan Query</button>
-          </div>
-          <textarea id="sqlInput" rows="3">SELECT slug, name, category, status FROM aaron_services LIMIT 15;</textarea>
-          <div id="sqlResultWrap" class="table-wrap" style="margin-top:10px; max-height:260px; overflow:auto;"></div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">Inspeksi Tabel &amp; Buat Database Baru</div>
-            <span id="dbInspectLabel" class="pill pill-blue">Pilih DB</span>
-          </div>
-          <div class="table-wrap" style="max-height:170px; overflow:auto; margin-bottom:12px;">
-            <table>
-              <thead><tr><th>Nama Tabel</th><th>Baris / Ukuran</th></tr></thead>
-              <tbody id="dbTablesTbody"><tr><td colspan="2" style="color:var(--muted)">Klik "Tabel" pada salah satu database.</td></tr></tbody>
-            </table>
-          </div>
-          <form onsubmit="createDatabase(event)" style="border-top:1px solid var(--border); padding-top:10px;">
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <select id="newDbEngine"><option value="postgresql">PostgreSQL 16</option><option value="mysql">MySQL 8.4</option></select>
-              <input id="newDbName" required placeholder="nama_db_baru" style="flex:1;" />
-              <button type="submit" class="btn btn-emerald btn-sm">Buat DB</button>
-            </div>
-          </form>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 7: UNIFIED STORAGE & BACKUPS (+DOWNLOAD / DELETE / RESTORE) -->
-    <section id="tab-storage" class="tab-view">
-      <div class="grid-2" style="margin-bottom:12px;">
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">MinIO / Silo S3 Buckets</div>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              <button class="btn btn-emerald btn-sm" onclick="triggerDbBackup('postgresql')">Backup PostgreSQL (.sql.gz)</button>
-              <button class="btn btn-primary btn-sm" onclick="triggerBackup()">Backup Config</button>
-            </div>
-          </div>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Bucket</th><th>Objek</th><th>Ukuran</th><th>Aksi</th></tr></thead>
-              <tbody id="s3BucketsTbody"></tbody>
-            </table>
-          </div>
-          <div style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border);">
-            <form onsubmit="uploadFile(event)" style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-              <select id="uploadBucket">
-                <option value="homelab-storage">homelab-storage</option><option value="aaron-core">aaron-core</option>
-                <option value="images">images</option><option value="stock-umkm">stock-umkm</option><option value="backups">backups</option>
-              </select>
-              <input type="file" id="uploadFileInput" required />
-              <button type="submit" class="btn btn-primary btn-sm">Upload via Aaron</button>
-            </form>
-          </div>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">Isi Bucket &amp; Storage Lokal (<code>./storage/</code>)</div>
-            <span id="bucketViewTitle" class="pill pill-blue">Local Files</span>
-          </div>
-          <div class="table-wrap" style="max-height:290px; overflow:auto;">
-            <table>
-              <thead><tr><th>Path / Object Key</th><th>Ukuran</th><th>Diubah</th><th>Aksi</th></tr></thead>
-              <tbody id="storageFilesTbody"></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-header"><div class="card-title">Riwayat Backup Terpusat (SQL Dumps, Auto-Retention S3 &amp; Verified Restore)</div></div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Waktu</th><th>Tipe</th><th>Target</th><th>Bucket</th><th>Object Key</th><th>Ukuran</th><th>Catatan</th><th>Aksi</th></tr></thead>
-            <tbody id="backupsTbody"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 8: DOCKER CONTAINER CONTROL & LIVE SSE LOGS -->
-    <section id="tab-docker" class="tab-view">
-      <div class="grid-main-side">
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">Kontrol Container Docker Homelab</div>
-            <button class="btn btn-primary btn-sm" onclick="loadDocker()">Refresh Containers</button>
-          </div>
-          <div id="dockerStatusMsg" style="font-size:12px; color:var(--muted); margin-bottom:8px;"></div>
-          <div class="table-wrap">
-            <table>
-              <thead><tr><th>Container</th><th>State</th><th>Status</th><th>Ports</th><th>Aksi</th></tr></thead>
-              <tbody id="dockerTbody"></tbody>
-            </table>
-          </div>
-        </div>
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">Container Logs (Snapshot / Live SSE)</div>
-            <div style="display:flex;gap:6px;align-items:center;">
-              <span id="dockerLogName" class="pill pill-blue">Pilih container</span>
-              <button id="btnStopLogStream" class="btn btn-rose btn-sm" style="display:none;" onclick="stopDockerLogStream()">Stop Live</button>
-            </div>
-          </div>
-          <div id="dockerLogsBox" class="log-box">Klik "Logs" (snapshot) atau "Live" (SSE stream) pada salah satu container.</div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 9: DNS & CLOUDFLARE TUNNEL MANAGER -->
-    <section id="tab-dns" class="tab-view">
-      <div class="card" style="margin-bottom:12px;">
-        <div class="card-header">
-          <div>
-            <div class="card-title">Daftar DNS Publik &amp; Tunnel Terdaftar (<span id="dnsDomainLabel">homelabfa.online</span>)</div>
-            <div class="card-sub">Kelola subdomain project baru langsung dari Aaron Core + auto-reload Nginx</div>
-          </div>
-          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <span id="dnsCfBadge" class="pill pill-warn">CF API: ...</span>
-            <input id="dnsSearch" placeholder="Cari hostname / service..." oninput="renderDnsRoutes()" />
-            <button class="btn btn-primary btn-sm" onclick="loadDnsRoutes()">Refresh</button>
-            <button class="btn btn-amber btn-sm" onclick="cleanupAndSyncCf()">Rapikan .com &amp; Sync</button>
-            <button class="btn btn-emerald btn-sm" onclick="syncCloudflareDns()">Sync ke Cloudflare</button>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead><tr><th>Hostname Publik</th><th>Target Service Internal</th><th>Keamanan</th><th>Catatan</th><th>Aksi</th></tr></thead>
-            <tbody id="dnsPublicBody"><tr><td colspan="5" style="color:var(--muted);">Memuat daftar DNS...</td></tr></tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="grid-main-side">
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title" id="dnsFormTitle">Tambah / Update DNS Project Baru</div>
-            <button type="button" class="btn btn-sm" id="btnDnsCancelEdit" style="display:none;" onclick="cancelEditDns()">Batal</button>
-          </div>
-          <form id="dnsForm" onsubmit="saveDnsRoute(event)">
-            <input type="hidden" id="dnsOldHostname" value="" />
-            <div class="form-grid">
-              <div class="field"><label>Subdomain (mis. api atau @)</label><input id="dnsSubdomain" placeholder="project-baru" required /></div>
-              <div class="field"><label>Target Service URL</label><input id="dnsService" placeholder="http://host.docker.internal:3200" required /></div>
-              <div class="field"><label>Domain Lokal (opsional)</label><input id="dnsLocalDomain" placeholder="project-baru.homelab" /></div>
-              <div class="field"><label>Catatan / Nama Project</label><input id="dnsNote" placeholder="Dashboard Project Baru" /></div>
-            </div>
-            <div style="display:flex;gap:16px;margin:10px 0;flex-wrap:wrap;font-size:12px;">
-              <label><input type="checkbox" id="dnsSyncLocal" checked /> Update Nginx vhost, Reload &amp; CoreDNS lokal</label>
-              <label><input type="checkbox" id="dnsSyncCf" /> Langsung push ke Cloudflare API</label>
-            </div>
-            <button type="submit" class="btn btn-primary btn-sm" id="btnDnsSubmit">Simpan DNS Route</button>
-          </form>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">Daftar DNS Lokal (*.homelab)</div>
-            <span id="dnsLocalCount" class="pill">0 host</span>
-          </div>
-          <div class="table-wrap" style="max-height:260px;overflow-y:auto;">
-            <table>
-              <thead><tr><th>Hostname Lokal</th><th>IP Server</th></tr></thead>
-              <tbody id="dnsLocalBody"><tr><td colspan="2" style="color:var(--muted);">Memuat...</td></tr></tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 10: AARON BRAIN v3.0 (MQTT + METRIC + SELF-HEALING + WEBHOOK + THRESHOLDS) -->
-    <section id="tab-brain" class="tab-view">
-      <div class="grid-main-side" style="margin-bottom:12px;">
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">Aaron Brain v3.0 — Automation &amp; Self-Healing Engine</div>
-            <span class="pill pill-purple">MQTT + Prometheus Metrics</span>
-          </div>
-          <div class="table-wrap" style="margin-bottom:12px;">
-            <table>
-              <thead><tr><th>Nama Rule</th><th>Kondisi</th><th>Aksi</th><th>Trigger</th><th>Status</th><th>Kontrol</th></tr></thead>
-              <tbody id="rulesTbody"></tbody>
-            </table>
-          </div>
-          <form onsubmit="createRule(event)" style="border-top:1px solid var(--border); padding-top:10px;">
-            <div class="form-grid">
-              <div class="field"><label>Nama Rule</label><input id="rName" required placeholder="Mis: RAM Server Kritis / Suhu Panas" /></div>
-              <div class="field">
-                <label>Tipe Trigger</label>
-                <select id="rTriggerType"><option value="mqtt">mqtt (IoT / Broker)</option><option value="metric">metric (Prometheus / RAPL)</option></select>
-              </div>
-              <div class="field">
-                <label>Sumber / Group</label>
-                <select id="rGroup"><option value="all">all</option><option value="eternal">eternal</option><option value="pt">pt</option><option value="host">host</option><option value="power">power</option><option value="sysctrl">sysctrl</option></select>
-              </div>
-              <div class="field"><label>Topic Mengandung (untuk MQTT)</label><input id="rTopic" placeholder="/Eternal/suhu" /></div>
-              <div class="field"><label>Field (JSON / cpu_pct / memory_pct / power_watts)</label><input id="rField" required placeholder="memory_pct atau suhu" /></div>
-              <div class="field">
-                <label>Operator</label>
-                <select id="rOp"><option value=">">&gt;</option><option value=">=">&gt;=</option><option value="<">&lt;</option><option value="<=">&lt;=</option><option value="==">==</option><option value="!=">!=</option><option value="contains">contains</option></select>
-              </div>
-              <div class="field"><label>Nilai Ambang</label><input id="rVal" required placeholder="85" /></div>
-              <div class="field"><label>Self-Heal Restart Container (opsional)</label><input id="rSelfHeal" placeholder="mis: nodered (maks 2x/jam)" /></div>
-              <div class="field"><label>Webhook URL (Node-RED / Coolify)</label><input id="rWebhook" placeholder="http://nodered:1880/hook" /></div>
-              <div class="field"><label>Publish MQTT Topic (opsional)</label><input id="rActTopic" placeholder="/Eternal/command" /></div>
-              <div class="field"><label>Publish Payload (opsional)</label><input id="rActPay" placeholder='{"cmd":"BUZZER"}' /></div>
-              <div class="field"><label>Quiet Hours WIB (opsional)</label><input id="rQuiet" placeholder="23:00-06:00" /></div>
-              <div class="field"><label>Cooldown (detik)</label><input id="rCd" type="number" value="300" /></div>
-            </div>
-            <div style="margin-top:10px;">
-              <button type="submit" class="btn btn-primary btn-sm">Tambah Rule ke Aaron Brain v3</button>
-            </div>
-          </form>
-        </div>
-
-        <div class="card">
-          <div class="card-header">
-            <div class="card-title">Notifikasi &amp; Resource Thresholds</div>
-            <button class="btn btn-emerald btn-sm" onclick="testNotification()">Test Alert</button>
-          </div>
-          <form onsubmit="saveNotifConfig(event)">
-            <div class="field" style="margin-bottom:8px;">
-              <label><input type="checkbox" id="nfEnabled" /> Aktifkan Notifikasi Otomatis</label>
-            </div>
-            <div class="field" style="margin-bottom:8px;"><label>Discord Webhook URL</label><input id="nfDiscord" placeholder="https://discord.com/api/webhooks/..." /></div>
-            <div class="field" style="margin-bottom:8px;"><label>Telegram Bot Token</label><input id="nfTgToken" placeholder="123456:ABC..." /></div>
-            <div class="field" style="margin-bottom:10px;"><label>Telegram Chat ID</label><input id="nfTgChat" placeholder="-100..." /></div>
-            <div class="form-grid" style="margin-bottom:10px;">
-              <div class="field"><label>CPU Alert (%)</label><input id="nfCpu" type="number" value="85" /></div>
-              <div class="field"><label>RAM Alert (%)</label><input id="nfMem" type="number" value="90" /></div>
-              <div class="field"><label>Disk Alert (%)</label><input id="nfDisk" type="number" value="90" /></div>
-            </div>
-            <button type="submit" class="btn btn-primary btn-sm">Simpan Pengaturan</button>
-          </form>
-        </div>
-      </div>
-    </section>
   </main>
 
   <!-- Command Palette Modal (Ctrl+K) -->
@@ -747,7 +824,7 @@
         <div class="card-title">Command Palette (Ctrl+K)</div>
         <button class="btn btn-sm" onclick="closeCmdPalette()">ESC</button>
       </div>
-      <input id="cmdInput" placeholder="Cari tab, service, project, atau aksi cepat..." oninput="renderCmdResults()" style="width:100%;margin-bottom:8px;" />
+      <input id="cmdInput" placeholder="Cari workspace, service, project, atau aksi cepat..." oninput="renderCmdResults()" style="width:100%;margin-bottom:8px;" />
       <div id="cmdResults" style="max-height:340px;overflow:auto;"></div>
     </div>
   </div>
@@ -791,13 +868,13 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="/static/js/core.js?v=3.5.0"></script>
-  <script src="/static/js/flow.js?v=3.5.0"></script>
-  <script src="/static/js/ops.js?v=3.5.0"></script>
-  <script src="/static/js/projects.js?v=3.5.0"></script>
-  <script src="/static/js/iot.js?v=3.5.0"></script>
-  <script src="/static/js/telemetry.js?v=3.5.0"></script>
-  <script src="/static/js/efficiency.js?v=3.5.0"></script>
+  <script src="/static/js/core.js?v=3.5.1"></script>
+  <script src="/static/js/flow.js?v=3.5.1"></script>
+  <script src="/static/js/ops.js?v=3.5.1"></script>
+  <script src="/static/js/projects.js?v=3.5.1"></script>
+  <script src="/static/js/iot.js?v=3.5.1"></script>
+  <script src="/static/js/telemetry.js?v=3.5.1"></script>
+  <script src="/static/js/efficiency.js?v=3.5.1"></script>
   <script>
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
