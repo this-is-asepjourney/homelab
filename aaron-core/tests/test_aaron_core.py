@@ -43,7 +43,7 @@ from app.auth import (  # noqa: E402
     verify_session_token,
 )
 from app.db_manager import AaronDBManager  # noqa: E402
-from app.docker_manager import AaronDockerManager, _extract_dep_hosts  # noqa: E402
+from app.docker_manager import AaronDockerManager, _extract_dep_hosts, _extract_dep_targets  # noqa: E402
 from app.efficiency_engine import AaronEfficiencyEngine, PROTECTED_CONTAINERS  # noqa: E402
 from app.eternal_manager import AaronEternalManager  # noqa: E402
 from app.mqtt_hub import AaronMQTTHub, classify_mqtt_message  # noqa: E402
@@ -605,6 +605,74 @@ def run_all_tests() -> None:
     fp_info = eff.self_footprint()
     assert fp_info["anti_loop_guard"]["probe_concurrency"] == 4
     assert fp_info["anti_loop_guard"]["docker_event_cooldown_sec"] >= 12.0
+
+    # 20. Real-State Multi-Source Topology Discovery & Live Diff Engine
+    rich_targets = _extract_dep_targets(
+        [
+            "API_URL=http://host.docker.internal:8010",
+            "AWS_ENDPOINT=http://silo:9000",
+            "POSTGRES_PASSWORD=do_not_leak_me",
+            "JWT_SECRET_KEY=top_secret_123",
+            "INTERNAL_AUTH_TOKEN=tok_abc",
+        ],
+        labels={"aaron.connects_to": "redis:redis,nodered:http"},
+    )
+    assert any(t["is_host_ref"] and t["port"] == 8010 and t["source"] == "env:port" for t in rich_targets)
+    assert any(t["host"] == "silo" and t["proto"] == "s3" for t in rich_targets)
+    assert any(t["host"] == "redis" and t["source"] == "label" for t in rich_targets)
+    assert all("secret" not in str(t).lower() and "leak" not in str(t).lower() for t in rich_targets)
+
+    # Seed Nginx vhost pointing homelab_router -> new-billing-app (:4100) & mock Prometheus target
+    (tmp_dir / "router_projects" / "billing.homelab.conf").write_text(
+        "server {\n  listen 80;\n  server_name billing.homelab;\n  location / { proxy_pass http://host.docker.internal:4100; }\n}\n",
+        encoding="utf-8",
+    )
+    svc_mgr._prom_targets = [
+        {"job": "aaron-core", "instance": "aaron-core:8090", "host": "aaron-core", "port": 8090, "health": "up"},
+        {"job": "dead-exp", "instance": "tio-backend:8010", "host": "tio-backend", "port": 8010, "health": "down"},
+    ]
+    base_containers = [
+        {"id": "c1", "name": "homelab_router", "image": "nginx:alpine", "state": "running", "health": "", "public_ports": [8088], "ports": "8088->80/tcp", "networks": ["homelab"], "network_aliases": ["homelab-router"], "project": "homelab", "service": "homelab-router", "dep_hosts": {}, "dep_targets": []},
+        {"id": "c2", "name": "aaron-core", "image": "homelab-aaron-core", "state": "running", "health": "healthy", "public_ports": [8090], "ports": "8090->8090/tcp", "networks": ["homelab"], "network_aliases": ["aaron-core"], "project": "homelab", "service": "aaron-core", "dep_hosts": {"postgres": "sql"}, "dep_targets": [{"host": "postgres", "port": 5432, "proto": "sql", "is_host_ref": False, "source": "env"}]},
+        {"id": "c3", "name": "postgres", "image": "postgres:16-alpine", "state": "running", "health": "healthy", "public_ports": [5432], "ports": "5432->5432/tcp", "networks": ["homelab"], "network_aliases": ["postgres"], "project": "homelab", "service": "postgres", "dep_hosts": {}, "dep_targets": []},
+        {"id": "c4", "name": "minio", "image": "pgsty/silo", "state": "running", "health": "healthy", "public_ports": [9000], "ports": "9000->9000/tcp", "networks": ["homelab"], "network_aliases": ["silo", "homelab_minio"], "project": "homelab", "service": "minio", "dep_hosts": {}, "dep_targets": []},
+        {"id": "c5", "name": "prometheus", "image": "prom/prometheus", "state": "running", "health": "", "public_ports": [9090], "ports": "9090->9090/tcp", "networks": ["homelab"], "network_aliases": ["prometheus"], "project": "homelab", "service": "prometheus", "dep_hosts": {}, "dep_targets": []},
+        {"id": "c6", "name": "tio-backend", "image": "tio-api", "state": "running", "health": "healthy", "public_ports": [8010], "ports": "8010->8010/tcp", "networks": ["homelab"], "network_aliases": ["tio-api"], "project": "tio", "service": "tio-api", "dep_hosts": {}, "dep_targets": []},
+    ]
+    t_before = svc_mgr.build_topology(mode="live", runtime_snapshot={"available": True, "containers": base_containers})
+    assert any(e["from"] == "aaron-core" and e["to"] == "prometheus" and e["source"] == "prometheus" and e["state"] == "active" for e in t_before["edges"])
+    assert any(e["from"] == "tio-backend" and e["to"] == "prometheus" and e["source"] == "prometheus" and e["state"] == "broken" for e in t_before["edges"])
+
+    # Now add a brand new module 'billing-app' connected to alias 'silo' (MinIO), host:8010 (tio-backend), and Nginx vhost (:4100)!
+    new_mod = {
+        "id": "c9", "name": "billing-app", "image": "billing:v1", "state": "running", "health": "healthy",
+        "public_ports": [4100], "ports": "4100->3000/tcp", "networks": ["homelab"], "network_aliases": ["billing"],
+        "project": "billing", "service": "billing-app", "dep_hosts": {},
+        "dep_targets": [
+            {"host": "silo", "port": 9000, "proto": "s3", "is_host_ref": False, "source": "env"},
+            {"host": "host.docker.internal", "port": 8010, "proto": "http", "is_host_ref": True, "source": "env:port"},
+        ],
+    }
+    t_after = svc_mgr.build_topology(mode="live", runtime_snapshot={"available": True, "containers": base_containers + [new_mod]})
+    assert t_after["diff"]["has_changes"] is True
+    assert any(x["id"] == "billing-app" for x in t_after["diff"]["added_nodes"])
+    # Resolved via alias 'silo' -> 'minio', via host:8010 -> 'tio-backend', and via Nginx vhost -> 'homelab_router'
+    assert any(e["from"] == "billing-app" and e["to"] == "minio" and e.get("is_new") for e in t_after["edges"])
+    assert any(e["from"] == "billing-app" and e["to"] == "tio-backend" and e["source"] == "env:port" for e in t_after["edges"])
+    assert any(e["from"] == "homelab_router" and e["to"] == "billing-app" and e["source"] == "nginx" for e in t_after["edges"])
+    assert any(n["id"] == "billing-app" and n.get("is_new") for n in t_after["nodes"])
+
+    # Custom Module Link API + Topology Changes API
+    r_add_lnk = client.post(
+        "/api/topology/links",
+        headers=api_headers,
+        json={"from_node": "aaron-core", "to_node": "nodered", "label": "Relay Pulse", "protocol": "http"},
+    )
+    assert r_add_lnk.status_code == 200 and r_add_lnk.json()["ok"] is True
+    r_chg = client.get("/api/topology/changes", headers=api_headers)
+    assert r_chg.status_code == 200 and "changes" in r_chg.json()
+    r_del_lnk = client.delete("/api/topology/links/aaron-core->nodered", headers=api_headers)
+    assert r_del_lnk.status_code == 200 and r_del_lnk.json()["ok"] is True
 
     print("ALL AARON CORE v3.5 TESTS PASSED!")
 

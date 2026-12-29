@@ -333,6 +333,19 @@ svg#topologySvg { width: 100%; height: auto; display: block; min-height: 520px; 
 .node-box.featured { fill: #18173b; stroke: #a78bfa; stroke-width: 2.4; filter: drop-shadow(0 0 12px rgba(167, 139, 250, 0.45)); }
 .node-box.offline { stroke: #f43f5e; stroke-width: 2; fill: #23111c; }
 .node-box.degraded { stroke: #f59e0b; stroke-width: 2; fill: #241b0e; }
+.node-box.is-new { stroke: #22d3ee; stroke-width: 2.4; filter: drop-shadow(0 0 10px rgba(34, 211, 238, 0.5)); }
+.ant-line.is-new { stroke-width: 3.1; filter: drop-shadow(0 0 5px rgba(34, 211, 238, 0.55)); }
+.diff-banner {
+  display: none; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  padding: 8px 14px; background: rgba(14, 165, 233, 0.12); border-bottom: 1px solid rgba(56, 189, 248, 0.35);
+  font-size: 12px; color: #e0f2fe;
+}
+.diff-banner.show { display: flex; }
+.src-tag {
+  font-size: 10px; padding: 1px 5px; border-radius: 4px;
+  background: rgba(148, 163, 184, 0.14); color: #94a3b8; border: 1px solid var(--border);
+  margin-left: 4px; text-transform: uppercase;
+}
 .node-title { fill: #f8fafc; font-weight: 800; font-size: 12.5px; }
 .node-sub { fill: #94a3b8; font-size: 10.2px; }
 .edge-label-bg { fill: rgba(6, 11, 22, 0.85); rx: 4; }

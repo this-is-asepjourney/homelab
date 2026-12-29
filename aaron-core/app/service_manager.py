@@ -4,8 +4,9 @@ import logging
 import re
 import socket
 import time
+from collections import deque
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Deque, Dict, List, Optional
 
 import httpx
 
@@ -13,12 +14,13 @@ from .config import settings
 from .db_manager import AaronDBManager
 from .mqtt_hub import AaronMQTTHub
 from .realtime import realtime_hub
+from .redis_store import redis_store
 
 logger = logging.getLogger("aaron.services")
 
 
 class AaronServiceManager:
-    """Manages all homelab services, web applications, health checks, and live flow topology."""
+    """Manages homelab services, health checks, multi-source real-state topology & live diff tracking."""
 
     def __init__(self, db: AaronDBManager, mqtt_hub: AaronMQTTHub, notifier=None, docker_manager=None) -> None:
         self.db = db
@@ -28,6 +30,66 @@ class AaronServiceManager:
         self._last_status: Dict[str, str] = {}
         self._runtime_snapshot: Optional[Dict[str, Any]] = None
         self._runtime_ts: float = 0.0
+        self._prom_targets: List[Dict[str, Any]] = []
+        self._prom_ts: float = 0.0
+        # Live Topology Diff State
+        self._prev_graph_sig: Optional[Dict[str, Any]] = None
+        self._new_nodes_until: Dict[str, float] = {}
+        self._new_edges_until: Dict[tuple[str, str], float] = {}
+        self._change_history: Deque[Dict[str, Any]] = deque(maxlen=50)
+        self._last_diff: Dict[str, Any] = {
+            "has_changes": False,
+            "summary": "",
+            "added_nodes": [],
+            "removed_nodes": [],
+            "status_changes": [],
+            "added_edges": [],
+            "removed_edges": [],
+            "broken_edges": [],
+            "recovered_edges": [],
+        }
+
+    async def refresh_prometheus_targets(self, force: bool = False) -> List[Dict[str, Any]]:
+        """Discover live Prometheus scrape targets (cached 30s) so Aaron sees real observability flows."""
+        now = time.monotonic()
+        if not force and self._prom_targets and (now - self._prom_ts) < 30.0:
+            return self._prom_targets
+        if not force:
+            cached = redis_store.cache_get_json("topology:prom_targets")
+            if isinstance(cached, list):
+                self._prom_targets = cached
+                self._prom_ts = now
+                return cached
+        url = f"{settings.prometheus_url.rstrip('/')}/api/v1/targets"
+        targets: List[Dict[str, Any]] = []
+        try:
+            async with httpx.AsyncClient(timeout=2.0) as client:
+                resp = await client.get(url)
+                if resp.status_code == 200:
+                    active = (resp.json().get("data") or {}).get("activeTargets") or []
+                    for t in active:
+                        labels = t.get("labels") or {}
+                        inst = str(labels.get("instance") or "")
+                        host = inst.split(":", 1)[0].strip().lower()
+                        port = None
+                        if ":" in inst:
+                            try:
+                                port = int(inst.split(":", 1)[1])
+                            except ValueError:
+                                port = None
+                        targets.append({
+                            "job": str(labels.get("job") or ""),
+                            "instance": inst,
+                            "host": host,
+                            "port": port,
+                            "health": str(t.get("health") or "unknown").lower(),
+                        })
+        except Exception:
+            targets = []
+        self._prom_targets = targets
+        self._prom_ts = now
+        redis_store.cache_set_json("topology:prom_targets", targets, ttl_sec=30)
+        return targets
 
     async def refresh_runtime_graph(self, force: bool = False) -> Dict[str, Any]:
         if self.docker_manager is None:
@@ -35,7 +97,10 @@ class AaronServiceManager:
         now = time.monotonic()
         if not force and self._runtime_snapshot is not None and (now - self._runtime_ts) < 15.0:
             return self._runtime_snapshot
-        snap = await self.docker_manager.inspect_runtime_graph()
+        snap, _ = await asyncio.gather(
+            self.docker_manager.inspect_runtime_graph(),
+            self.refresh_prometheus_targets(force=force),
+        )
         self._runtime_snapshot = snap
         self._runtime_ts = time.monotonic()
         return snap
@@ -218,7 +283,7 @@ class AaronServiceManager:
         return results
 
     # ------------------------------------------------------------------
-    # Live Homelab Flow Topology (Compact & Real-Time Docker Auto-Discovery)
+    # Live Homelab Flow Topology (Multi-Source Auto-Discovery + Live Diff)
     # ------------------------------------------------------------------
     def _load_cf_routes(self) -> List[Dict[str, Any]]:
         if not settings.routes_json_path.exists():
@@ -228,18 +293,209 @@ class AaronServiceManager:
         except Exception:
             return []
 
+    def _load_nginx_routes(self) -> List[Dict[str, Any]]:
+        """Parse Nginx project vhost configs (router/conf.d/projects/*.conf) for real reverse-proxy flows."""
+        proj_dir = settings.router_projects_dir
+        if not proj_dir.exists():
+            return []
+        routes: List[Dict[str, Any]] = []
+        for conf in sorted(proj_dir.glob("*.conf")):
+            try:
+                txt = conf.read_text(encoding="utf-8", errors="ignore")
+                m_srv = re.search(r"server_name\s+([^;]+);", txt)
+                m_pass = re.search(r"proxy_pass\s+(https?://[^;\s]+);", txt)
+                if not m_pass:
+                    continue
+                domains = [d.strip().lower() for d in (m_srv.group(1).split() if m_srv else []) if d.strip()]
+                target_url = m_pass.group(1).strip().rstrip("/")
+                routes.append({
+                    "file": conf.name,
+                    "domain": domains[0] if domains else conf.stem,
+                    "target_url": target_url,
+                })
+            except Exception:
+                continue
+        return routes
+
+    def list_custom_links(self) -> List[Dict[str, Any]]:
+        data = settings.read_storage_json("config/custom_links.json", {"links": []})
+        links = data.get("links") if isinstance(data, dict) else []
+        return list(links) if isinstance(links, list) else []
+
+    def add_custom_link(self, payload: Dict[str, Any], actor: str = "system") -> Dict[str, Any]:
+        src = str(payload.get("from_node") or payload.get("from") or "").strip()
+        dst = str(payload.get("to_node") or payload.get("to") or "").strip()
+        label = str(payload.get("label") or "").strip()
+        proto = str(payload.get("protocol") or "http").strip().lower()
+        if not src or not dst or src == dst:
+            raise ValueError("Node asal dan tujuan wajib diisi dan tidak boleh sama.")
+        if proto not in ("https", "http", "mqtt", "sql", "redis", "s3", "prom"):
+            proto = "http"
+        links = self.list_custom_links()
+        link_id = f"{src}->{dst}"
+        item = {
+            "id": link_id,
+            "from": src,
+            "to": dst,
+            "label": (label or proto.upper())[:32],
+            "protocol": proto,
+            "created_by": actor,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        links = [x for x in links if x.get("id") != link_id]
+        links.append(item)
+        settings.write_storage_json("config/custom_links.json", {"links": links})
+        self.db.record_event("action", "topology", "custom_link_added", f"Koneksi manual ditambahkan: {src} -> {dst} ({item['label']})", actor=actor)
+        return item
+
+    def delete_custom_link(self, link_id: str, actor: str = "system") -> bool:
+        links = self.list_custom_links()
+        after = [x for x in links if x.get("id") != link_id]
+        if len(after) == len(links):
+            raise ValueError(f"Custom link '{link_id}' tidak ditemukan.")
+        settings.write_storage_json("config/custom_links.json", {"links": after})
+        self.db.record_event("action", "topology", "custom_link_removed", f"Koneksi manual dihapus: {link_id}", actor=actor)
+        return True
+
+    def get_topology_changes(self, limit: int = 20) -> List[Dict[str, Any]]:
+        return list(self._change_history)[: max(1, min(limit, 50))]
+
+    def _compute_and_apply_diff(self, topo: Dict[str, Any]) -> Dict[str, Any]:
+        """Compare previous topology with current real-state graph, highlight new items, and record changes."""
+        now_m = time.monotonic()
+        now_iso = datetime.now(timezone.utc).isoformat()
+        nodes_map = {n["id"]: n for n in topo.get("nodes", [])}
+        edges_map = {(e["from"], e["to"]): e for e in topo.get("edges", [])}
+
+        # Prune expired "NEW" visual highlights (5 minutes)
+        self._new_nodes_until = {k: v for k, v in self._new_nodes_until.items() if v > now_m}
+        self._new_edges_until = {k: v for k, v in self._new_edges_until.items() if v > now_m}
+
+        diff: Dict[str, Any] = {
+            "has_changes": False,
+            "summary": "",
+            "detected_at": now_iso,
+            "added_nodes": [],
+            "removed_nodes": [],
+            "status_changes": [],
+            "added_edges": [],
+            "removed_edges": [],
+            "broken_edges": [],
+            "recovered_edges": [],
+        }
+
+        if self._prev_graph_sig is not None:
+            prev_nodes: Dict[str, Dict[str, str]] = self._prev_graph_sig.get("nodes", {})
+            prev_edges: Dict[tuple[str, str], Dict[str, str]] = self._prev_graph_sig.get("edges", {})
+
+            for nid, n in nodes_map.items():
+                if nid not in prev_nodes:
+                    diff["added_nodes"].append({"id": nid, "label": n.get("label", nid), "layer": n.get("layer", "")})
+                    self._new_nodes_until[nid] = now_m + 300.0
+                else:
+                    old_st = prev_nodes[nid].get("status", "unknown")
+                    new_st = n.get("status", "unknown")
+                    if old_st != new_st:
+                        diff["status_changes"].append({"id": nid, "label": n.get("label", nid), "from": old_st, "to": new_st})
+
+            for nid, pn in prev_nodes.items():
+                if nid not in nodes_map:
+                    diff["removed_nodes"].append({"id": nid, "label": pn.get("label", nid)})
+
+            for ek, e in edges_map.items():
+                if ek not in prev_edges:
+                    diff["added_edges"].append({
+                        "from": e["from"], "to": e["to"], "label": e.get("label", ""),
+                        "protocol": e.get("protocol", "http"), "source": e.get("source", "auto"),
+                    })
+                    self._new_edges_until[ek] = now_m + 300.0
+                else:
+                    old_es = prev_edges[ek].get("state", "active")
+                    new_es = e.get("state", "active")
+                    if old_es != "broken" and new_es == "broken":
+                        diff["broken_edges"].append({"from": e["from"], "to": e["to"], "label": e.get("label", "")})
+                    elif old_es == "broken" and new_es == "active":
+                        diff["recovered_edges"].append({"from": e["from"], "to": e["to"], "label": e.get("label", "")})
+
+            for ek, pe in prev_edges.items():
+                if ek not in edges_map:
+                    diff["removed_edges"].append({"from": ek[0], "to": ek[1], "label": pe.get("label", "")})
+
+            parts = []
+            if diff["added_nodes"]:
+                parts.append(f"+{len(diff['added_nodes'])} modul ({', '.join(x['id'] for x in diff['added_nodes'][:3])})")
+            if diff["removed_nodes"]:
+                parts.append(f"-{len(diff['removed_nodes'])} modul ({', '.join(x['id'] for x in diff['removed_nodes'][:3])})")
+            if diff["added_edges"]:
+                parts.append(f"+{len(diff['added_edges'])} jalur baru")
+            if diff["removed_edges"]:
+                parts.append(f"-{len(diff['removed_edges'])} jalur dilepas")
+            if diff["broken_edges"]:
+                parts.append(f"{len(diff['broken_edges'])} jalur terputus")
+            if diff["recovered_edges"]:
+                parts.append(f"{len(diff['recovered_edges'])} jalur pulih")
+            if diff["status_changes"]:
+                parts.append(f"{len(diff['status_changes'])} status berubah")
+
+            if parts:
+                diff["has_changes"] = True
+                diff["summary"] = " • ".join(parts)
+                self._change_history.appendleft(diff)
+                self._last_diff = diff
+                self.db.record_event(
+                    "warn" if diff["broken_edges"] else "info",
+                    "topology-diff",
+                    "topology_changed",
+                    f"Perubahan Skema Flow terdeteksi: {diff['summary']}",
+                    details={
+                        "added_nodes": [x["id"] for x in diff["added_nodes"]],
+                        "removed_nodes": [x["id"] for x in diff["removed_nodes"]],
+                        "added_edges": [f"{x['from']}->{x['to']}" for x in diff["added_edges"]],
+                        "broken_edges": [f"{x['from']}->{x['to']}" for x in diff["broken_edges"]],
+                    },
+                )
+
+        # Apply "is_new" marker onto nodes & edges for SVG visual highlight
+        for n in topo.get("nodes", []):
+            if n["id"] in self._new_nodes_until:
+                n["is_new"] = True
+        for e in topo.get("edges", []):
+            if (e["from"], e["to"]) in self._new_edges_until:
+                e["is_new"] = True
+
+        self._prev_graph_sig = {
+            "nodes": {nid: {"label": n.get("label", nid), "status": n.get("status", "unknown")} for nid, n in nodes_map.items()},
+            "edges": {ek: {"label": e.get("label", ""), "state": e.get("state", "active")} for ek, e in edges_map.items()},
+        }
+        topo["diff"] = diff if diff["has_changes"] else self._last_diff
+        topo["recent_changes"] = list(self._change_history)[:15]
+        topo["custom_links"] = self.list_custom_links()
+        return topo
+
     def build_topology(self, mode: str = "auto", runtime_snapshot: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         req_mode = (mode or "auto").strip().lower()
         snap = runtime_snapshot if runtime_snapshot is not None else self._runtime_snapshot
         has_live = bool(snap and snap.get("available") and snap.get("containers"))
         if req_mode == "compact" or (req_mode == "auto" and not has_live):
-            return self._build_compact_topology(live_available=has_live)
+            topo = self._build_compact_topology(live_available=has_live)
+            topo["diff"] = self._last_diff
+            topo["recent_changes"] = list(self._change_history)[:15]
+            topo["custom_links"] = self.list_custom_links()
+            return topo
         if has_live and snap is not None:
-            return self._build_live_topology(snap)
-        return self._build_compact_topology(live_available=False)
+            topo = self._build_live_topology(snap)
+            return self._compute_and_apply_diff(topo)
+        topo = self._build_compact_topology(live_available=False)
+        topo["diff"] = self._last_diff
+        topo["recent_changes"] = list(self._change_history)[:15]
+        topo["custom_links"] = self.list_custom_links()
+        return topo
 
     @staticmethod
     def _classify_container_layer(c: Dict[str, Any]) -> str:
+        override = str(c.get("aaron_layer") or "").strip().lower()
+        if override in ("edge", "ingress", "orchestrator", "data", "apps"):
+            return override
         text = f"{c.get('name', '')} {c.get('service', '')} {c.get('image', '')}".lower()
         if "aaron-core" in text or "aaron_core" in text:
             return "orchestrator"
@@ -307,6 +563,8 @@ class AaronServiceManager:
         by_slug = {s["slug"].lower(): s for s in services}
         by_container = {str(s.get("container_name") or "").lower(): s for s in services if s.get("container_name")}
         cf_routes = self._load_cf_routes()
+        nginx_routes = self._load_nginx_routes()
+        custom_links = self.list_custom_links()
         domain = settings.cloudflare_domain.strip().lower()
         mqtt_rate = self.mqtt_hub.messages_per_minute()
         mqtt_active = self.mqtt_hub.connected or mqtt_rate > 0
@@ -320,10 +578,11 @@ class AaronServiceManager:
             "apps": [],
         }
 
-        # Lookup tables for matching dependency hosts and tunnel routes
+        # Lookup tables for matching dependency hosts, aliases, and host ports
         node_by_key: Dict[str, str] = {}
         node_by_port: Dict[int, str] = {}
         container_nodes: Dict[str, Dict[str, Any]] = {}
+        represented_slugs = set()
 
         # Always add internet edge node
         layer_buckets["edge"].append({
@@ -345,16 +604,23 @@ class AaronServiceManager:
                 "status": "online" if mqtt_active else "unknown",
                 "icon": "chip",
             })
-        if self.mqtt_hub.group_counts.get("pt", 0) > 0 or any("pt-mqtt" in c["name"].lower() for c in containers):
+        pt_online = 0
+        if hasattr(self.mqtt_hub, "pt_summary"):
+            try:
+                pt_online = int(self.mqtt_hub.pt_summary().get("online_machines", 0))
+            except Exception:
+                pt_online = 0
+        if self.mqtt_hub.group_counts.get("pt", 0) > 0 or pt_online > 0 or any("pt-mqtt" in c["name"].lower() for c in containers):
             layer_buckets["edge"].append({
                 "id": "pt-collector",
                 "label": "PT MQTT Collector",
-                "sub": "Tailscale Bridge :9108",
+                "sub": f"Tailscale • {pt_online}/5 mesin" if pt_online else "Tailscale Bridge :9108",
                 "layer": "edge",
-                "status": "online" if self.mqtt_hub.group_counts.get("pt", 0) > 0 else "unknown",
+                "status": "online" if (self.mqtt_hub.group_counts.get("pt", 0) > 0 or pt_online > 0) else "unknown",
                 "icon": "factory",
             })
 
+        # 1. Live Docker Containers
         for c in containers:
             cname = str(c.get("name") or "")
             cname_l = cname.lower()
@@ -376,6 +642,7 @@ class AaronServiceManager:
                 "status": status,
                 "icon": self._node_icon(c, layer),
                 "featured": is_featured,
+                "managed_by": "docker",
                 "public_domain": matched_svc.get("public_domain", "") if matched_svc else "",
                 "local_domain": matched_svc.get("local_domain", "") if matched_svc else "",
                 "docker": {
@@ -385,6 +652,7 @@ class AaronServiceManager:
                     "health": c.get("health", ""),
                     "ports": c.get("ports", ""),
                     "networks": c.get("networks", []),
+                    "aliases": c.get("network_aliases", []),
                     "project": c.get("project", ""),
                 },
             }
@@ -398,10 +666,52 @@ class AaronServiceManager:
             node_by_key[cname_l.replace("_", "-")] = cname
             if svc_l:
                 node_by_key.setdefault(svc_l, cname)
+            for alias in (c.get("network_aliases") or []):
+                al_l = str(alias).strip().lower()
+                if al_l:
+                    node_by_key.setdefault(al_l, cname)
+                    node_by_key.setdefault(al_l.replace("_", "-"), cname)
             if matched_svc:
+                represented_slugs.add(matched_svc["slug"].lower())
                 node_by_key.setdefault(matched_svc["slug"].lower(), cname)
             for p in c.get("public_ports") or []:
                 node_by_port.setdefault(int(p), cname)
+
+        # 2. Live Host/Coolify/External Services (not already represented by a Docker container)
+        for svc in services:
+            slug_l = str(svc.get("slug") or "").lower()
+            managed = str(svc.get("managed_by") or "").lower()
+            if slug_l in represented_slugs or slug_l in node_by_key:
+                continue
+            if managed not in ("host", "coolify", "external"):
+                continue
+            # Avoid duplicating if a container already owns the same host port
+            svc_port = svc.get("port")
+            if svc_port and int(svc_port) in node_by_port:
+                represented_slugs.add(slug_l)
+                node_by_key.setdefault(slug_l, node_by_port[int(svc_port)])
+                continue
+            # Only surface active/probed host apps (online/degraded) or ones with explicit routes so topology stays clean
+            svc_status = str(svc.get("status") or "unknown").lower()
+            if svc_status not in ("online", "degraded"):
+                continue
+            layer = "orchestrator" if slug_l == "coolify" else "apps"
+            host_node = {
+                "id": slug_l,
+                "label": svc.get("name") or slug_l,
+                "sub": f"host :{svc_port} • {svc_status}" if svc_port else f"host • {svc_status}",
+                "layer": layer,
+                "status": svc_status,
+                "icon": "rocket" if slug_l == "coolify" else "apps",
+                "managed_by": managed,
+                "public_domain": svc.get("public_domain", ""),
+                "local_domain": svc.get("local_domain", ""),
+            }
+            layer_buckets[layer].append(host_node)
+            container_nodes[slug_l] = host_node
+            node_by_key[slug_l] = slug_l
+            if svc_port:
+                node_by_port.setdefault(int(svc_port), slug_l)
 
         # Dynamic vertical layout per layer
         col_x = {"edge": 105, "ingress": 365, "orchestrator": 670, "data": 965, "apps": 1225}
@@ -425,11 +735,28 @@ class AaronServiceManager:
                 nodes.append(node)
                 status_by_id[node["id"]] = node["status"]
 
-        # Build deduplicated auto-discovered edges
+        # Build deduplicated multi-source auto-discovered edges
         edges: List[Dict[str, Any]] = []
         seen_edges = set()
+        source_counts: Dict[str, int] = {}
 
-        def add_edge(src: str, dst: str, label: str, proto: str, speed: str = "normal") -> None:
+        def resolve_url_target(raw_url: str) -> Optional[str]:
+            u = str(raw_url or "").strip().lower()
+            if not u:
+                return None
+            m_port = re.search(r":(\d+)(?:/|$)", u)
+            port_num = int(m_port.group(1)) if m_port else None
+            raw_host = re.sub(r"^https?://", "", u).split("/", 1)[0].split(":", 1)[0].strip().lower()
+            host_refs = {"host.docker.internal", "localhost", "127.0.0.1", settings.server_lan_ip.lower(), settings.server_ts_ip.lower()}
+            if raw_host in host_refs:
+                return node_by_port.get(port_num) if port_num else None
+            return (
+                node_by_key.get(raw_host)
+                or node_by_key.get(raw_host.replace("_", "-"))
+                or (node_by_port.get(port_num) if port_num else None)
+            )
+
+        def add_edge(src: str, dst: str, label: str, proto: str, speed: str = "normal", source: str = "auto", force_broken: bool = False) -> None:
             if not src or not dst or src == dst:
                 return
             if src not in status_by_id or dst not in status_by_id:
@@ -438,13 +765,15 @@ class AaronServiceManager:
             if key in seen_edges:
                 return
             seen_edges.add(key)
-            broken = status_by_id.get(src) in ("offline", "degraded") or status_by_id.get(dst) in ("offline", "degraded")
+            broken = force_broken or status_by_id.get(src) in ("offline", "degraded") or status_by_id.get(dst) in ("offline", "degraded")
+            source_counts[source] = source_counts.get(source, 0) + 1
             edges.append({
                 "id": f"e{len(edges) + 1}",
                 "from": src,
                 "to": dst,
                 "label": label[:30],
                 "protocol": proto,
+                "source": source,
                 "color": "#f43f5e" if broken else self._proto_color(proto),
                 "speed": "paused" if broken else speed,
                 "state": "broken" if broken else "active",
@@ -457,62 +786,91 @@ class AaronServiceManager:
         nodered_id = node_by_key.get("nodered")
         telegraf_id = node_by_key.get("telegraf")
         kuma_id = node_by_key.get("uptime-kuma")
+        prom_id = node_by_key.get("prometheus")
 
         # 1. Edge -> Ingress
         if cf_id:
-            add_edge("internet", cf_id, "HTTPS / Zero-Trust", "https", "fast")
+            add_edge("internet", cf_id, "HTTPS / Zero-Trust", "https", "fast", source="ingress")
         if router_id:
-            add_edge("internet", router_id, "LAN / Tailscale", "http", "normal")
+            add_edge("internet", router_id, "LAN / Tailscale", "http", "normal", source="ingress")
 
-        # 2. Cloudflare Tunnel -> Target Containers (from routes.json by hostname/service or host port)
+        # 2. Cloudflare Tunnel -> Target Modules (from routes.json)
         if cf_id:
             for route in cf_routes:
                 host = str(route.get("hostname") or "").strip().lower()
-                svc_url = str(route.get("service") or "").strip().lower()
-                if not svc_url:
-                    continue
-                target_id = None
-                m_port = re.search(r":(\d+)(?:/|$)", svc_url)
-                if "host.docker.internal" in svc_url and m_port:
-                    target_id = node_by_port.get(int(m_port.group(1)))
-                else:
-                    raw_host = re.sub(r"^https?://", "", svc_url).split("/", 1)[0].split(":", 1)[0].strip().lower()
-                    target_id = node_by_key.get(raw_host) or node_by_key.get(raw_host.replace("_", "-"))
-                    if not target_id and m_port:
-                        target_id = node_by_port.get(int(m_port.group(1)))
+                svc_url = str(route.get("service") or "").strip()
+                target_id = resolve_url_target(svc_url)
                 if target_id:
                     short_host = host.split(".", 1)[0] if host else target_id
                     if target_id in container_nodes and host and not container_nodes[target_id].get("public_domain"):
                         container_nodes[target_id]["public_domain"] = host
-                    add_edge(cf_id, target_id, f"{short_host}.{domain}" if host else "Tunnel", "https", "fast" if target_id == aaron_id else "normal")
+                    add_edge(cf_id, target_id, f"{short_host}.{domain}" if host else "Tunnel", "https", "fast" if target_id == aaron_id else "normal", source="cloudflare")
 
-        # 3. Container -> Container dependencies from env host/URL inspection
+        # 3. Nginx Reverse Proxy -> Target Modules (from router/conf.d/projects/*.conf)
+        if router_id:
+            if aaron_id:
+                add_edge(router_id, aaron_id, "aaron.homelab", "http", "fast", source="nginx")
+            for nr in nginx_routes:
+                target_id = resolve_url_target(nr.get("target_url", ""))
+                if target_id:
+                    dom = nr.get("domain") or target_id
+                    if target_id in container_nodes and not container_nodes[target_id].get("local_domain"):
+                        container_nodes[target_id]["local_domain"] = dom
+                    add_edge(router_id, target_id, dom, "http", "normal", source="nginx")
+
+        # 4. Module -> Module Dependencies (Docker env hosts, host:port refs, network aliases & labels)
         for c in containers:
             src_id = c["name"]
-            for dep_host, proto in (c.get("dep_hosts") or {}).items():
-                dst_id = node_by_key.get(dep_host) or node_by_key.get(dep_host.replace("_", "-"))
+            # Prefer rich dep_targets (supports host:port & aaron.connects_to labels)
+            targets = list(c.get("dep_targets") or [])
+            if not targets and c.get("dep_hosts"):
+                targets = [{"host": h, "port": None, "proto": p, "is_host_ref": False, "source": "env"} for h, p in (c.get("dep_hosts") or {}).items()]
+            for t in targets:
+                proto = str(t.get("proto") or "http")
+                t_host = str(t.get("host") or "").lower()
+                t_port = t.get("port")
+                if t.get("is_host_ref"):
+                    dst_id = node_by_port.get(int(t_port)) if t_port else None
+                else:
+                    dst_id = node_by_key.get(t_host) or node_by_key.get(t_host.replace("_", "-"))
+                    if not dst_id and t_port:
+                        dst_id = node_by_port.get(int(t_port))
                 if dst_id:
                     lbl = f"{proto.upper()} -> {dst_id}" if len(dst_id) <= 14 else proto.upper()
-                    add_edge(src_id, dst_id, lbl, proto, "fast" if proto in ("sql", "redis", "mqtt") else "normal")
+                    add_edge(src_id, dst_id, lbl, proto, "fast" if proto in ("sql", "redis", "mqtt") else "normal", source=str(t.get("source") or "env"))
 
-        # 4. MQTT & control plane links
+        # 5. Prometheus Live Scrape Targets (real exporter -> prometheus flows)
+        if prom_id and self._prom_targets:
+            for pt in self._prom_targets:
+                target_id = node_by_key.get(pt["host"]) or node_by_key.get(pt["host"].replace("_", "-"))
+                if not target_id and pt.get("port"):
+                    target_id = node_by_port.get(int(pt["port"]))
+                if target_id and target_id != prom_id:
+                    job_lbl = f"Scrape ({pt['job']})" if pt.get("job") else "Metrics Scrape"
+                    add_edge(target_id, prom_id, job_lbl, "prom", "normal", source="prometheus", force_broken=(pt.get("health") == "down"))
+
+        # 6. MQTT & Control Plane Links
         if mosq_id:
             if "esp32-eternal" in status_by_id:
-                add_edge("esp32-eternal", mosq_id, "MQTT /Eternal/#, /SysCtrl", "mqtt", "fast")
+                add_edge("esp32-eternal", mosq_id, "MQTT /Eternal/#, /SysCtrl", "mqtt", "fast", source="mqtt")
             if "pt-collector" in status_by_id:
-                add_edge("pt-collector", mosq_id, "MQTT company/pt/#", "mqtt", "fast")
+                add_edge("pt-collector", mosq_id, "MQTT company/pt/#", "mqtt", "fast", source="mqtt")
             if aaron_id:
-                add_edge(mosq_id, aaron_id, f"MQTT History ({int(mqtt_rate)}/m)", "mqtt", "fast")
+                add_edge(mosq_id, aaron_id, f"MQTT History ({int(mqtt_rate)}/m)", "mqtt", "fast", source="mqtt")
             if nodered_id:
-                add_edge(mosq_id, nodered_id, "Live IoT & Cmd", "mqtt", "fast")
+                add_edge(mosq_id, nodered_id, "Live IoT & Cmd", "mqtt", "fast", source="mqtt")
             if telegraf_id:
-                add_edge(mosq_id, telegraf_id, "Metrics Sub", "mqtt", "normal")
+                add_edge(mosq_id, telegraf_id, "Metrics Sub", "mqtt", "normal", source="mqtt")
         if aaron_id and cf_id:
-            add_edge(aaron_id, cf_id, "DNS & CF API Sync", "http", "normal")
+            add_edge(aaron_id, cf_id, "DNS & CF API Sync", "http", "normal", source="control")
         if kuma_id and aaron_id:
-            add_edge(kuma_id, aaron_id, "Health Monitors", "http", "slow")
-        if router_id and aaron_id:
-            add_edge(router_id, aaron_id, "aaron.homelab", "http", "fast")
+            add_edge(kuma_id, aaron_id, "Health Monitors", "http", "slow", source="control")
+
+        # 7. Custom User-Declared Module Links (persisted in storage/config/custom_links.json)
+        for cl in custom_links:
+            src_c = node_by_key.get(str(cl.get("from", "")).lower()) or str(cl.get("from", ""))
+            dst_c = node_by_key.get(str(cl.get("to", "")).lower()) or str(cl.get("to", ""))
+            add_edge(src_c, dst_c, str(cl.get("label") or cl.get("protocol", "link")), str(cl.get("protocol") or "http"), "normal", source="custom")
 
         return {
             "mode": "live",
@@ -520,6 +878,7 @@ class AaronServiceManager:
             "canvas": {"width": 1340, "height": canvas_height},
             "nodes": nodes,
             "edges": edges,
+            "discovery_sources": source_counts,
             "stats": {
                 "total_services": len(services),
                 "online_services": sum(1 for s in services if s.get("status") == "online"),
@@ -528,6 +887,7 @@ class AaronServiceManager:
                 "docker_unhealthy": sum(1 for c in containers if self._container_status(c) in ("degraded", "offline")),
                 "mqtt_per_min": mqtt_rate,
                 "mqtt_connected": self.mqtt_hub.connected,
+                "prom_targets": len(self._prom_targets),
             },
             "generated_at": datetime.now(timezone.utc).isoformat(),
         }

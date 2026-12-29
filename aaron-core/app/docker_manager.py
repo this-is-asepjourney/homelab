@@ -33,8 +33,53 @@ _DEP_ENV_PROTO: Dict[str, str] = {
     "AARON_CORE_URL": "http",
     "NODERED_URL": "http",
 }
+_SECRET_KEY_TOKENS = (
+    "PASS", "SECRET", "TOKEN", "KEY", "AUTH", "CRED", "SALT", "CERT",
+    "COOKIE", "JWT", "SIGN", "HASH", "ORIGIN", "CORS", "DOMAIN", "USER", "EMAIL",
+)
+_LOCAL_HOST_ALIAS = {"localhost", "127.0.0.1", "0.0.0.0", "::1", "host.docker.internal"}
 _IGNORED_HOSTS = {"", "localhost", "127.0.0.1", "0.0.0.0", "host.docker.internal", "::1"}
-_WATCH_ACTIONS = {"start", "stop", "die", "destroy", "create", "restart", "health_status", "rename"}
+_WATCH_ACTIONS = {"start", "stop", "die", "destroy", "create", "restart", "health_status", "rename", "connect", "disconnect"}
+
+
+def _infer_proto_from_key_or_url(key: str, val: str, port: Optional[int]) -> str:
+    k = key.upper()
+    v = val.lower()
+    if any(t in k for t in ("POSTGRES", "PG_", "PGHOST", "MYSQL", "MARIADB", "TIMESCALE", "MONGO", "DB_", "DATABASE", "SQL")) or v.startswith(("postgres", "mysql", "mariadb", "mongodb")):
+        return "sql"
+    if "REDIS" in k or v.startswith("redis://") or port == 6379:
+        return "redis"
+    if any(t in k for t in ("MQTT", "BROKER", "AMQP", "RABBIT", "NATS")) or v.startswith(("mqtt://", "amqp://")) or port in (1883, 8883, 5672):
+        return "mqtt"
+    if any(t in k for t in ("MINIO", "S3_", "AWS_ENDPOINT", "STORAGE_ENDPOINT")) or port in (9000, 9001):
+        return "s3"
+    if any(t in k for t in ("PROMETHEUS", "EXPORTER", "OTEL", "METRICS")) or port in (9090, 9100, 9112, 9273):
+        return "prom"
+    if v.startswith("https://"):
+        return "https"
+    return "http"
+
+
+def _parse_host_port(raw_val: str) -> tuple[str, Optional[int]]:
+    val = raw_val.strip()
+    if not val or val.startswith("$") or " " in val:
+        return "", None
+    if "://" in val:
+        try:
+            u = urlparse(val)
+            return (u.hostname or "").strip().lower(), u.port
+        except Exception:
+            return "", None
+    if "@" in val:
+        val = val.rsplit("@", 1)[-1]
+    host_part = val.split("/", 1)[0].strip()
+    if ":" in host_part:
+        h, p_str = host_part.rsplit(":", 1)
+        try:
+            return h.strip().lower(), int(p_str)
+        except ValueError:
+            return h.strip().lower(), None
+    return host_part.lower(), None
 
 
 def _extract_dep_hosts(env_list: List[str]) -> Dict[str, str]:
@@ -44,27 +89,81 @@ def _extract_dep_hosts(env_list: List[str]) -> Dict[str, str]:
         if "=" not in entry:
             continue
         key, raw_val = entry.split("=", 1)
-        proto = _DEP_ENV_PROTO.get(key.strip())
+        k_clean = key.strip()
+        k_up = k_clean.upper()
+        if any(tok in k_up for tok in _SECRET_KEY_TOKENS):
+            continue
+        proto = _DEP_ENV_PROTO.get(k_clean)
         if not proto:
-            continue
-        val = raw_val.strip()
-        if not val:
-            continue
-        host = ""
-        if "://" in val:
-            try:
-                host = (urlparse(val).hostname or "").strip().lower()
-            except Exception:
-                host = ""
+            if not k_up.endswith(("_HOST", "_URL", "_URI", "_ENDPOINT", "_BROKER", "_SERVER")):
+                continue
+            host, port = _parse_host_port(raw_val)
+            if not host or host in _IGNORED_HOSTS:
+                continue
+            proto = _infer_proto_from_key_or_url(k_clean, raw_val, port)
         else:
-            # Handle host:port without scheme (e.g. minio:9000)
-            if "@" in val:
-                val = val.rsplit("@", 1)[-1]
-            host = val.split("/", 1)[0].split(":", 1)[0].strip().lower()
-        if not host or host in _IGNORED_HOSTS or host.startswith("$"):
-            continue
+            host, _ = _parse_host_port(raw_val)
+            if not host or host in _IGNORED_HOSTS:
+                continue
         deps[host] = proto
     return deps
+
+
+def _extract_dep_targets(env_list: List[str], labels: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+    """Extract rich dependency targets (host + port + proto) from env vars and explicit aaron.connects_to labels."""
+    targets: List[Dict[str, Any]] = []
+    seen = set()
+    host_ips = {settings.server_lan_ip.strip().lower(), settings.server_ts_ip.strip().lower()}
+
+    for entry in env_list or []:
+        if "=" not in entry:
+            continue
+        key, raw_val = entry.split("=", 1)
+        k_clean = key.strip()
+        k_up = k_clean.upper()
+        if any(tok in k_up for tok in _SECRET_KEY_TOKENS):
+            continue
+        known_proto = _DEP_ENV_PROTO.get(k_clean)
+        if not known_proto and not k_up.endswith(("_HOST", "_URL", "_URI", "_ENDPOINT", "_BROKER", "_SERVER")):
+            continue
+        host, port = _parse_host_port(raw_val)
+        if not host:
+            continue
+        proto = known_proto or _infer_proto_from_key_or_url(k_clean, raw_val, port)
+        # Allow host.docker.internal / LAN IP / Tailscale IP ONLY when an explicit port is present
+        is_host_ref = host in _LOCAL_HOST_ALIAS or host in host_ips
+        if is_host_ref and not port:
+            continue
+        sig = (host, port, proto)
+        if sig in seen:
+            continue
+        seen.add(sig)
+        targets.append({
+            "host": host,
+            "port": port,
+            "proto": proto,
+            "is_host_ref": is_host_ref,
+            "source": "env:port" if is_host_ref else "env",
+        })
+
+    # Explicit Docker label: aaron.connects_to="postgres:sql,redis:redis,tio-api:http"
+    if labels:
+        raw_lbl = str(labels.get("aaron.connects_to") or "").strip()
+        if raw_lbl:
+            for item in raw_lbl.split(","):
+                tok = item.strip()
+                if not tok:
+                    continue
+                if ":" in tok:
+                    h, pr = tok.split(":", 1)
+                else:
+                    h, pr = tok, "http"
+                h = h.strip().lower()
+                pr = pr.strip().lower() or "http"
+                if h and (h, None, pr) not in seen:
+                    seen.add((h, None, pr))
+                    targets.append({"host": h, "port": None, "proto": pr, "is_host_ref": False, "source": "label"})
+    return targets
 
 
 class AaronDockerManager:
@@ -448,6 +547,8 @@ class AaronDockerManager:
                 health = "starting"
 
             detail = inspected_map.get(cid_full) or {}
+            network_aliases: List[str] = []
+            dep_targets: List[Dict[str, Any]] = []
             if detail:
                 d_state = detail.get("State") or {}
                 d_health = (d_state.get("Health") or {}).get("Status")
@@ -455,15 +556,22 @@ class AaronDockerManager:
                     health = str(d_health).lower()
                 net_map = ((detail.get("NetworkSettings") or {}).get("Networks") or {})
                 networks = sorted(net_map.keys())
-                env_list = (detail.get("Config") or {}).get("Env") or []
-                dep_hosts = _extract_dep_hosts(env_list)
+                for net_info in net_map.values():
+                    for al in (net_info.get("Aliases") or []):
+                        al_s = str(al).strip().lower()
+                        if al_s and len(al_s) <= 64 and al_s != cid and al_s not in network_aliases:
+                            network_aliases.append(al_s)
                 d_labels = (detail.get("Config") or {}).get("Labels") or {}
                 if d_labels:
                     labels.update(d_labels)
+                env_list = (detail.get("Config") or {}).get("Env") or []
+                dep_hosts = _extract_dep_hosts(env_list)
+                dep_targets = _extract_dep_targets(env_list, labels)
             else:
                 net_map = ((c.get("NetworkSettings") or {}).get("Networks") or {})
                 networks = sorted(net_map.keys())
                 dep_hosts = {}
+                dep_targets = _extract_dep_targets([], labels)
 
             containers.append({
                 "id": cid,
@@ -475,9 +583,12 @@ class AaronDockerManager:
                 "public_ports": sorted(pub_ports),
                 "ports": ", ".join(port_labels[:4]),
                 "networks": networks,
+                "network_aliases": network_aliases,
                 "project": str(labels.get("com.docker.compose.project") or ""),
                 "service": str(labels.get("com.docker.compose.service") or ""),
+                "aaron_layer": str(labels.get("aaron.layer") or "").strip().lower(),
                 "dep_hosts": dep_hosts,
+                "dep_targets": dep_targets,
             })
 
         containers.sort(key=lambda x: x["name"])
@@ -490,8 +601,8 @@ class AaronDockerManager:
         }
 
     async def watch_events(self, on_change: Callable[[str], Awaitable[None]]) -> None:
-        """Stream Docker container events with storm protection (4s debounce + 12s min cooldown for i3-7100)."""
-        filters_q = quote(json.dumps({"type": ["container"]}))
+        """Stream Docker container & network events with storm protection (4s debounce + 12s min cooldown)."""
+        filters_q = quote(json.dumps({"type": ["container", "network"]}))
         debounce_task: Optional[asyncio.Task] = None
         last_summary: str = ""
         last_fired_mono: float = 0.0

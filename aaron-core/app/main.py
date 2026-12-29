@@ -408,6 +408,13 @@ class EfficiencyActionRequest(BaseModel):
     seconds: Optional[float] = Field(default=None, ge=0.0, le=300.0)
 
 
+class CustomLinkRequest(BaseModel):
+    from_node: str = Field(..., min_length=1, max_length=120)
+    to_node: str = Field(..., min_length=1, max_length=120)
+    label: str = Field(default="", max_length=40)
+    protocol: str = Field(default="http", pattern="^(https|http|mqtt|sql|redis|s3|prom)$")
+
+
 class ProjectUpsertRequest(BaseModel):
     slug: str = Field(..., min_length=2, max_length=63)
     name: str = Field(..., min_length=2, max_length=120)
@@ -689,6 +696,40 @@ async def discover_topology(
     topo = service_manager.build_topology(mode=mode, runtime_snapshot=snap)
     await realtime_hub.publish("topology", topo)
     return topo
+
+
+@app.get("/api/topology/changes")
+async def get_topology_changes(limit: int = Query(default=20, ge=1, le=50)):
+    return {"changes": service_manager.get_topology_changes(limit=limit)}
+
+
+@app.get("/api/topology/links")
+async def list_topology_links():
+    return {"links": service_manager.list_custom_links()}
+
+
+@app.post("/api/topology/links")
+async def add_topology_link(req: CustomLinkRequest, actor_info: Dict[str, Any] = Depends(require_role("developer"))):
+    try:
+        item = service_manager.add_custom_link(req.model_dump(), actor=actor_info["username"])
+        topo = service_manager.build_topology(mode="auto")
+        if realtime_hub.client_count > 0:
+            await realtime_hub.publish("topology", topo)
+        return {"ok": True, "link": item, "topology": topo}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.delete("/api/topology/links/{link_id:path}")
+async def delete_topology_link(link_id: str, actor_info: Dict[str, Any] = Depends(require_role("developer"))):
+    try:
+        service_manager.delete_custom_link(link_id, actor=actor_info["username"])
+        topo = service_manager.build_topology(mode="auto")
+        if realtime_hub.client_count > 0:
+            await realtime_hub.publish("topology", topo)
+        return {"ok": True, "deleted": link_id}
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
 
 
 # ------------------------------------------------------------------

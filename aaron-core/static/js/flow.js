@@ -18,6 +18,9 @@ function connectSSE() {
       state.topology = JSON.parse(ev.data);
       updateTopoBadge();
       renderTopology();
+      if (state.topology.diff && state.topology.diff.has_changes && state.topology.diff.summary) {
+        showToast('Skema Flow Berubah: ' + state.topology.diff.summary);
+      }
     } catch {}
   });
   es.addEventListener('telemetry', (ev) => {
@@ -118,9 +121,98 @@ async function restartFromTopology(containerId) {
   setTimeout(discoverTopology, 2500);
 }
 
+function renderTopologyDiffAndSources() {
+  const topo = state.topology;
+  if (!topo) return;
+  const banner = document.getElementById('topoDiffBanner');
+  const txt = document.getElementById('topoDiffText');
+  const badges = document.getElementById('topoSourcesBadges');
+  const sources = topo.discovery_sources || {};
+  const diff = topo.diff || {};
+
+  if (badges) {
+    const entries = Object.entries(sources);
+    badges.innerHTML = entries.map(([k, v]) => `<span class="pill pill-blue">${esc(k)}: ${v}</span>`).join('');
+  }
+  if (banner && txt) {
+    if (diff.summary || Object.keys(sources).length) {
+      banner.classList.add('show');
+      txt.textContent = diff.summary
+        ? `Perubahan terakhir: ${diff.summary}`
+        : `Real-state aktif: ${(topo.nodes || []).length} modul & ${(topo.edges || []).length} jalur terhubung otomatis.`;
+    } else {
+      banner.classList.remove('show');
+    }
+  }
+
+  const chBox = document.getElementById('topoChangesList');
+  if (chBox) {
+    const changes = topo.recent_changes || [];
+    chBox.innerHTML = changes.length
+      ? changes.slice(0, 6).map(c => `<div style="padding:3px 0;border-bottom:1px solid var(--border);"><span class="pill pill-purple" style="margin-right:5px;">DIFF</span>${esc(c.summary)} <span style="float:right;color:var(--dim);">${fmtTime(c.detected_at)}</span></div>`).join('')
+      : '<div style="color:var(--dim);">Memantau perubahan modul, jaringan Docker, Nginx, Cloudflare &amp; Prometheus...</div>';
+  }
+}
+
+function openCustomLinkModal() {
+  const modal = document.getElementById('customLinkModal');
+  if (!modal) return;
+  const nodes = (state.topology && state.topology.nodes) ? state.topology.nodes : [];
+  const opts = nodes.map(n => `<option value="${esc(n.id)}">${esc(n.label)} (${esc(n.id)})</option>`).join('');
+  document.getElementById('clFrom').innerHTML = opts;
+  document.getElementById('clTo').innerHTML = opts;
+  renderCustomLinksList();
+  modal.classList.add('open');
+}
+
+function closeCustomLinkModal() {
+  const modal = document.getElementById('customLinkModal');
+  if (modal) modal.classList.remove('open');
+}
+
+function renderCustomLinksList() {
+  const box = document.getElementById('customLinksList');
+  if (!box) return;
+  const links = (state.topology && state.topology.custom_links) ? state.topology.custom_links : [];
+  box.innerHTML = links.length ? links.map(l => `
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:5px 0;border-bottom:1px solid var(--border);">
+      <span><code>${esc(l.from)}</code> → <code>${esc(l.to)}</code> <span class="pill pill-blue">${esc(l.label)}</span></span>
+      <button class="btn btn-rose btn-sm" onclick="deleteCustomLink('${esc(l.id)}')">Hapus</button>
+    </div>`).join('') : '<div style="color:var(--muted);">Belum ada koneksi manual. Semua jalur saat ini berasal dari auto-discovery.</div>';
+}
+
+async function saveCustomLink(ev) {
+  ev.preventDefault();
+  const payload = {
+    from_node: document.getElementById('clFrom').value,
+    to_node: document.getElementById('clTo').value,
+    protocol: document.getElementById('clProto').value,
+    label: document.getElementById('clLabel').value.trim(),
+  };
+  const res = await apiFetch('/api/topology/links', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) { showToast(d.detail || 'Gagal menyimpan koneksi.'); return; }
+  if (d.topology) { state.topology = d.topology; renderTopology(); }
+  renderCustomLinksList();
+  document.getElementById('clLabel').value = '';
+  showToast(`Koneksi ${payload.from_node} → ${payload.to_node} ditambahkan!`);
+}
+
+async function deleteCustomLink(linkId) {
+  const res = await apiFetch('/api/topology/links/' + encodeURIComponent(linkId), { method: 'DELETE' });
+  const d = await res.json().catch(() => ({}));
+  if (!res.ok) { showToast(d.detail || 'Gagal menghapus koneksi.'); return; }
+  showToast('Koneksi manual dihapus.');
+  await loadOverviewAndTopology();
+  renderCustomLinksList();
+}
+
 function renderTopology() {
   const topo = state.topology;
   if (!topo) return;
+  renderTopologyDiffAndSources();
   const svg = document.getElementById('topologySvg');
   if (!svg) return;
   const cw = (topo.canvas && topo.canvas.width) ? topo.canvas.width : 1340;
@@ -161,23 +253,26 @@ function renderTopology() {
         : edge.color === '#a78bfa' ? 'url(#arrow-purple)'
           : edge.color === '#f59e0b' ? 'url(#arrow-amber)'
             : edge.color === '#f43f5e' ? 'url(#arrow-rose)' : 'url(#arrow-cyan)');
+    const newCls = edge.is_new ? ' is-new' : '';
     html += `<g>
       <path class="ant-line-glow" d="${dPath}" stroke="${edge.color}" style="opacity:${dimmed ? 0.02 : (isBroken ? 0.08 : 0.14)}" />
-      <path id="path-${edge.id}" class="ant-line speed-${edge.speed || 'normal'}${isBroken ? ' broken' : ''}${state.antsPaused ? ' paused' : ''}${dimmed ? ' dimmed' : ''}" d="${dPath}" stroke="${edge.color}" marker-end="${marker}" />
+      <path id="path-${edge.id}" class="ant-line speed-${edge.speed || 'normal'}${isBroken ? ' broken' : ''}${newCls}${state.antsPaused ? ' paused' : ''}${dimmed ? ' dimmed' : ''}" d="${dPath}" stroke="${edge.color}" marker-end="${marker}" />
       ${!dimmed && !state.antsPaused && !isBroken ? `<circle r="3.2" fill="${edge.color}"><animateMotion dur="${edge.speed === 'fast' ? '2.2s' : edge.speed === 'slow' ? '5s' : '3.4s'}" repeatCount="indefinite" path="${dPath}" /></circle>` : ''}
-      ${!dimmed ? `<rect class="edge-label-bg" x="${mx - 50}" y="${my - 9}" width="100" height="16" /><text class="edge-label" x="${mx}" y="${my + 2.5}">${esc(edge.label)}</text>` : ''}
+      ${!dimmed ? `<rect class="edge-label-bg" x="${mx - 54}" y="${my - 9}" width="108" height="16" /><text class="edge-label" x="${mx}" y="${my + 2.5}">${esc(edge.label)}</text>` : ''}
     </g>`;
   });
   topo.nodes.forEach(n => {
     const w = n.featured ? 196 : 168, h = n.featured ? 68 : 56, x = n.x - w / 2, y = n.y - h / 2;
     const dotColor = n.status === 'online' ? '#10b981' : n.status === 'degraded' ? '#f59e0b' : n.status === 'offline' ? '#f43f5e' : '#64748b';
     const stateCls = n.status === 'offline' ? ' offline' : (n.status === 'degraded' ? ' degraded' : '');
+    const newNodeCls = n.is_new ? ' is-new' : '';
     const selStroke = state.selectedNodeId === n.id ? 'stroke:#38bdf8;stroke-width:2.8;' : '';
     html += `<g class="node-group" onclick="selectNode('${esc(n.id)}')">
-      <rect class="node-box ${n.featured ? 'featured' : ''}${stateCls}" x="${x}" y="${y}" width="${w}" height="${h}" style="${selStroke}" />
+      <rect class="node-box ${n.featured ? 'featured' : ''}${stateCls}${newNodeCls}" x="${x}" y="${y}" width="${w}" height="${h}" style="${selStroke}" />
       <circle cx="${x + 15}" cy="${y + 18}" r="5" fill="${dotColor}" />
       <text class="node-title" x="${x + 27}" y="${y + 22}">${esc(n.label.length > 20 ? n.label.slice(0, 19) + '…' : n.label)}</text>
       <text class="node-sub" x="${x + 14}" y="${y + (n.featured ? 46 : 40)}">${esc(n.sub)}</text>
+      ${n.is_new ? `<rect x="${x + w - 34}" y="${y - 8}" width="32" height="15" rx="5" fill="#0ea5e9" /><text x="${x + w - 18}" y="${y + 3}" text-anchor="middle" fill="#fff" font-size="9" font-weight="800">NEW</text>` : ''}
     </g>`;
   });
   svg.innerHTML = html;
@@ -228,8 +323,8 @@ function selectNode(nodeId) {
     </div>
     <div style="margin-bottom:6px; color:var(--text);">${esc(svc?.description || node?.sub || '')}</div>
     <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; font-size:12px;">
-      <div><strong>Masuk (${inc.length}):</strong><br>${inc.map(e => `• ${esc(e.from)} → <code>${esc(e.label)}</code>`).join('<br>') || '-'}</div>
-      <div><strong>Keluar (${out.length}):</strong><br>${out.map(e => `• <code>${esc(e.label)}</code> → ${esc(e.to)}`).join('<br>') || '-'}</div>
+      <div><strong>Masuk (${inc.length}):</strong><br>${inc.map(e => `• ${esc(e.from)} → <code>${esc(e.label)}</code>${e.source ? `<span class="src-tag">${esc(e.source)}</span>` : ''}`).join('<br>') || '-'}</div>
+      <div><strong>Keluar (${out.length}):</strong><br>${out.map(e => `• <code>${esc(e.label)}</code> → ${esc(e.to)}${e.source ? `<span class="src-tag">${esc(e.source)}</span>` : ''}`).join('<br>') || '-'}</div>
     </div>${dockerHtml}${appsHtml}`;
 }
 

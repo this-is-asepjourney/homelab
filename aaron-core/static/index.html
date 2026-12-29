@@ -157,10 +157,15 @@
               <option value="compact">Mode: Ringkas</option>
             </select>
             <button class="btn btn-primary btn-sm" onclick="discoverTopology()">Scan Server</button>
+            <button class="btn btn-purple btn-sm" onclick="openCustomLinkModal()">+ Hubungkan Modul</button>
             <button class="btn btn-sm" id="btnToggleAnts" onclick="toggleAnts()">Jeda Garis Semut</button>
-            <button class="btn btn-emerald btn-sm" onclick="probeServices()">Probe Health Live</button>
-            <a class="btn btn-purple btn-sm" href="https://nodered.homelabfa.online/dashboard" target="_blank">Node-RED ↗</a>
+            <button class="btn btn-emerald btn-sm" onclick="probeServices()">Probe Health</button>
+            <a class="btn btn-sm" href="https://nodered.homelabfa.online/dashboard" target="_blank">Node-RED ↗</a>
           </div>
+        </div>
+        <div id="topoDiffBanner" class="diff-banner">
+          <div><span class="pill pill-blue" style="margin-right:6px;">LIVE DELTA</span><span id="topoDiffText"></span></div>
+          <span id="topoSourcesBadges" style="display:flex;gap:5px;flex-wrap:wrap;"></span>
         </div>
         <svg id="topologySvg" viewBox="0 0 1340 700" preserveAspectRatio="xMidYMid meet"></svg>
       </div>
@@ -172,15 +177,16 @@
             <span class="pill pill-blue" id="selectedNodeBadge">Klik node di skema</span>
           </div>
           <div id="selectedNodeInfo" style="color:var(--muted);">
-            Klik salah satu node untuk melihat jalur transfer data masuk/keluar, status health, dan tautan akses cepat.
+            Klik salah satu node untuk melihat jalur transfer data masuk/keluar, sumber auto-discovery (Docker/Nginx/Cloudflare/Prometheus/MQTT), dan tautan akses cepat.
           </div>
         </div>
         <div class="card">
           <div class="card-header">
-            <div class="card-title">Aaron Core Live Event Log</div>
-            <span class="pill pill-ok">SSE Stream</span>
+            <div class="card-title">Perubahan Flow &amp; Event Real-Time</div>
+            <span class="pill pill-ok">Auto-Diff SSE</span>
           </div>
-          <div id="recentEventsList" style="max-height:190px; overflow:auto; font-size:12px;"></div>
+          <div id="topoChangesList" style="margin-bottom:8px;max-height:95px;overflow:auto;font-size:11.5px;"></div>
+          <div id="recentEventsList" style="max-height:145px; overflow:auto; font-size:12px; border-top:1px solid var(--border); padding-top:6px;"></div>
         </div>
       </div>
     </section>
@@ -846,6 +852,29 @@
       <div style="display:flex;gap:8px;justify-content:flex-end;">
         <button class="btn btn-primary btn-sm" onclick="runDbRestore(true)">1. Dry-Run Verifikasi</button>
         <button class="btn btn-rose btn-sm" onclick="runDbRestore(false)">2. Eksekusi Restore</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Custom Module Link Modal (Real-State Flow Pinning) -->
+  <div class="modal-backdrop" id="customLinkModal" onclick="if(event.target===this) closeCustomLinkModal()">
+    <div class="modal-box" style="width:min(520px,94vw);">
+      <div class="card-header">
+        <div class="card-title">Hubungkan Modul Antar Modul (Custom Flow Link)</div>
+        <button class="btn btn-sm" onclick="closeCustomLinkModal()">Tutup</button>
+      </div>
+      <form onsubmit="saveCustomLink(event)" style="margin-bottom:12px;">
+        <div class="form-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:8px;">
+          <div class="field"><label>Modul Asal</label><select id="clFrom" required></select></div>
+          <div class="field"><label>Modul Tujuan</label><select id="clTo" required></select></div>
+          <div class="field"><label>Protokol</label><select id="clProto"><option value="http">HTTP / API</option><option value="https">HTTPS</option><option value="sql">SQL / DB</option><option value="mqtt">MQTT IoT</option><option value="redis">Redis</option><option value="s3">S3 / MinIO</option><option value="prom">Metrics</option></select></div>
+          <div class="field"><label>Label Jalur</label><input id="clLabel" placeholder="mis: Webhook / REST API" /></div>
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">Simpan &amp; Terapkan ke Skema Flow</button>
+      </form>
+      <div style="border-top:1px solid var(--border);padding-top:8px;">
+        <div style="font-size:11.5px;font-weight:700;color:var(--muted);margin-bottom:6px;">Koneksi Manual Terdaftar</div>
+        <div id="customLinksList" style="max-height:160px;overflow:auto;font-size:12px;"></div>
       </div>
     </div>
   </div>
