@@ -51,6 +51,8 @@ logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
 )
+logging.getLogger("httpx").setLevel(logging.WARNING)
+logging.getLogger("httpcore").setLevel(logging.WARNING)
 logger = logging.getLogger("aaron.main")
 
 db_manager = AaronDBManager()
@@ -147,8 +149,18 @@ async def _background_autopilot_loop() -> None:
         await asyncio.sleep(900)
 
 
+def _backup_is_due(interval_sec: int) -> bool:
+    """Return True if no backup has completed within the current backup interval (survives container restarts)."""
+    state = settings.read_storage_json("config/maintenance_state.json", {})
+    try:
+        last_ts = float((state or {}).get("last_backup_ts") or 0)
+    except (TypeError, ValueError):
+        last_ts = 0.0
+    return (time.time() - last_ts) >= max(3600, interval_sec - 600)
+
+
 async def _background_maintenance_loop() -> None:
-    """Daily auto-backup (non-blocking, staggered 10m boot) & MQTT/Eternal log retention pruning."""
+    """Daily auto-backup (non-blocking, staggered 10m boot, restart-safe) & MQTT/Eternal log retention pruning."""
     await asyncio.sleep(600)
     interval_sec = max(3600, settings.backup_interval_hours * 3600)
     while True:
@@ -157,10 +169,11 @@ async def _background_maintenance_loop() -> None:
             logger.info("MQTT retention check: %s", prune_res)
             et_prune = await asyncio.to_thread(eternal_manager.prune_old_telemetry)
             logger.info("Eternal telemetry retention check: %s", et_prune)
-            if settings.backup_enabled:
+            if settings.backup_enabled and _backup_is_due(interval_sec):
                 b_pg = await asyncio.to_thread(storage_manager.backup_database_dump, db_manager, "postgresql", settings.pg_db)
                 b_et = await asyncio.to_thread(storage_manager.backup_database_dump, db_manager, "postgresql", settings.eternal_pg_db)
                 b_cfg = await asyncio.to_thread(storage_manager.backup_configs_snapshot, db_manager)
+                settings.write_storage_json("config/maintenance_state.json", {"last_backup_ts": time.time()})
                 await notifier.send_alert(
                     title="Auto-Backup Harian Selesai",
                     message=f"DB `{settings.pg_db}` ({b_pg['size_bytes']} B), `{settings.eternal_pg_db}` ({b_et['size_bytes']} B) & Config ({b_cfg['size_bytes']} B) berhasil dibackup.",
@@ -171,7 +184,7 @@ async def _background_maintenance_loop() -> None:
             gc.collect()
         except Exception as exc:
             logger.warning("Maintenance loop warning: %s", exc)
-        await asyncio.sleep(interval_sec)
+        await asyncio.sleep(3600)
 
 
 @asynccontextmanager

@@ -5,6 +5,8 @@ import logging
 import os
 import shutil
 import subprocess
+import threading
+import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -31,7 +33,7 @@ class AaronStorageManager:
         self.client = None
         if Minio is not None:
             try:
-                http_client = urllib3.PoolManager(timeout=urllib3.Timeout(connect=2.0, read=4.0), retries=False) if urllib3 else None
+                http_client = urllib3.PoolManager(timeout=urllib3.Timeout(connect=2.0, read=30.0), retries=False) if urllib3 else None
                 self.client = Minio(
                     settings.minio_endpoint,
                     access_key=settings.minio_access_key,
@@ -138,6 +140,14 @@ class AaronStorageManager:
         stream = io.BytesIO(data)
         self.client.put_object(bucket, object_key, stream, length=len(data), content_type=content_type)
         return {"bucket": bucket, "key": object_key, "size_bytes": len(data)}
+
+    def upload_file(self, bucket: str, object_key: str, file_path: Path, content_type: str = "application/octet-stream") -> Dict[str, Any]:
+        if self.client is None:
+            raise RuntimeError("MinIO client unavailable")
+        if not self.client.bucket_exists(bucket):
+            self.client.make_bucket(bucket)
+        self.client.fput_object(bucket, object_key, str(file_path), content_type=content_type)
+        return {"bucket": bucket, "key": object_key, "size_bytes": file_path.stat().st_size}
 
     def presigned_download(self, bucket: str, object_key: str, expires_minutes: int = 30) -> str:
         if self.client is None:
@@ -323,8 +333,80 @@ class AaronStorageManager:
         settings.write_storage_json("config/notification_settings.json", payload)
         return payload
 
+    @staticmethod
+    def _stream_cmd_to_gzip(
+        cmd: List[str],
+        dest_path: Path,
+        env: Optional[Dict[str, str]] = None,
+        timeout_sec: int = 180,
+    ) -> bool:
+        """Stream subprocess stdout directly into a gzip file in 64 KB chunks (O(1) RAM)."""
+        proc = None
+        timer = None
+        timed_out = [False]
+        try:
+            proc = subprocess.Popen(cmd, env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+
+            def _kill_on_timeout() -> None:
+                timed_out[0] = True
+                try:
+                    proc.kill()
+                except Exception:
+                    pass
+
+            timer = threading.Timer(timeout_sec, _kill_on_timeout)
+            timer.daemon = True
+            timer.start()
+
+            total_in = 0
+            with gzip.open(dest_path, "wb", compresslevel=5) as gz_out:
+                assert proc.stdout is not None
+                while True:
+                    chunk = proc.stdout.read(65536)
+                    if not chunk:
+                        break
+                    gz_out.write(chunk)
+                    total_in += len(chunk)
+
+            proc.wait(timeout=10)
+            ok = (
+                not timed_out[0]
+                and proc.returncode == 0
+                and total_in > 0
+                and dest_path.exists()
+                and dest_path.stat().st_size > 0
+            )
+            if not ok and dest_path.exists():
+                try:
+                    dest_path.unlink()
+                except Exception:
+                    pass
+            return ok
+        except Exception as exc:
+            logger.warning("Streaming DB dump failed for %s: %s", cmd[0] if cmd else "cmd", exc)
+            if proc is not None and proc.poll() is None:
+                try:
+                    proc.kill()
+                    proc.wait(timeout=5)
+                except Exception:
+                    pass
+            if dest_path.exists():
+                try:
+                    dest_path.unlink()
+                except Exception:
+                    pass
+            return False
+        finally:
+            if timer is not None:
+                timer.cancel()
+            if proc is not None and proc.stdout is not None:
+                try:
+                    proc.stdout.close()
+                except Exception:
+                    pass
+
     def backup_database_dump(self, db_manager, engine: str = "postgresql", target_db: Optional[str] = None) -> Dict[str, Any]:
-        """Create gzipped SQL dump via pg_dump/mysqldump (with safe JSON fallback), upload to MinIO & apply retention."""
+        """Create gzipped SQL dump via streaming pg_dump/mysqldump (O(1) RAM, safe JSON fallback), upload to MinIO & apply retention."""
         ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
         db_name = target_db or (settings.pg_db if engine == "postgresql" else settings.mysql_db)
         backup_dir = settings.storage_dir / "backups"
@@ -333,26 +415,24 @@ class AaronStorageManager:
         filename = f"{engine}_{db_name}_{ts}.sql.gz"
         local_path = backup_dir / filename
         method = "fallback-json"
-        raw_gz = b""
+        streamed = False
 
         if engine == "postgresql" and shutil.which("pg_dump"):
             env = {**os.environ, "PGPASSWORD": settings.pg_password}
             cmd = ["pg_dump", "-h", settings.pg_host, "-p", str(settings.pg_port), "-U", settings.pg_user, "-d", db_name, "--no-owner"]
-            proc = subprocess.run(cmd, env=env, capture_output=True, timeout=60)
-            if proc.returncode == 0 and proc.stdout:
-                raw_gz = gzip.compress(proc.stdout)
-                method = "pg_dump"
+            if self._stream_cmd_to_gzip(cmd, local_path, env=env, timeout_sec=180):
+                method = "pg_dump_stream"
+                streamed = True
         elif engine == "mysql" and (shutil.which("mysqldump") or shutil.which("mariadb-dump")):
             bin_name = shutil.which("mysqldump") or shutil.which("mariadb-dump") or "mysqldump"
             user = "root" if settings.mysql_root_password else settings.mysql_user
             pwd = settings.mysql_root_password or settings.mysql_password
-            cmd = [bin_name, "-h", settings.mysql_host, "-P", str(settings.mysql_port), "-u", user, f"-p{pwd}", db_name]
-            proc = subprocess.run(cmd, capture_output=True, timeout=60)
-            if proc.returncode == 0 and proc.stdout:
-                raw_gz = gzip.compress(proc.stdout)
-                method = "mysqldump"
+            cmd = [bin_name, "--single-transaction", "--quick", "-h", settings.mysql_host, "-P", str(settings.mysql_port), "-u", user, f"-p{pwd}", db_name]
+            if self._stream_cmd_to_gzip(cmd, local_path, timeout_sec=180):
+                method = "mysqldump_stream"
+                streamed = True
 
-        if not raw_gz:
+        if not streamed:
             # Safe fallback snapshot if pg_dump/mysqldump binary or DB server is unreachable
             filename = f"{engine}_{db_name}_{ts}.snapshot.json.gz"
             local_path = backup_dir / filename
@@ -363,14 +443,15 @@ class AaronStorageManager:
                 "method": "aaron-metadata-fallback",
                 "engines_overview": db_manager.inspect_all_engines(),
             }
-            raw_gz = gzip.compress(json.dumps(fallback_payload, indent=2, ensure_ascii=False).encode("utf-8"))
+            with gzip.open(local_path, "wb", compresslevel=5) as gz_out:
+                gz_out.write(json.dumps(fallback_payload, indent=2, ensure_ascii=False).encode("utf-8"))
 
-        local_path.write_bytes(raw_gz)
+        file_size = local_path.stat().st_size
         object_key = f"db-dumps/{engine}/{filename}"
         uploaded_s3 = False
         if self.client is not None:
             try:
-                self.upload_bytes("backups", object_key, raw_gz, content_type="application/gzip")
+                self.upload_file("backups", object_key, local_path, content_type="application/gzip")
                 uploaded_s3 = True
             except Exception as exc:
                 logger.warning("S3 DB backup upload skipped: %s", exc)
@@ -393,10 +474,10 @@ class AaronStorageManager:
             target_name=db_name,
             bucket_name="backups" if uploaded_s3 else "local",
             object_key=object_key if uploaded_s3 else filename,
-            size_bytes=len(raw_gz),
+            size_bytes=file_size,
             notes=notes,
         )
-        db_manager.record_event("action", "backup-scheduler", "db_backup_completed", f"Backup {engine}/{db_name} selesai ({len(raw_gz)} bytes, {method})")
+        db_manager.record_event("action", "backup-scheduler", "db_backup_completed", f"Backup {engine}/{db_name} selesai ({file_size} bytes, {method})")
         return {
             "ok": True,
             "engine": engine,
@@ -405,7 +486,7 @@ class AaronStorageManager:
             "filename": filename,
             "object_key": object_key,
             "uploaded_to_s3": uploaded_s3,
-            "size_bytes": len(raw_gz),
+            "size_bytes": file_size,
             "pruned_local": pruned_local,
             "pruned_s3": pruned_s3,
         }

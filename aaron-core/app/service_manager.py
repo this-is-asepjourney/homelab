@@ -52,7 +52,7 @@ class AaronServiceManager:
     async def refresh_prometheus_targets(self, force: bool = False) -> List[Dict[str, Any]]:
         """Discover live Prometheus scrape targets (cached 30s) so Aaron sees real observability flows."""
         now = time.monotonic()
-        if not force and self._prom_targets and (now - self._prom_ts) < 30.0:
+        if not force and self._prom_targets and (now - self._prom_ts) < 60.0:
             return self._prom_targets
         if not force:
             cached = redis_store.cache_get_json("topology:prom_targets")
@@ -88,14 +88,14 @@ class AaronServiceManager:
             targets = []
         self._prom_targets = targets
         self._prom_ts = now
-        redis_store.cache_set_json("topology:prom_targets", targets, ttl_sec=30)
+        redis_store.cache_set_json("topology:prom_targets", targets, ttl_sec=60)
         return targets
 
     async def refresh_runtime_graph(self, force: bool = False) -> Dict[str, Any]:
         if self.docker_manager is None:
             return {"available": False, "containers": [], "running": 0, "total": 0}
         now = time.monotonic()
-        if not force and self._runtime_snapshot is not None and (now - self._runtime_ts) < 15.0:
+        if not force and self._runtime_snapshot is not None and (now - self._runtime_ts) < 60.0:
             return self._runtime_snapshot
         snap, _ = await asyncio.gather(
             self.docker_manager.inspect_runtime_graph(),

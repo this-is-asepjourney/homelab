@@ -685,6 +685,41 @@ def run_all_tests() -> None:
     r_del_lnk = client.delete("/api/topology/links/aaron-core->nodered", headers=api_headers)
     assert r_del_lnk.status_code == 200 and r_del_lnk.json()["ok"] is True
 
+    # 21. Streaming Backup & Maintenance Schedule Guard
+    import gzip as _gzip
+    import time as _time
+    from app.config import settings as _settings
+    from app.main import _backup_is_due
+
+    state_file = _settings.storage_dir / "config" / "maintenance_state.json"
+    if state_file.exists():
+        state_file.unlink()
+    assert _backup_is_due(86400) is True
+    _settings.write_storage_json("config/maintenance_state.json", {"last_backup_ts": _time.time()})
+    assert _backup_is_due(86400) is False
+
+    sm_stream = AaronStorageManager()
+    b_res = sm_stream.backup_database_dump(db, "postgresql", "aaron_core")
+    assert b_res["ok"] is True and b_res["size_bytes"] > 0
+    b_file = _settings.storage_dir / "backups" / b_res["filename"]
+    assert b_file.exists()
+    with _gzip.open(b_file, "rb") as _gz:
+        assert len(_gz.read()) > 0
+
+    tmp_gz = tmp_dir / "stream_test.gz"
+    try:
+        assert sm_stream._stream_cmd_to_gzip([sys.executable, "-c", "print('hello stream backup' * 1000)"], tmp_gz) is True
+        assert tmp_gz.exists() and tmp_gz.stat().st_size > 0
+        with _gzip.open(tmp_gz, "rb") as _gz:
+            assert b"hello stream backup" in _gz.read()
+        tmp_gz.unlink()
+
+        assert sm_stream._stream_cmd_to_gzip([sys.executable, "-c", "import sys; sys.exit(1)"], tmp_gz) is False
+        assert not tmp_gz.exists()
+    finally:
+        if tmp_gz.exists():
+            tmp_gz.unlink()
+
     print("ALL AARON CORE v3.5 TESTS PASSED!")
 
 

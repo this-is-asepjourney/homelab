@@ -122,6 +122,8 @@ class AaronDBManager:
             conn = self._pg_pool.getconn()
             broken = False
             try:
+                if not conn.closed and getattr(conn.info, "transaction_status", 0) != 0:
+                    conn.rollback()
                 conn.autocommit = autocommit
                 yield conn
             except Exception as exc:
