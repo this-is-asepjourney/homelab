@@ -713,29 +713,17 @@ class AaronServiceManager:
             if svc_port:
                 node_by_port.setdefault(int(svc_port), slug_l)
 
-        # Dynamic vertical layout per layer
-        col_x = {"edge": 105, "ingress": 365, "orchestrator": 670, "data": 965, "apps": 1225}
-        max_col = max((len(v) for v in layer_buckets.values()), default=1)
-        canvas_height = max(680, max_col * 82 + 96)
-        y_start = 84
-        nodes: List[Dict[str, Any]] = []
+        # ------------------------------------------------------------------
+        # Build deduplicated multi-source edges BEFORE final Y layout so
+        # Barycenter sorting can minimize line crossings automatically!
+        # ------------------------------------------------------------------
+        all_nodes_by_id: Dict[str, Dict[str, Any]] = {}
         status_by_id: Dict[str, str] = {}
+        for lname, items in layer_buckets.items():
+            for n in items:
+                all_nodes_by_id[n["id"]] = n
+                status_by_id[n["id"]] = n["status"]
 
-        for layer_name, items in layer_buckets.items():
-            x = col_x[layer_name]
-            count = len(items)
-            if count == 0:
-                continue
-            step = max(78, min(140, (canvas_height - 130) // max(1, count)))
-            total_span = (count - 1) * step
-            start_y = max(y_start, (canvas_height + 24 - total_span) // 2)
-            for idx, node in enumerate(items):
-                node["x"] = x
-                node["y"] = start_y + idx * step
-                nodes.append(node)
-                status_by_id[node["id"]] = node["status"]
-
-        # Build deduplicated multi-source auto-discovered edges
         edges: List[Dict[str, Any]] = []
         seen_edges = set()
         source_counts: Dict[str, int] = {}
@@ -821,7 +809,6 @@ class AaronServiceManager:
         # 4. Module -> Module Dependencies (Docker env hosts, host:port refs, network aliases & labels)
         for c in containers:
             src_id = c["name"]
-            # Prefer rich dep_targets (supports host:port & aaron.connects_to labels)
             targets = list(c.get("dep_targets") or [])
             if not targets and c.get("dep_hosts"):
                 targets = [{"host": h, "port": None, "proto": p, "is_host_ref": False, "source": "env"} for h, p in (c.get("dep_hosts") or {}).items()]
@@ -872,10 +859,135 @@ class AaronServiceManager:
             dst_c = node_by_key.get(str(cl.get("to", "")).lower()) or str(cl.get("to", ""))
             add_edge(src_c, dst_c, str(cl.get("label") or cl.get("protocol", "link")), str(cl.get("protocol") or "http"), "normal", source="custom")
 
+        # ------------------------------------------------------------------
+        # Aaron Blueprint Auto-Layout: Priority Anchors + 2-Pass Barycenter
+        # Ordering + Clean Swimlane Coordinates & Port Slot Offsets
+        # ------------------------------------------------------------------
+        lane_specs = [
+            {"id": "edge", "num": "01", "title": "EDGE & IOT", "accent": "#22d3ee", "x": 135},
+            {"id": "ingress", "num": "02", "title": "INGRESS & BROKER", "accent": "#38bdf8", "x": 420},
+            {"id": "orchestrator", "num": "03", "title": "AARON BRAIN & FLOWS", "accent": "#a78bfa", "x": 725},
+            {"id": "data", "num": "04", "title": "DATA & METRICS", "accent": "#f59e0b", "x": 1030},
+            {"id": "apps", "num": "05", "title": "APPS & SERVICES", "accent": "#10b981", "x": 1320},
+        ]
+        lane_order = [ls["id"] for ls in lane_specs]
+        col_x = {ls["id"]: ls["x"] for ls in lane_specs}
+
+        # Deterministic semantic anchor weights inside each lane (keeps core architecture consistent)
+        anchor_rank = {
+            "internet": 0, "esp32-eternal": 5, "pt-collector": 6,
+            "cloudflared": 0, "homelab_router": 1, "homelab-router": 1, "homelab_dns": 2, "mosquitto": 5, "telegraf": 6,
+            "aaron-core": 0, "nodered": 4, "coolify": 6,
+            "postgres": 0, "mysql": 1, "redis": 2, "minio": 3, "prometheus": 5, "node-exporter": 6, "rapl-exporter": 7, "cadvisor": 8,
+            "nextcloud": 0, "uptime-kuma": 7, "dozzle": 8,
+        }
+        in_deg: Dict[str, int] = {nid: 0 for nid in all_nodes_by_id}
+        out_deg: Dict[str, int] = {nid: 0 for nid in all_nodes_by_id}
+        neighbors: Dict[str, List[str]] = {nid: [] for nid in all_nodes_by_id}
+        for e in edges:
+            out_deg[e["from"]] = out_deg.get(e["from"], 0) + 1
+            in_deg[e["to"]] = in_deg.get(e["to"], 0) + 1
+            neighbors[e["from"]].append(e["to"])
+            neighbors[e["to"]].append(e["from"])
+
+        for lname in lane_order:
+            layer_buckets[lname].sort(
+                key=lambda n: (
+                    0 if n.get("featured") else 1,
+                    anchor_rank.get(n["id"].lower(), 50),
+                    -(in_deg.get(n["id"], 0) + out_deg.get(n["id"], 0)),
+                    n["id"].lower(),
+                )
+            )
+
+        # 2-pass Barycenter ordering (forward & backward) to pull connected modules together & reduce crossings
+        def _assign_ranks() -> Dict[str, float]:
+            rk: Dict[str, float] = {}
+            for ln in lane_order:
+                for idx, item in enumerate(layer_buckets[ln]):
+                    rk[item["id"]] = float(idx)
+            return rk
+
+        for sweep in (lane_order[1:], list(reversed(lane_order[:-1]))):
+            ranks = _assign_ranks()
+            for ln in sweep:
+                items = layer_buckets[ln]
+                if len(items) <= 2:
+                    continue
+
+                def _bary_key(node: Dict[str, Any]) -> tuple:
+                    nid = node["id"]
+                    if node.get("featured"):
+                        return (-1000.0, nid)
+                    # Keep explicitly anchored core infra in semantic order, sort dynamic apps/modules by neighbor barycenter
+                    if nid.lower() in anchor_rank:
+                        return (float(anchor_rank[nid.lower()]), nid)
+                    nbr_ranks = [ranks[nb] for nb in neighbors.get(nid, []) if nb in ranks and all_nodes_by_id[nb]["layer"] != ln]
+                    bary = (sum(nbr_ranks) / len(nbr_ranks)) if nbr_ranks else (20.0 + ranks.get(nid, 0.0))
+                    return (bary, nid.lower())
+
+                items.sort(key=_bary_key)
+
+        max_col = max((len(v) for v in layer_buckets.values()), default=1)
+        canvas_width = 1460
+        canvas_height = max(700, max_col * 98 + 135)
+        y_top = 104
+        nodes: List[Dict[str, Any]] = []
+        node_pos: Dict[str, tuple[int, int]] = {}
+        lanes_meta: List[Dict[str, Any]] = []
+
+        for ls in lane_specs:
+            ln = ls["id"]
+            items = layer_buckets[ln]
+            x = col_x[ln]
+            lanes_meta.append({
+                "id": ln,
+                "num": ls["num"],
+                "title": ls["title"],
+                "accent": ls["accent"],
+                "x": x,
+                "width": 236 if ln == "orchestrator" else 222,
+                "count": len(items),
+            })
+            count = len(items)
+            if count == 0:
+                continue
+            step = max(92, min(144, (canvas_height - 150) // max(1, count)))
+            total_span = (count - 1) * step
+            start_y = max(y_top, (canvas_height + 30 - total_span) // 2)
+            for idx, node in enumerate(items):
+                node["x"] = x
+                node["y"] = start_y + idx * step
+                node["in_count"] = in_deg.get(node["id"], 0)
+                node["out_count"] = out_deg.get(node["id"], 0)
+                nodes.append(node)
+                node_pos[node["id"]] = (node["x"], node["y"])
+
+        # Allocate clean non-overlapping socket offsets (src_offset, dst_offset) per edge
+        out_groups: Dict[str, List[Dict[str, Any]]] = {}
+        in_groups: Dict[str, List[Dict[str, Any]]] = {}
+        for e in edges:
+            out_groups.setdefault(e["from"], []).append(e)
+            in_groups.setdefault(e["to"], []).append(e)
+
+        for nid, group in out_groups.items():
+            group.sort(key=lambda e: node_pos.get(e["to"], (0, 0))[1])
+            n_g = len(group)
+            for i, e in enumerate(group):
+                e["src_offset"] = round(((i - (n_g - 1) / 2.0) * min(10.0, 34.0 / max(1, n_g))), 1) if n_g > 1 else 0.0
+
+        for nid, group in in_groups.items():
+            group.sort(key=lambda e: node_pos.get(e["from"], (0, 0))[1])
+            n_g = len(group)
+            for i, e in enumerate(group):
+                e["dst_offset"] = round(((i - (n_g - 1) / 2.0) * min(10.0, 34.0 / max(1, n_g))), 1) if n_g > 1 else 0.0
+
         return {
             "mode": "live",
             "live_docker": True,
-            "canvas": {"width": 1340, "height": canvas_height},
+            "style": "aaron-blueprint",
+            "canvas": {"width": canvas_width, "height": canvas_height},
+            "lanes": lanes_meta,
             "nodes": nodes,
             "edges": edges,
             "discovery_sources": source_counts,
@@ -1002,10 +1114,43 @@ class AaronServiceManager:
             {"id": "e26", "from": "aaron-core", "to": "dozzle", "label": "Docker Logs", "protocol": "http", "color": "#f59e0b", "speed": "slow"},
         ]
 
+        # Compute clean socket offsets & node degrees for compact mode too
+        node_pos_c = {n["id"]: (n["x"], n["y"]) for n in nodes}
+        in_c: Dict[str, int] = {n["id"]: 0 for n in nodes}
+        out_c: Dict[str, int] = {n["id"]: 0 for n in nodes}
+        og_c: Dict[str, List[Dict[str, Any]]] = {}
+        ig_c: Dict[str, List[Dict[str, Any]]] = {}
+        for e in edges:
+            out_c[e["from"]] = out_c.get(e["from"], 0) + 1
+            in_c[e["to"]] = in_c.get(e["to"], 0) + 1
+            og_c.setdefault(e["from"], []).append(e)
+            ig_c.setdefault(e["to"], []).append(e)
+        for n in nodes:
+            n["in_count"] = in_c.get(n["id"], 0)
+            n["out_count"] = out_c.get(n["id"], 0)
+        for _, grp in og_c.items():
+            grp.sort(key=lambda e: node_pos_c.get(e["to"], (0, 0))[1])
+            for i, e in enumerate(grp):
+                e["src_offset"] = round(((i - (len(grp) - 1) / 2.0) * min(10.0, 32.0 / max(1, len(grp)))), 1) if len(grp) > 1 else 0.0
+        for _, grp in ig_c.items():
+            grp.sort(key=lambda e: node_pos_c.get(e["from"], (0, 0))[1])
+            for i, e in enumerate(grp):
+                e["dst_offset"] = round(((i - (len(grp) - 1) / 2.0) * min(10.0, 32.0 / max(1, len(grp)))), 1) if len(grp) > 1 else 0.0
+
+        compact_lanes = [
+            {"id": "edge", "num": "01", "title": "EDGE & IOT", "accent": "#22d3ee", "x": 105, "width": 200, "count": 3},
+            {"id": "ingress", "num": "02", "title": "INGRESS & BROKER", "accent": "#38bdf8", "x": 365, "width": 204, "count": 4},
+            {"id": "orchestrator", "num": "03", "title": "AARON BRAIN & FLOWS", "accent": "#a78bfa", "x": 670, "width": 224, "count": 2},
+            {"id": "data", "num": "04", "title": "DATA & METRICS", "accent": "#f59e0b", "x": 965, "width": 204, "count": 5},
+            {"id": "apps", "num": "05", "title": "APPS & SERVICES", "accent": "#10b981", "x": 1225, "width": 200, "count": 5},
+        ]
+
         return {
             "mode": "compact",
             "live_docker": live_available,
+            "style": "aaron-blueprint",
             "canvas": {"width": 1340, "height": 700},
+            "lanes": compact_lanes,
             "nodes": nodes,
             "edges": edges,
             "stats": {

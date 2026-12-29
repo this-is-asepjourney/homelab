@@ -209,70 +209,280 @@ async function deleteCustomLink(linkId) {
   renderCustomLinksList();
 }
 
+// Aaron Blueprint Visual Settings (Signature Style)
+state.routeStyle = 'circuit'; // 'circuit' (orthogonal rounded PCB) | 'smooth' (cubic bezier)
+state.labelMode = 'auto';     // 'auto' | 'all' | 'focus'
+state.hoveredNodeId = null;
+state.topoZoom = 1.0;
+
+function changeRouteStyle(style) {
+  state.routeStyle = style || 'circuit';
+  renderTopology();
+}
+
+function changeLabelMode(mode) {
+  state.labelMode = mode || 'auto';
+  renderTopology();
+}
+
+function zoomTopology(delta) {
+  if (delta === 0) state.topoZoom = 1.0;
+  else state.topoZoom = Math.max(0.75, Math.min(1.75, +(state.topoZoom + delta).toFixed(2)));
+  const svg = document.getElementById('topologySvg');
+  if (svg) svg.style.width = `${Math.round(state.topoZoom * 100)}%`;
+  const btn = document.getElementById('btnZoomPct');
+  if (btn) btn.textContent = `${Math.round(state.topoZoom * 100)}%`;
+}
+
+function hoverNode(nodeId) {
+  if (state.hoveredNodeId === nodeId) return;
+  state.hoveredNodeId = nodeId;
+  applyTopologySpotlight();
+}
+
+function applyTopologySpotlight() {
+  const focusId = state.hoveredNodeId || state.selectedNodeId;
+  const topo = state.topology;
+  if (!topo) return;
+  const connected = new Set();
+  if (focusId) {
+    connected.add(focusId);
+    (topo.edges || []).forEach(e => {
+      if (e.from === focusId) connected.add(e.to);
+      if (e.to === focusId) connected.add(e.from);
+    });
+  }
+  document.querySelectorAll('#topologySvg .node-group').forEach(el => {
+    const nid = el.getAttribute('data-nid');
+    el.classList.toggle('dimmed', Boolean(focusId && !connected.has(nid)));
+  });
+  document.querySelectorAll('#topologySvg .edge-group').forEach(el => {
+    const fr = el.getAttribute('data-from');
+    const to = el.getAttribute('data-to');
+    const protoMatch = el.getAttribute('data-pm') === '1';
+    const isHit = !focusId || fr === focusId || to === focusId;
+    const path = el.querySelector('.ant-line');
+    const glow = el.querySelector('.ant-line-glow');
+    const lbl = el.querySelector('.edge-lbl-wrap');
+    const showLine = protoMatch && isHit;
+    if (path) {
+      path.classList.toggle('dimmed', !showLine);
+      path.classList.toggle('spotlight', Boolean(focusId && showLine));
+    }
+    if (glow) glow.style.opacity = showLine ? (focusId ? '0.24' : '0.12') : '0.01';
+    if (lbl) {
+      const alwaysLbl = state.labelMode === 'all' || (state.labelMode === 'auto' && (topo.edges || []).length <= 14);
+      const showLbl = showLine && (alwaysLbl || Boolean(focusId) || state.protoFilter !== 'all');
+      lbl.style.display = showLbl ? 'block' : 'none';
+    }
+  });
+}
+
+function nodeGlyphSvg(icon, x, y, color) {
+  const paths = {
+    brain: '<path d="M12 3a4 4 0 0 0-4 4v1a3 3 0 0 0 0 6v1a4 4 0 0 0 4 4m0-16a4 4 0 0 1 4 4v1a3 3 0 0 1 0 6v1a4 4 0 0 1-4 4M9 9h6M9 15h6"/>',
+    db: '<ellipse cx="12" cy="6" rx="7" ry="2.8"/><path d="M5 6v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8V6M5 12v6c0 1.5 3.1 2.8 7 2.8s7-1.3 7-2.8v-6"/>',
+    cloud: '<path d="M6.5 19h11a4 4 0 0 0 .8-7.9A5.5 5.5 0 0 0 7.7 9.6 3.5 3.5 0 0 0 6.5 19z"/>',
+    router: '<rect x="3" y="13" width="18" height="6" rx="2"/><path d="M7 16h.01M11 16h.01M12 13V6M8 8l4-4 4 4"/>',
+    radio: '<circle cx="12" cy="12" r="2.2"/><path d="M8.5 8.5a5 5 0 0 0 0 7M15.5 8.5a5 5 0 0 1 0 7M5.5 5.5a9 9 0 0 0 0 13M18.5 5.5a9 9 0 0 1 0 13"/>',
+    flow: '<circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.5 11.2L16.5 7M7.5 12.8L16.5 17"/>',
+    box: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3zM12 12l8-4.5M12 12v9M12 12L4 7.5"/>',
+    chart: '<path d="M4 19h16M7 15v-4M12 15V7M17 15v-6"/>',
+    chip: '<rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 3v4M15 3v4M9 17v4M15 17v4M3 9h4M3 15h4M17 9h4M17 15h4"/>',
+    factory: '<path d="M3 20h18V9l-5 3V9l-5 3V4H3v16z"/>',
+    bolt: '<path d="M13 2L4 14h6l-1 8 9-12h-6l1-8z"/>',
+    heart: '<path d="M12 20s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.5-7 10-7 10z"/>',
+    logs: '<path d="M5 7h14M5 12h10M5 17h12"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',
+    rocket: '<path d="M5 19l3-3m7-11c2.5 0 5 1 5 1s-1 2.5-1 5-4 6-7 7l-4-4c1-3 4.5-7 7-7z"/>',
+    apps: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5"/>',
+  };
+  const d = paths[icon] || paths.apps;
+  return `<g transform="translate(${x},${y}) scale(0.66)" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${d}</g>`;
+}
+
+function buildEdgePath(a, b, edge, idx, canvasH) {
+  const wA = a.featured ? 206 : 184;
+  const wB = b.featured ? 206 : 184;
+  const sOff = Number(edge.src_offset || 0);
+  const dOff = Number(edge.dst_offset || 0);
+
+  // Same-lane vertical connection (neat right-side C-loop)
+  if (Math.abs(a.x - b.x) < 10) {
+    const sx = a.x + wA / 2;
+    const sy = a.y + sOff;
+    const tx = b.x + wB / 2;
+    const ty = b.y + dOff;
+    const bendX = sx + 26 + ((idx % 3) * 8);
+    const dPath = `M ${sx} ${sy} C ${bendX} ${sy}, ${bendX} ${ty}, ${tx} ${ty}`;
+    return { dPath, mx: bendX + 8, my: (sy + ty) / 2, sx, sy, tx, ty };
+  }
+
+  // Backward / feedback edge (a.x > b.x): route cleanly via dedicated low/high bypass bus
+  if (a.x > b.x) {
+    const sx = a.x - wA / 2;
+    const sy = a.y + sOff;
+    const tx = b.x + wB / 2;
+    const ty = b.y + dOff;
+    const span = sx - tx;
+    if (span < 190) {
+      const mx = (sx + tx) / 2;
+      const dPath = `M ${sx} ${sy} C ${mx} ${sy}, ${mx} ${ty}, ${tx} ${ty}`;
+      return { dPath, mx, my: (sy + ty) / 2 - 8, sx, sy, tx, ty };
+    }
+    const busY = Math.min(canvasH - 22, Math.max(sy, ty) + 46 + ((idx % 3) * 14));
+    const r = 10;
+    const x1 = sx - 16;
+    const x2 = tx + 16;
+    const dPath = `M ${sx} ${sy} L ${x1} ${sy} Q ${x1 - r} ${sy} ${x1 - r} ${sy + r} L ${x1 - r} ${busY - r} Q ${x1 - r} ${busY} ${x1 - 2 * r} ${busY} L ${x2 + 2 * r} ${busY} Q ${x2 + r} ${busY} ${x2 + r} ${busY - r} L ${x2 + r} ${ty + r} Q ${x2 + r} ${ty} ${x2} ${ty} L ${tx} ${ty}`;
+    return { dPath, mx: (x1 + x2) / 2, my: busY - 6, sx, sy, tx, ty };
+  }
+
+  // Standard Forward Edge (left -> right socket-to-socket)
+  const sx = a.x + wA / 2;
+  const sy = a.y + sOff;
+  const tx = b.x - wB / 2;
+  const ty = b.y + dOff;
+  const dx = tx - sx;
+
+  if (state.routeStyle === 'circuit') {
+    // Signature Aaron Blueprint Circuit: rounded orthogonal channel with staggered midX to avoid overlap
+    const laneJitter = ((idx % 5) - 2) * 7;
+    const midX = Math.max(sx + 18, Math.min(tx - 18, sx + dx * 0.5 + laneJitter));
+    const dy = ty - sy;
+    if (Math.abs(dy) < 4) {
+      return { dPath: `M ${sx} ${sy} L ${tx} ${ty}`, mx: midX, my: sy - 7, sx, sy, tx, ty };
+    }
+    const r = Math.min(11, Math.abs(dy) / 2, Math.abs(midX - sx) / 2, Math.abs(tx - midX) / 2);
+    const dirY = dy > 0 ? 1 : -1;
+    const dPath = `M ${sx} ${sy} L ${midX - r} ${sy} Q ${midX} ${sy} ${midX} ${sy + dirY * r} L ${midX} ${ty - dirY * r} Q ${midX} ${ty} ${midX + r} ${ty} L ${tx} ${ty}`;
+    return { dPath, mx: midX, my: (sy + ty) / 2, sx, sy, tx, ty };
+  }
+
+  // Smooth Flow cubic Bezier
+  const ctrl = Math.max(36, dx * 0.44);
+  const dPath = `M ${sx} ${sy} C ${sx + ctrl} ${sy}, ${tx - ctrl} ${ty}, ${tx} ${ty}`;
+  return { dPath, mx: (sx + tx) / 2, my: (sy + ty) / 2, sx, sy, tx, ty };
+}
+
 function renderTopology() {
   const topo = state.topology;
   if (!topo) return;
   renderTopologyDiffAndSources();
   const svg = document.getElementById('topologySvg');
   if (!svg) return;
-  const cw = (topo.canvas && topo.canvas.width) ? topo.canvas.width : 1340;
+  const cw = (topo.canvas && topo.canvas.width) ? topo.canvas.width : 1460;
   const ch = (topo.canvas && topo.canvas.height) ? topo.canvas.height : 700;
   svg.setAttribute('viewBox', `0 0 ${cw} ${ch}`);
+  svg.style.width = `${Math.round(state.topoZoom * 100)}%`;
+
   const nodeMap = {};
   topo.nodes.forEach(n => { nodeMap[n.id] = n; });
-  const layerHeaders = [
-    { x: 105, label: '1. EDGE & IOT' },
-    { x: 365, label: '2. INGRESS & MQTT' },
-    { x: 670, label: '3. AARON CORE & FLOWS' },
-    { x: 965, label: '4. DATABASE & STORAGE' },
-    { x: 1225, label: '5. APPS & OBSERVABILITY' },
-  ];
+  const layerAccent = {
+    edge: '#22d3ee', ingress: '#38bdf8', orchestrator: '#a78bfa',
+    data: '#f59e0b', 'core-db': '#f59e0b', storage: '#f59e0b', observability: '#f59e0b',
+    iot: '#10b981', apps: '#10b981', 'web-app': '#10b981',
+  };
+
   let html = `<defs>
-    <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" /></marker>
-    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981" /></marker>
-    <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa" /></marker>
-    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" /></marker>
-    <marker id="arrow-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#f43f5e" /></marker>
-  </defs>`;
-  layerHeaders.forEach(lh => { html += `<text class="layer-label" x="${lh.x}" y="24" text-anchor="middle">${lh.label}</text>`; });
-  topo.edges.forEach(edge => {
+    <pattern id="bpGrid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="1.5" cy="1.5" r="1" fill="rgba(148, 163, 184, 0.14)" />
+    </pattern>
+    <linearGradient id="aaronCoreGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1d1b4b" />
+      <stop offset="100%" stop-color="#0f2544" />
+    </linearGradient>
+    <marker id="arrow-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" /></marker>
+    <marker id="arrow-green" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#10b981" /></marker>
+    <marker id="arrow-purple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa" /></marker>
+    <marker id="arrow-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b" /></marker>
+    <marker id="arrow-rose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="#f43f5e" /></marker>
+  </defs>
+  <rect width="${cw}" height="${ch}" fill="url(#bpGrid)" />`;
+
+  // 1. Render 5 Architectural Swimlanes
+  const lanes = (topo.lanes && topo.lanes.length) ? topo.lanes : [
+    { id: 'edge', num: '01', title: 'EDGE & IOT', accent: '#22d3ee', x: 105, width: 200, count: 0 },
+    { id: 'ingress', num: '02', title: 'INGRESS & BROKER', accent: '#38bdf8', x: 365, width: 204, count: 0 },
+    { id: 'orchestrator', num: '03', title: 'AARON BRAIN & FLOWS', accent: '#a78bfa', x: 670, width: 224, count: 0 },
+    { id: 'data', num: '04', title: 'DATA & METRICS', accent: '#f59e0b', x: 965, width: 204, count: 0 },
+    { id: 'apps', num: '05', title: 'APPS & SERVICES', accent: '#10b981', x: 1225, width: 200, count: 0 },
+  ];
+  lanes.forEach(ln => {
+    const lx = ln.x - ln.width / 2;
+    const ly = 16;
+    const lh = ch - 32;
+    html += `<g>
+      <rect class="lane-box" x="${lx}" y="${ly}" width="${ln.width}" height="${lh}" />
+      <rect x="${lx + 14}" y="${ly}" width="${ln.width - 28}" height="2.5" rx="1.5" fill="${ln.accent}" opacity="0.72" />
+      <text class="lane-num" x="${lx + 14}" y="${ly + 22}" fill="${ln.accent}">${esc(ln.num)}</text>
+      <text class="lane-title" x="${lx + 34}" y="${ly + 22}">${esc(ln.title)}</text>
+      ${ln.count ? `<text class="lane-count" x="${lx + ln.width - 14}" y="${ly + 22}" text-anchor="end">${ln.count}</text>` : ''}
+    </g>`;
+  });
+
+  // 2. Render Precision Routed Edges
+  const focusId = state.hoveredNodeId || state.selectedNodeId;
+  const alwaysLbl = state.labelMode === 'all' || (state.labelMode === 'auto' && (topo.edges || []).length <= 14);
+
+  (topo.edges || []).forEach((edge, idx) => {
     const a = nodeMap[edge.from], b = nodeMap[edge.to];
     if (!a || !b) return;
     const protoMatch = state.protoFilter === 'all' ||
       (state.protoFilter === 'https' && (edge.protocol === 'https' || edge.protocol === 'http')) ||
       (state.protoFilter === 's3' && (edge.protocol === 's3' || edge.protocol === 'prom')) ||
       edge.protocol === state.protoFilter;
-    const nodeFocus = !state.selectedNodeId || edge.from === state.selectedNodeId || edge.to === state.selectedNodeId;
+    const nodeFocus = !focusId || edge.from === focusId || edge.to === focusId;
     const dimmed = !(protoMatch && nodeFocus);
     const isBroken = edge.state === 'broken';
-    const dx = (b.x - a.x) * 0.45;
-    const dPath = `M ${a.x} ${a.y} C ${a.x + dx} ${a.y}, ${b.x - dx} ${b.y}, ${b.x} ${b.y}`;
-    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    const newCls = edge.is_new ? ' is-new' : '';
+    const { dPath, mx, my } = buildEdgePath(a, b, edge, idx, ch);
     const marker = isBroken ? 'url(#arrow-rose)'
       : (edge.color === '#10b981' || edge.color === '#34d399' ? 'url(#arrow-green)'
         : edge.color === '#a78bfa' ? 'url(#arrow-purple)'
           : edge.color === '#f59e0b' ? 'url(#arrow-amber)'
             : edge.color === '#f43f5e' ? 'url(#arrow-rose)' : 'url(#arrow-cyan)');
-    const newCls = edge.is_new ? ' is-new' : '';
-    html += `<g>
-      <path class="ant-line-glow" d="${dPath}" stroke="${edge.color}" style="opacity:${dimmed ? 0.02 : (isBroken ? 0.08 : 0.14)}" />
+    const showLbl = !dimmed && (alwaysLbl || Boolean(focusId) || state.protoFilter !== 'all');
+    const lblW = Math.max(66, Math.min(138, (edge.label || '').length * 5.8 + 16));
+    html += `<g class="edge-group" data-from="${esc(edge.from)}" data-to="${esc(edge.to)}" data-pm="${protoMatch ? '1' : '0'}">
+      <path class="ant-line-glow" d="${dPath}" stroke="${edge.color}" style="opacity:${dimmed ? 0.01 : (isBroken ? 0.08 : 0.12)}" />
       <path id="path-${edge.id}" class="ant-line speed-${edge.speed || 'normal'}${isBroken ? ' broken' : ''}${newCls}${state.antsPaused ? ' paused' : ''}${dimmed ? ' dimmed' : ''}" d="${dPath}" stroke="${edge.color}" marker-end="${marker}" />
-      ${!dimmed && !state.antsPaused && !isBroken ? `<circle r="3.2" fill="${edge.color}"><animateMotion dur="${edge.speed === 'fast' ? '2.2s' : edge.speed === 'slow' ? '5s' : '3.4s'}" repeatCount="indefinite" path="${dPath}" /></circle>` : ''}
-      ${!dimmed ? `<rect class="edge-label-bg" x="${mx - 54}" y="${my - 9}" width="108" height="16" /><text class="edge-label" x="${mx}" y="${my + 2.5}">${esc(edge.label)}</text>` : ''}
+      ${!dimmed && !state.antsPaused && !isBroken ? `<circle r="2.8" fill="${edge.color}"><animateMotion dur="${edge.speed === 'fast' ? '2.4s' : edge.speed === 'slow' ? '5.2s' : '3.6s'}" repeatCount="indefinite" path="${dPath}" /></circle>` : ''}
+      <g class="edge-lbl-wrap" style="display:${showLbl ? 'block' : 'none'};pointer-events:none;">
+        <rect class="edge-label-bg" x="${mx - lblW / 2}" y="${my - 8.5}" width="${lblW}" height="16" />
+        <text class="edge-label" x="${mx}" y="${my + 2.5}">${esc(edge.label)}</text>
+      </g>
     </g>`;
   });
-  topo.nodes.forEach(n => {
-    const w = n.featured ? 196 : 168, h = n.featured ? 68 : 56, x = n.x - w / 2, y = n.y - h / 2;
+
+  // 3. Render Signature Aaron Blueprint Node Cards
+  (topo.nodes || []).forEach(n => {
+    const w = n.featured ? 206 : 184;
+    const h = n.featured ? 74 : 62;
+    const x = n.x - w / 2;
+    const y = n.y - h / 2;
+    const accent = n.featured ? '#a78bfa' : (layerAccent[n.layer] || '#38bdf8');
     const dotColor = n.status === 'online' ? '#10b981' : n.status === 'degraded' ? '#f59e0b' : n.status === 'offline' ? '#f43f5e' : '#64748b';
     const stateCls = n.status === 'offline' ? ' offline' : (n.status === 'degraded' ? ' degraded' : '');
     const newNodeCls = n.is_new ? ' is-new' : '';
-    const selStroke = state.selectedNodeId === n.id ? 'stroke:#38bdf8;stroke-width:2.8;' : '';
-    html += `<g class="node-group" onclick="selectNode('${esc(n.id)}')">
+    const selStroke = state.selectedNodeId === n.id ? 'stroke:#38bdf8;stroke-width:2.6;' : '';
+    const degTxt = (n.in_count || n.out_count) ? `↓${n.in_count || 0} ↑${n.out_count || 0}` : '';
+    const titleShort = n.label.length > 18 ? n.label.slice(0, 17) + '…' : n.label;
+    const subShort = (n.sub || '').length > 24 ? n.sub.slice(0, 23) + '…' : (n.sub || '');
+
+    html += `<g class="node-group" data-nid="${esc(n.id)}" onclick="selectNode('${esc(n.id)}')" onmouseenter="hoverNode('${esc(n.id)}')" onmouseleave="hoverNode(null)">
       <rect class="node-box ${n.featured ? 'featured' : ''}${stateCls}${newNodeCls}" x="${x}" y="${y}" width="${w}" height="${h}" style="${selStroke}" />
-      <circle cx="${x + 15}" cy="${y + 18}" r="5" fill="${dotColor}" />
-      <text class="node-title" x="${x + 27}" y="${y + 22}">${esc(n.label.length > 20 ? n.label.slice(0, 19) + '…' : n.label)}</text>
-      <text class="node-sub" x="${x + 14}" y="${y + (n.featured ? 46 : 40)}">${esc(n.sub)}</text>
-      ${n.is_new ? `<rect x="${x + w - 34}" y="${y - 8}" width="32" height="15" rx="5" fill="#0ea5e9" /><text x="${x + w - 18}" y="${y + 3}" text-anchor="middle" fill="#fff" font-size="9" font-weight="800">NEW</text>` : ''}
+      <rect x="${x + 3}" y="${y + 8}" width="3.5" height="${h - 16}" rx="2" fill="${accent}" opacity="0.9" />
+      <rect x="${x + 13}" y="${y + (n.featured ? 15 : 12)}" width="24" height="24" rx="7" fill="${accent}" fill-opacity="0.14" stroke="${accent}" stroke-opacity="0.35" stroke-width="0.9" />
+      ${nodeGlyphSvg(n.icon, x + 17, y + (n.featured ? 19 : 16), accent)}
+      <circle cx="${x + w - 13}" cy="${y + 14}" r="4.2" fill="${dotColor}" />
+      <text class="node-title" x="${x + 44}" y="${y + (n.featured ? 26 : 23)}">${esc(titleShort)}</text>
+      <text class="node-sub" x="${x + 44}" y="${y + (n.featured ? 43 : 39)}">${esc(subShort)}</text>
+      ${degTxt ? `<text class="node-deg" x="${x + w - 10}" y="${y + h - 8}" text-anchor="end">${degTxt}</text>` : ''}
+      ${n.featured ? `<rect x="${x + 44}" y="${y + h - 19}" width="64" height="13" rx="4" fill="rgba(167,139,250,0.22)" /><text x="${x + 76}" y="${y + h - 9.5}" text-anchor="middle" fill="#ddd6fe" font-size="8.2" font-weight="800" letter-spacing="0.06em">CORE BRAIN</text>` : ''}
+      ${(n.in_count || 0) > 0 ? `<circle class="node-socket" cx="${x}" cy="${n.y}" r="3.2" />` : ''}
+      ${(n.out_count || 0) > 0 ? `<circle class="node-socket" cx="${x + w}" cy="${n.y}" r="3.2" />` : ''}
+      ${n.is_new ? `<rect x="${x + w - 38}" y="${y - 8}" width="32" height="15" rx="5" fill="#0ea5e9" /><text x="${x + w - 22}" y="${y + 3}" text-anchor="middle" fill="#fff" font-size="8.5" font-weight="800">NEW</text>` : ''}
     </g>`;
   });
   svg.innerHTML = html;

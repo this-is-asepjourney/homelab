@@ -662,6 +662,17 @@ def run_all_tests() -> None:
     assert any(e["from"] == "homelab_router" and e["to"] == "billing-app" and e["source"] == "nginx" for e in t_after["edges"])
     assert any(n["id"] == "billing-app" and n.get("is_new") for n in t_after["nodes"])
 
+    # Aaron Blueprint Auto-Layout & Swimlane invariants (non-overlapping vertical spacing + socket offsets)
+    assert t_after["style"] == "aaron-blueprint" and len(t_after["lanes"]) == 5
+    by_x = {}
+    for n in t_after["nodes"]:
+        by_x.setdefault(n["x"], []).append(n["y"])
+    for x_col, ys in by_x.items():
+        ys_sorted = sorted(ys)
+        for i in range(1, len(ys_sorted)):
+            assert ys_sorted[i] - ys_sorted[i - 1] >= 80, f"Overlapping nodes in column {x_col}: {ys_sorted}"
+    assert all("src_offset" in e and "dst_offset" in e for e in t_after["edges"])
+
     # Custom Module Link API + Topology Changes API
     r_add_lnk = client.post(
         "/api/topology/links",

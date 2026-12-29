@@ -150,24 +150,39 @@
             <span class="legend-item" data-proto="s3"><span class="dot" style="background:#f59e0b"></span>S3 / Metrics</span>
             <span class="legend-item" data-proto="redis"><span class="dot" style="background:#f43f5e"></span>Redis Bus</span>
           </div>
-          <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
             <span id="topoModeBadge" class="pill pill-blue">Auto-Discovery</span>
-            <select id="topoModeSelect" onchange="changeTopoMode(this.value)">
+            <select id="topoModeSelect" onchange="changeTopoMode(this.value)" title="Mode Skema">
               <option value="auto">Mode: Live Auto-Discovery</option>
               <option value="compact">Mode: Ringkas</option>
             </select>
+            <select id="topoRouteStyle" onchange="changeRouteStyle(this.value)" title="Gaya Jalur Khas Aaron">
+              <option value="circuit">Gaya: Blueprint Circuit</option>
+              <option value="smooth">Gaya: Smooth Flow</option>
+            </select>
+            <select id="topoLabelMode" onchange="changeLabelMode(this.value)" title="Tampilan Label Jalur">
+              <option value="auto">Label: Auto Rapi</option>
+              <option value="all">Label: Semua</option>
+              <option value="focus">Label: Fokus Saja</option>
+            </select>
+            <div style="display:inline-flex;gap:3px;">
+              <button class="btn btn-sm" onclick="zoomTopology(-0.15)" title="Perkecil">−</button>
+              <button class="btn btn-sm" id="btnZoomPct" onclick="zoomTopology(0)" title="Reset 100%">100%</button>
+              <button class="btn btn-sm" onclick="zoomTopology(0.15)" title="Perbesar">+</button>
+            </div>
             <button class="btn btn-primary btn-sm" onclick="discoverTopology()">Scan Server</button>
-            <button class="btn btn-purple btn-sm" onclick="openCustomLinkModal()">+ Hubungkan Modul</button>
-            <button class="btn btn-sm" id="btnToggleAnts" onclick="toggleAnts()">Jeda Garis Semut</button>
-            <button class="btn btn-emerald btn-sm" onclick="probeServices()">Probe Health</button>
-            <a class="btn btn-sm" href="https://nodered.homelabfa.online/dashboard" target="_blank">Node-RED ↗</a>
+            <button class="btn btn-purple btn-sm" onclick="openCustomLinkModal()">+ Hubungkan</button>
+            <button class="btn btn-sm" id="btnToggleAnts" onclick="toggleAnts()">Jeda</button>
+            <button class="btn btn-emerald btn-sm" onclick="probeServices()">Probe</button>
           </div>
         </div>
         <div id="topoDiffBanner" class="diff-banner">
-          <div><span class="pill pill-blue" style="margin-right:6px;">LIVE DELTA</span><span id="topoDiffText"></span></div>
+          <div><span class="pill pill-blue" style="margin-right:6px;">AARON BLUEPRINT</span><span id="topoDiffText"></span></div>
           <span id="topoSourcesBadges" style="display:flex;gap:5px;flex-wrap:wrap;"></span>
         </div>
-        <svg id="topologySvg" viewBox="0 0 1340 700" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="flow-canvas-scroll">
+          <svg id="topologySvg" viewBox="0 0 1460 700" preserveAspectRatio="xMidYMid meet"></svg>
+        </div>
       </div>
 
       <div class="grid-main-side" style="margin-top:12px;">
