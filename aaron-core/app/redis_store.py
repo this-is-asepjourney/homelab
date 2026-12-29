@@ -212,5 +212,21 @@ class AaronRedisStore:
             except Exception:
                 self._mark_down()
 
+    def clear_aaron_cache(self) -> int:
+        """Clear ONLY Aaron Core cache keys (aaron:cache:*), never touching Nextcloud or other apps."""
+        cleared = 0
+        with self._lock:
+            cleared += len(self._mem_cache)
+            self._mem_cache.clear()
+        client = self._get_client()
+        if client is not None:
+            try:
+                keys = list(client.scan_iter(match="aaron:cache:*", count=200))
+                if keys:
+                    cleared += int(client.delete(*keys))
+            except Exception:
+                self._mark_down()
+        return cleared
+
 
 redis_store = AaronRedisStore()

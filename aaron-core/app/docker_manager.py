@@ -210,6 +210,135 @@ class AaronDockerManager:
         except Exception as exc:
             return {"ok": False, "container": target, "error": str(exc)}
 
+    async def system_df(self) -> Dict[str, Any]:
+        """Inspect Docker disk usage & reclaimable space via /system/df (non-destructive)."""
+        try:
+            async with self._make_client(timeout=10.0) as client:
+                resp = await client.get("/system/df")
+                resp.raise_for_status()
+                raw = resp.json()
+        except Exception as exc:
+            return {"available": False, "error": str(exc)}
+
+        images = raw.get("Images") or []
+        containers = raw.get("Containers") or []
+        volumes = raw.get("Volumes") or []
+        build_cache = raw.get("BuildCache") or []
+
+        dangling_img_bytes = sum(int(i.get("Size") or 0) for i in images if int(i.get("Containers") or 0) == 0)
+        dangling_img_count = sum(1 for i in images if int(i.get("Containers") or 0) == 0)
+        total_img_bytes = sum(int(i.get("Size") or 0) for i in images)
+
+        exited_containers = [c for c in containers if str(c.get("State") or "").lower() in ("exited", "dead", "created")]
+        exited_bytes = sum(int(c.get("SizeRw") or 0) for c in exited_containers)
+
+        unused_vols = [v for v in volumes if int((v.get("UsageData") or {}).get("RefCount") or 0) == 0]
+        unused_vol_bytes = sum(int((v.get("UsageData") or {}).get("Size") or 0) for v in unused_vols)
+
+        reclaim_cache_bytes = sum(int(b.get("Size") or 0) for b in build_cache if not b.get("InUse"))
+        total_reclaimable = dangling_img_bytes + exited_bytes + reclaim_cache_bytes
+
+        return {
+            "available": True,
+            "images_total": len(images),
+            "images_unused": dangling_img_count,
+            "images_total_bytes": total_img_bytes,
+            "images_reclaimable_bytes": dangling_img_bytes,
+            "containers_total": len(containers),
+            "containers_exited": len(exited_containers),
+            "containers_reclaimable_bytes": exited_bytes,
+            "volumes_total": len(volumes),
+            "volumes_unused": len(unused_vols),
+            "volumes_unused_bytes": unused_vol_bytes,
+            "build_cache_count": len(build_cache),
+            "build_cache_reclaimable_bytes": reclaim_cache_bytes,
+            "total_reclaimable_bytes": total_reclaimable,
+        }
+
+    async def inspect_container_health_details(self) -> Dict[str, Any]:
+        """Inspect restart counts, OOMKilled flags, and unhealthy/restarting containers."""
+        try:
+            async with self._make_client(timeout=10.0) as client:
+                resp = await client.get("/containers/json?all=true")
+                resp.raise_for_status()
+                raw_list = resp.json()
+                sem = asyncio.Semaphore(6)
+                details: List[Dict[str, Any]] = []
+
+                async def _one(c: Dict[str, Any]) -> None:
+                    cid = str(c.get("Id") or "")
+                    names = [n.lstrip("/") for n in (c.get("Names") or [])]
+                    name = names[0] if names else cid[:12]
+                    state = str(c.get("State") or "unknown").lower()
+                    status_txt = str(c.get("Status") or "")
+                    item = {
+                        "id": cid[:12],
+                        "name": name,
+                        "image": str(c.get("Image") or ""),
+                        "state": state,
+                        "status": status_txt,
+                        "restart_count": 0,
+                        "oom_killed": False,
+                        "health": "healthy" if "(healthy)" in status_txt.lower() else ("unhealthy" if "(unhealthy)" in status_txt.lower() else ""),
+                        "mem_limit_mb": None,
+                    }
+                    async with sem:
+                        try:
+                            ir = await client.get(f"/containers/{cid}/json")
+                            if ir.status_code == 200:
+                                info = ir.json()
+                                st = info.get("State") or {}
+                                item["restart_count"] = int(info.get("RestartCount") or 0)
+                                item["oom_killed"] = bool(st.get("OOMKilled", False))
+                                h = (st.get("Health") or {}).get("Status")
+                                if h:
+                                    item["health"] = str(h).lower()
+                                mem_lim = int((info.get("HostConfig") or {}).get("Memory") or 0)
+                                if mem_lim > 0:
+                                    item["mem_limit_mb"] = round(mem_lim / (1024 * 1024), 1)
+                        except Exception:
+                            pass
+                    details.append(item)
+
+                await asyncio.gather(*(_one(c) for c in raw_list[:45]))
+        except Exception as exc:
+            return {"available": False, "error": str(exc), "containers": []}
+
+        details.sort(key=lambda x: x["name"])
+        return {
+            "available": True,
+            "containers": details,
+            "unhealthy": [c for c in details if c["health"] == "unhealthy" or c["state"] == "restarting"],
+            "crash_looping": [c for c in details if c["restart_count"] >= 3 or c["state"] == "restarting"],
+            "oom_killed": [c for c in details if c["oom_killed"]],
+            "exited": [c for c in details if c["state"] in ("exited", "dead") and not c["name"].endswith("-init")],
+        }
+
+    async def prune_safe(self, target: str = "images", actor: str = "system") -> Dict[str, Any]:
+        """Safely reclaim Docker waste (dangling images, exited containers, or build cache). NEVER prunes volumes."""
+        if target not in ("images", "containers", "build_cache"):
+            raise ValueError("Target prune harus 'images', 'containers', atau 'build_cache'.")
+        endpoint_map = {
+            "images": "/images/prune?filters=%7B%22dangling%22%3A%5B%22true%22%5D%7D",
+            "containers": "/containers/prune",
+            "build_cache": "/build/prune",
+        }
+        async with self._make_client(timeout=30.0) as client:
+            resp = await client.post(endpoint_map[target])
+            if resp.status_code not in (200, 204):
+                raise RuntimeError(f"Docker prune HTTP {resp.status_code}: {resp.text[:200]}")
+            body = resp.json() if resp.content else {}
+        reclaimed = int(body.get("SpaceReclaimed") or 0)
+        self.db.record_event(
+            "action",
+            "efficiency-engine",
+            f"docker_prune_{target}",
+            f"Docker prune ({target}) selesai • ruang dibebaskan: {round(reclaimed / (1024*1024), 2)} MB",
+            details={"target": target, "space_reclaimed": reclaimed},
+            actor=actor,
+        )
+        return {"ok": True, "target": target, "space_reclaimed_bytes": reclaimed, "details": body}
+
     async def stream_container_logs(self, container_id: str, tail: int = 60):
         """Yield live log lines as SSE events from Docker container logs?follow=true."""
         if not SAFE_CID_RE.match(container_id):

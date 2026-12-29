@@ -5,11 +5,11 @@ from typing import Any, Dict
 
 
 class Settings:
-    """Centralized configuration for Aaron Core v3.0."""
+    """Centralized configuration for Aaron Core v3.5 (Lightweight Server Efficiency & Flow Optimizer)."""
 
     def __init__(self) -> None:
         self.app_name: str = "Aaron Core"
-        self.version: str = "3.0.0"
+        self.version: str = "3.5.0"
         self.port: int = int(os.getenv("AARON_PORT", "8090"))
         self.tz: str = os.getenv("TZ", "Asia/Jakarta")
         self.server_lan_ip: str = os.getenv("SERVER_LAN_IP", "192.168.25.105")
@@ -100,12 +100,16 @@ class Settings:
         self.mqtt_password: str = os.getenv("MQTT_PASSWORD", "25022002")
         self.mqtt_enabled: bool = os.getenv("AARON_MQTT_ENABLED", "true").lower() == "true"
 
-        # Observability, Telemetry & PLN Power Cost (v3.0)
+        # Observability, Telemetry, Efficiency & PLN Power Cost (v3.0 - v3.5)
         self.prometheus_url: str = os.getenv("PROMETHEUS_URL", "http://prometheus:9090")
         self.nodered_url: str = os.getenv("NODERED_URL", "http://nodered:1880")
         self.prometheus_cache_ttl_sec: int = max(5, int(os.getenv("AARON_PROM_CACHE_TTL", "15")))
         self.pln_tariff_idr: float = float(os.getenv("AARON_PLN_TARIFF_IDR", "1444.70"))
         self.power_base_watts: float = float(os.getenv("AARON_POWER_BASE_WATTS", "12.0"))
+        self.efficiency_mode: str = os.getenv("AARON_EFFICIENCY_MODE", "auto").strip().lower()
+        self.mqtt_batch_size: int = max(1, int(os.getenv("AARON_MQTT_BATCH_SIZE", "25")))
+        self.mqtt_flush_interval_sec: float = max(0.5, float(os.getenv("AARON_MQTT_FLUSH_SEC", "2.0")))
+        self.mqtt_dedup_window_sec: float = max(0.0, float(os.getenv("AARON_MQTT_DEDUP_SEC", "0.0")))
 
         # Storage, Legacy & Routing paths (Tahap 2 auto-routing)
         default_root = Path(__file__).resolve().parents[2]

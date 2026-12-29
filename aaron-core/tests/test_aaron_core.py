@@ -44,6 +44,7 @@ from app.auth import (  # noqa: E402
 )
 from app.db_manager import AaronDBManager  # noqa: E402
 from app.docker_manager import AaronDockerManager, _extract_dep_hosts  # noqa: E402
+from app.efficiency_engine import AaronEfficiencyEngine, PROTECTED_CONTAINERS  # noqa: E402
 from app.eternal_manager import AaronEternalManager  # noqa: E402
 from app.mqtt_hub import AaronMQTTHub, classify_mqtt_message  # noqa: E402
 from app.notifier import AaronNotifier  # noqa: E402
@@ -434,7 +435,7 @@ def run_all_tests() -> None:
 
     # 18. Aaron Core v3.0 — Version, RedisStore fallback, Telemetry/PLN, Brain v3, PT Monitor, Restore & RBAC
     r_health = client.get("/api/health")
-    assert r_health.status_code == 200 and r_health.json()["version"] == "3.0.0"
+    assert r_health.status_code == 200 and r_health.json()["version"] == "3.5.0"
 
     # RedisStore fallback cache, JTI revocation & login rate-limit
     rs_store = AaronRedisStore()
@@ -517,11 +518,85 @@ def run_all_tests() -> None:
     assert d_client.post("/api/rules", json={"name": "dev-rule-v3", "field_name": "suhu", "operator": ">", "threshold": "40"}).status_code == 200
 
     # Modular static assets served cleanly
-    for asset in ("/static/css/app.css", "/static/js/core.js", "/static/js/flow.js", "/static/js/ops.js", "/static/js/projects.js", "/static/js/iot.js", "/static/js/telemetry.js"):
+    for asset in (
+        "/static/css/app.css",
+        "/static/js/core.js",
+        "/static/js/flow.js",
+        "/static/js/ops.js",
+        "/static/js/projects.js",
+        "/static/js/iot.js",
+        "/static/js/telemetry.js",
+        "/static/js/efficiency.js",
+    ):
         r_asset = client.get(asset)
         assert r_asset.status_code == 200, f"Static asset missing: {asset}"
 
-    print("ALL AARON CORE v3.0 TESTS PASSED!")
+    # 19. Aaron Core v3.5 — Adaptive Efficiency Engine, MQTT Batching/Noise Dedup, Safe Optimizers & Shared Relay
+    from app.realtime import realtime_hub as rt_hub
+
+    eff = AaronEfficiencyEngine(
+        db_manager=db,
+        docker_manager=dk,
+        mqtt_hub=mqtt_hub,
+        service_manager=svc_mgr,
+        telemetry_manager=tm,
+        rule_engine=rules,
+        notifier=notifier,
+        realtime_hub=rt_hub,
+    )
+    # Adaptive mode: idle (0 SSE clients) -> eco; high RAM pressure -> eco; manual turbo -> 20s/12s
+    m_idle = eff.resolve_effective_mode({"cpu_pct": 10.0, "memory_pct": 40.0})
+    assert m_idle["effective_mode"] == "eco" and m_idle["intervals"]["health_sec"] == 180
+    m_press = eff.resolve_effective_mode({"cpu_pct": 88.0, "memory_pct": 90.0})
+    assert m_press["effective_mode"] == "eco" and "host_pressure" in m_press["reason"]
+    eff.update_config({"mode": "turbo", "optional_containers": ["cadvisor", "postgres", "aaron-core", "dozzle"]}, actor="admin")
+    cfg_after = eff.get_config()
+    assert cfg_after["mode"] == "turbo"
+    # Protected core containers must NEVER be allowed inside optional_containers
+    assert "postgres" not in cfg_after["optional_containers"] and "aaron-core" not in cfg_after["optional_containers"]
+    assert "cadvisor" in cfg_after["optional_containers"]
+    assert eff.resolve_effective_mode()["intervals"]["telemetry_sec"] == 12
+    eff.update_config({"mode": "auto"}, actor="admin")
+
+    # MQTT Batch DB Writer + Noise Detector & Duplicate Suppression
+    mqtt_hub.set_batch_mode(True)
+    mqtt_hub.set_dedup_window(30.0)
+    before_logs = db.mqtt_log_stats()["total_logs"]
+    for _ in range(8):
+        mqtt_hub.ingest_message("aaron/spam/sensor", '{"temp":25.0,"status":"ok"}')
+    flushed_cnt = mqtt_hub.flush_db_buffer()
+    after_logs = db.mqtt_log_stats()["total_logs"]
+    assert flushed_cnt == 1 and (after_logs - before_logs) == 1  # 7 duplicate writes saved!
+    flow_st = mqtt_hub.flow_efficiency_stats()
+    assert flow_st["dedup_suppressed"] >= 7
+    assert any(t["topic"] == "aaron/spam/sensor" and t["dup_pct"] >= 60.0 for t in flow_st["noisy_topics"])
+    mqtt_hub.set_batch_mode(False)
+    mqtt_hub.set_dedup_window(0.0)
+
+    # Full-Server Efficiency Audit & Safe Optimizations
+    rep = asyncio.run(eff.analyze(force=True))
+    assert rep["ok"] is True and 0 <= rep["score"] <= 100 and rep["grade"] in ("OPTIMAL", "GOOD", "NEEDS_TUNING", "CRITICAL")
+    assert any(f["id"] == "mqtt_noisy_flow" for f in rep["findings"])
+    vac_res = asyncio.run(eff.run_action("db_vacuum_analyze", actor="admin"))
+    assert vac_res["ok"] is True
+    opt_all = asyncio.run(eff.run_action("smart_optimize_all", actor="admin"))
+    assert opt_all["ok"] is True and opt_all["results"]["db_vacuum"]["ok"] is True
+
+    # v3.5 API Endpoints, Shared Relay Pulse & RBAC Enforcement
+    r_eff = client.get("/api/efficiency/report?force=true", headers=api_headers)
+    assert r_eff.status_code == 200 and "score" in r_eff.json() and "footprint" in r_eff.json()
+    r_pulse = client.get("/api/relay/server-pulse", headers=api_headers)
+    assert r_pulse.status_code == 200 and r_pulse.json()["version"] == "3.5.0" and "services" in r_pulse.json()
+
+    # RBAC on v3.5 endpoints: viewer blocked on optimize; developer allowed on eco, blocked on owner-only smart_optimize_all & config
+    assert v_client.post("/api/efficiency/optimize/set_eco_mode").status_code == 403
+    assert v_client.get("/api/relay/server-pulse").status_code == 200
+    assert d_client.post("/api/efficiency/optimize/set_eco_mode").status_code == 200
+    assert d_client.post("/api/efficiency/optimize/smart_optimize_all").status_code == 403
+    assert d_client.put("/api/efficiency/config", json={"mode": "eco"}).status_code == 403
+    assert client.put("/api/efficiency/config", json={"mode": "auto"}, headers=api_headers).status_code == 200
+
+    print("ALL AARON CORE v3.5 TESTS PASSED!")
 
 
 if __name__ == "__main__":

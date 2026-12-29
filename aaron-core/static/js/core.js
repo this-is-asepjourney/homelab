@@ -150,6 +150,7 @@ async function submitChangePw(ev) {
 function switchTab(tabName) {
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
   document.querySelectorAll('.tab-view').forEach(v => v.classList.toggle('active', v.id === 'tab-' + tabName));
+  if (tabName === 'efficiency' && window.loadEfficiencyTab) window.loadEfficiencyTab();
   if (tabName === 'docker' && window.loadDocker) window.loadDocker();
   if (tabName === 'dns' && window.loadDnsRoutes) window.loadDnsRoutes();
   if (tabName === 'brain' && window.loadBrainTab) window.loadBrainTab();
@@ -175,6 +176,7 @@ function closeCmdPalette() {
 function renderCmdResults() {
   const q = (document.getElementById('cmdInput')?.value || '').trim().toLowerCase();
   const items = [
+    { label: 'Tab: Efficiency & Autopilot (v3.5)', badge: 'TAB', fn: () => switchTab('efficiency') },
     { label: 'Tab: Skema Flow (Topologi)', badge: 'TAB', fn: () => switchTab('flow') },
     { label: 'Tab: Telemetry & Listrik PLN', badge: 'TAB', fn: () => switchTab('telemetry') },
     { label: 'Tab: Projects, Tim & API Keys', badge: 'TAB', fn: () => switchTab('projects') },
@@ -185,6 +187,8 @@ function renderCmdResults() {
     { label: 'Tab: Docker & Live Logs', badge: 'TAB', fn: () => switchTab('docker') },
     { label: 'Tab: DNS & Cloudflare Tunnel', badge: 'TAB', fn: () => switchTab('dns') },
     { label: 'Tab: Aaron Brain v3 & Alerting', badge: 'TAB', fn: () => switchTab('brain') },
+    { label: 'Aksi: Smart Optimize All (Safe Bundle)', badge: 'OPTIMIZE', fn: () => { switchTab('efficiency'); window.runEfficiencyAction?.('smart_optimize_all'); } },
+    { label: 'Aksi: Aktifkan ECO Mode Aaron', badge: 'ECO', fn: () => window.runEfficiencyAction?.('set_eco_mode') },
     { label: 'Aksi: Scan Server & Topologi Docker', badge: 'ACTION', fn: () => { switchTab('flow'); window.discoverTopology?.(); } },
     { label: 'Aksi: Probe Health Semua Layanan', badge: 'ACTION', fn: () => window.probeServices?.() },
     { label: 'Aksi: Reload Nginx Router', badge: 'ACTION', fn: () => window.reloadNginxRouter?.() },

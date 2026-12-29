@@ -33,6 +33,7 @@ from .auth import (
 from .config import settings
 from .db_manager import AaronDBManager
 from .docker_manager import AaronDockerManager
+from .efficiency_engine import AaronEfficiencyEngine
 from .eternal_manager import AaronEternalManager
 from .mqtt_hub import AaronMQTTHub
 from .notifier import AaronNotifier
@@ -64,6 +65,16 @@ docker_manager = AaronDockerManager(db_manager)
 service_manager = AaronServiceManager(db_manager, mqtt_hub, notifier=notifier, docker_manager=docker_manager)
 router_sync = AaronRouterSync(db_manager, docker_manager=docker_manager)
 telemetry_manager = AaronTelemetryManager(db_manager)
+efficiency_engine = AaronEfficiencyEngine(
+    db_manager=db_manager,
+    docker_manager=docker_manager,
+    mqtt_hub=mqtt_hub,
+    service_manager=service_manager,
+    telemetry_manager=telemetry_manager,
+    rule_engine=rule_engine,
+    notifier=notifier,
+    realtime_hub=realtime_hub,
+)
 
 _bg_tasks = []
 
@@ -86,34 +97,50 @@ async def _background_docker_watch_loop() -> None:
 
 
 async def _background_health_loop() -> None:
+    """Adaptive health probe loop: slows down automatically in ECO/idle mode to save CPU & network."""
     await asyncio.sleep(3)
     while True:
         try:
             await service_manager.probe_all()
         except Exception as exc:
             logger.debug("Background health probe warning: %s", exc)
-        await asyncio.sleep(60)
+        interval = efficiency_engine.resolve_effective_mode()["intervals"]["health_sec"]
+        await asyncio.sleep(interval)
 
 
 async def _background_telemetry_loop() -> None:
-    """Periodic Prometheus/RAPL telemetry collection + Aaron Brain v3.0 metric rule evaluation."""
+    """Adaptive Prometheus/RAPL telemetry collection + Aaron Brain v3.0 metric rule evaluation."""
     await asyncio.sleep(5)
     while True:
         try:
             snap = await telemetry_manager.collect(force=True)
             if snap.get("status") == "online":
                 await rule_engine.evaluate_metrics(snap.get("flat_metrics") or {})
+                mode_info = efficiency_engine.resolve_effective_mode(snap.get("host") or {})
                 await realtime_hub.publish(
                     "telemetry",
                     {
                         "host": snap.get("host", {}),
                         "power": snap.get("power", {}),
+                        "effective_mode": mode_info["effective_mode"],
                         "checked_at": snap.get("checked_at"),
                     },
                 )
         except Exception as exc:
             logger.debug("Background telemetry loop warning: %s", exc)
-        await asyncio.sleep(30)
+        interval = efficiency_engine.resolve_effective_mode()["intervals"]["telemetry_sec"]
+        await asyncio.sleep(interval)
+
+
+async def _background_autopilot_loop() -> None:
+    """Lightweight Efficiency Autopilot loop (runs every 15 minutes, conservative & non-destructive)."""
+    await asyncio.sleep(90)
+    while True:
+        try:
+            await efficiency_engine.run_autopilot_tick()
+        except Exception as exc:
+            logger.debug("Autopilot tick warning: %s", exc)
+        await asyncio.sleep(900)
 
 
 async def _background_maintenance_loop() -> None:
@@ -160,6 +187,7 @@ async def lifespan(app: FastAPI):
     _bg_tasks.append(asyncio.create_task(_background_health_loop()))
     _bg_tasks.append(asyncio.create_task(_background_docker_watch_loop()))
     _bg_tasks.append(asyncio.create_task(_background_telemetry_loop()))
+    _bg_tasks.append(asyncio.create_task(_background_autopilot_loop()))
     _bg_tasks.append(asyncio.create_task(_background_maintenance_loop()))
     try:
         yield
@@ -342,6 +370,24 @@ class TelemetryConfigRequest(BaseModel):
     power_base_watts: Optional[float] = Field(default=None, ge=0, le=2000)
     pln_tariff_label: Optional[str] = None
     prometheus_url: Optional[str] = None
+
+
+class EfficiencyConfigRequest(BaseModel):
+    mode: Optional[str] = Field(default=None, pattern="^(auto|eco|balanced|turbo)$")
+    autopilot_enabled: Optional[bool] = None
+    auto_heal_unhealthy: Optional[bool] = None
+    auto_prune_images_mb: Optional[int] = Field(default=None, ge=50, le=20000)
+    auto_vacuum_dead_tuples: Optional[int] = Field(default=None, ge=100, le=1000000)
+    mqtt_dedup_window_sec: Optional[float] = Field(default=None, ge=0.0, le=300.0)
+    eco_ram_threshold_pct: Optional[float] = Field(default=None, ge=50.0, le=98.0)
+    eco_cpu_threshold_pct: Optional[float] = Field(default=None, ge=40.0, le=98.0)
+    digest_min_score: Optional[int] = Field(default=None, ge=20, le=95)
+    optional_containers: Optional[list[str]] = None
+
+
+class EfficiencyActionRequest(BaseModel):
+    days: Optional[int] = Field(default=None, ge=1, le=365)
+    seconds: Optional[float] = Field(default=None, ge=0.0, le=300.0)
 
 
 class ProjectUpsertRequest(BaseModel):
@@ -543,12 +589,15 @@ async def auth_change_password(
 
 @app.get("/api/health")
 async def health():
+    fp = efficiency_engine.self_footprint()
     return {
         "status": "ok",
         "service": "aaron-core",
         "version": settings.version,
         "control_plane_db": db_manager.backend,
         "redis_backend": redis_store.status()["backend"],
+        "effective_mode": fp["effective_mode"],
+        "rss_mb": fp["rss_mb"],
         "mqtt_connected": mqtt_hub.connected,
         "mqtt_received_session": mqtt_hub.total_received,
         "sse_clients": realtime_hub.client_count,
@@ -568,11 +617,14 @@ async def overview():
     rules = rule_engine.list_rules()
     projects = project_manager.list_projects()
     last_tel = telemetry_manager.last_snapshot or {}
+    fp = efficiency_engine.self_footprint()
+    last_eff = efficiency_engine._last_report or {}
     return {
         "service": "aaron-core",
         "version": settings.version,
         "control_plane_db": db_manager.backend,
         "redis_status": redis_store.status(),
+        "footprint": fp,
         "summary": {
             "total_services": len(services),
             "online_services": online,
@@ -584,6 +636,8 @@ async def overview():
             "mqtt_db_stats": db_manager.mqtt_log_stats(),
             "host": last_tel.get("host", {}),
             "power": last_tel.get("power", {}),
+            "efficiency_score": last_eff.get("score"),
+            "efficiency_grade": last_eff.get("grade"),
         },
         "recent_events": db_manager.get_events(limit=25),
     }
@@ -1016,6 +1070,67 @@ async def pt_industrial_summary():
 
 
 # ------------------------------------------------------------------
+# Aaron Efficiency & Flow Optimizer + Shared Relay Pulse (v3.5)
+# ------------------------------------------------------------------
+_EFFICIENCY_DEV_ACTIONS = {
+    "set_eco_mode",
+    "set_auto_mode",
+    "redis_clear_cache",
+    "enable_mqtt_dedup",
+    "heal_unhealthy_containers",
+}
+
+
+@app.get("/api/efficiency/report")
+async def efficiency_report(force: bool = Query(default=False)):
+    return await efficiency_engine.analyze(force=force)
+
+
+@app.get("/api/efficiency/footprint")
+async def efficiency_footprint():
+    return efficiency_engine.self_footprint()
+
+
+@app.get("/api/efficiency/config")
+async def get_efficiency_config():
+    return efficiency_engine.get_config()
+
+
+@app.put("/api/efficiency/config")
+async def update_efficiency_config(req: EfficiencyConfigRequest, actor_info: Dict[str, Any] = Depends(require_role("owner"))):
+    payload = {k: v for k, v in req.model_dump().items() if v is not None}
+    return {"ok": True, "config": efficiency_engine.update_config(payload, actor=actor_info["username"])}
+
+
+@app.post("/api/efficiency/optimize/{action}")
+async def run_efficiency_action(
+    action: str,
+    req: Optional[EfficiencyActionRequest] = None,
+    actor_info: Dict[str, Any] = Depends(require_role("developer")),
+):
+    if action not in _EFFICIENCY_DEV_ACTIONS and not has_role(actor_info, "owner"):
+        raise HTTPException(status_code=403, detail=f"Aksi optimasi '{action}' membutuhkan role 'owner'.")
+    try:
+        params = {k: v for k, v in (req.model_dump().items() if req else []) if v is not None}
+        return await efficiency_engine.run_action(action, actor=actor_info["username"], params=params)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=str(exc))
+
+
+@app.post("/api/efficiency/autopilot/run")
+async def trigger_autopilot_tick(_actor_info: Dict[str, Any] = Depends(require_role("owner"))):
+    return await efficiency_engine.run_autopilot_tick()
+
+
+@app.get("/api/relay/server-pulse")
+async def relay_server_pulse():
+    """Ultra-light Redis-cached server pulse so Node-RED & apps stop duplicate Prometheus polling."""
+    return await efficiency_engine.build_server_pulse()
+
+
+# ------------------------------------------------------------------
 # MQTT Event Hub, Retention Pruning & Rule Engine (Aaron Brain v3.0)
 # ------------------------------------------------------------------
 @app.get("/api/mqtt/status")
@@ -1311,11 +1426,22 @@ async def prometheus_metrics():
     online = sum(1 for s in services if s.get("status") == "online")
     snap = telemetry_manager.last_snapshot or {}
     flat = snap.get("flat_metrics") or {}
+    fp = efficiency_engine.self_footprint()
+    eff_rep = efficiency_engine._last_report or {}
     lines = [
         "# HELP aaron_up Aaron Core availability (1 = up)",
         "# TYPE aaron_up gauge",
         "aaron_up 1",
         f'aaron_version_info{{version="{settings.version}"}} 1',
+        "# HELP aaron_self_rss_mb Aaron Core own resident memory in MB",
+        "# TYPE aaron_self_rss_mb gauge",
+        f"aaron_self_rss_mb {fp.get('rss_mb', 0.0)}",
+        "# HELP aaron_mqtt_dedup_saved_total Duplicate MQTT writes suppressed by Aaron Efficiency Engine",
+        "# TYPE aaron_mqtt_dedup_saved_total counter",
+        f"aaron_mqtt_dedup_saved_total {fp.get('mqtt_dedup_saved', 0)}",
+        "# HELP aaron_efficiency_score Current server efficiency score (0-100)",
+        "# TYPE aaron_efficiency_score gauge",
+        f"aaron_efficiency_score {eff_rep.get('score', 100)}",
         "# HELP aaron_redis_connected Aaron Redis state store connection (1 = connected)",
         "# TYPE aaron_redis_connected gauge",
         f"aaron_redis_connected {1 if redis_store.connected else 0}",

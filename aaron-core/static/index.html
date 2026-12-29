@@ -3,21 +3,22 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AARON CORE v3.0 — Autonomous Homelab Control Plane</title>
-  <link rel="stylesheet" href="/static/css/app.css?v=3.0.0" />
+  <title>AARON CORE v3.5 — Lightweight Server Efficiency &amp; Flow Control Plane</title>
+  <link rel="stylesheet" href="/static/css/app.css?v=3.5.0" />
 </head>
 <body>
   <header class="topbar">
     <div class="brand">
       <div class="brand-logo">A</div>
       <div>
-        <div class="brand-title">AARON CORE <span class="pill pill-purple" style="margin-left:5px;">v3.0</span></div>
-        <div class="brand-sub">Autonomous Control Plane • Telemetry &amp; PLN • RBAC Projects • IoT Hub • Brain v3</div>
+        <div class="brand-title">AARON CORE <span class="pill pill-purple" style="margin-left:5px;">v3.5</span></div>
+        <div class="brand-sub">Lightweight Server Brain • Efficiency &amp; Autopilot • Flow Optimizer • Telemetry &amp; PLN</div>
       </div>
     </div>
 
     <nav class="nav-tabs">
       <button class="tab-btn active" data-tab="flow">Skema Flow</button>
+      <button class="tab-btn" data-tab="efficiency">Efficiency &amp; Autopilot</button>
       <button class="tab-btn" data-tab="telemetry">Telemetry &amp; PLN</button>
       <button class="tab-btn" data-tab="projects">Projects &amp; RBAC</button>
       <button class="tab-btn" data-tab="iot">IoT Hub</button>
@@ -31,6 +32,7 @@
 
     <div class="right-bar">
       <button class="btn btn-sm" onclick="openCmdPalette()" title="Command Palette (Ctrl+K)">⌘K</button>
+      <span id="pillMode" class="pill pill-ok">MODE: AUTO</span>
       <span id="pillSse" class="pill pill-warn">SSE: ...</span>
       <span id="pillRedis" class="pill">REDIS: ...</span>
       <span id="pillMqtt" class="pill">MQTT: ...</span>
@@ -44,6 +46,11 @@
   <main class="container">
     <!-- KPI Row -->
     <section class="kpi-grid">
+      <div class="card" style="cursor:pointer;" onclick="switchTab('efficiency')">
+        <div class="kpi-label">Efisiensi Server</div>
+        <div class="kpi-val" id="kpiEffScore">-</div>
+        <div class="kpi-sub" id="kpiEffSub">Klik untuk audit &amp; optimasi</div>
+      </div>
       <div class="card">
         <div class="kpi-label">Layanan Terhubung</div>
         <div class="kpi-val" id="kpiServices">-</div>
@@ -55,14 +62,9 @@
         <div class="kpi-sub" id="kpiPowerSub">RAPL &amp; Node Exporter</div>
       </div>
       <div class="card">
-        <div class="kpi-label">Aplikasi Web</div>
-        <div class="kpi-val" id="kpiApps">-</div>
-        <div class="kpi-sub">Auto-Routing + Reload Nginx</div>
-      </div>
-      <div class="card">
         <div class="kpi-label">Engine Database</div>
         <div class="kpi-val" id="kpiDbs">4 Engine</div>
-        <div class="kpi-sub">PG Pool, MySQL, Redis, SQLite</div>
+        <div class="kpi-sub" id="kpiApps">PG Pool, MySQL, Redis, SQLite</div>
       </div>
       <div class="card">
         <div class="kpi-label">Riwayat Log MQTT</div>
@@ -119,6 +121,63 @@
             <span class="pill pill-ok">SSE Stream</span>
           </div>
           <div id="recentEventsList" style="max-height:190px; overflow:auto; font-size:12px;"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 1B: EFFICIENCY & AUTOPILOT (NEW v3.5) -->
+    <section id="tab-efficiency" class="tab-view">
+      <div class="card" id="effScoreBanner" style="margin-bottom:12px;">
+        <div style="color:var(--muted);">Memindai efisiensi server &amp; flow...</div>
+      </div>
+
+      <div id="effAuditCards" class="mini-grid" style="grid-template-columns:repeat(auto-fit,minmax(290px,1fr));margin-bottom:12px;"></div>
+
+      <div class="grid-main-side">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Temuan Flow &amp; Resource Tidak Efisien</div>
+            <span class="pill pill-purple">Cross-Stack Diagnostics</span>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Severity</th><th>Temuan</th><th>Rekomendasi Efisiensi</th><th>Aksi</th></tr></thead>
+              <tbody id="effFindingsTbody"><tr><td colspan="4" style="color:var(--muted);">Memuat analisis...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Pengaturan Mode Adaptif &amp; Autopilot</div>
+            <span class="pill pill-ok">Zero-Burden Core</span>
+          </div>
+          <form onsubmit="saveEfficiencyConfig(event)">
+            <div class="field" style="margin-bottom:8px;">
+              <label>Mode Sumber Daya Aaron Core</label>
+              <select id="effMode">
+                <option value="auto">AUTO (ECO saat idle/server padat, BALANCED saat aktif)</option>
+                <option value="eco">ECO (Super Hemat — interval 180s/90s)</option>
+                <option value="balanced">BALANCED (Normal — interval 60s/30s)</option>
+                <option value="turbo">TURBO (Responsif — interval 20s/12s)</option>
+              </select>
+            </div>
+            <div style="display:flex;gap:14px;margin-bottom:10px;flex-wrap:wrap;font-size:12px;">
+              <label><input type="checkbox" id="effAutopilot" checked /> Aktifkan Efficiency Autopilot (tiap 15m)</label>
+              <label><input type="checkbox" id="effAutoHeal" checked /> Auto-Heal Container Unhealthy</label>
+            </div>
+            <div class="form-grid" style="grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:8px;">
+              <div class="field"><label>MQTT Dedup Window (detik, 0=off)</label><input id="effDedupSec" type="number" step="1" min="0" max="300" value="0" /></div>
+              <div class="field"><label>Auto-Prune Image jika &gt;= (MB)</label><input id="effPruneMb" type="number" min="50" value="300" /></div>
+              <div class="field"><label>Auto-ECO jika RAM &gt;= (%)</label><input id="effEcoRam" type="number" min="50" max="98" value="82" /></div>
+              <div class="field"><label>Auto-ECO jika CPU &gt;= (%)</label><input id="effEcoCpu" type="number" min="40" max="98" value="75" /></div>
+            </div>
+            <div class="field" style="margin-bottom:10px;">
+              <label>Container Opsional untuk Server Relief Mode (dipisah koma)</label>
+              <input id="effOptContainers" value="cadvisor, dozzle, uptime-kuma" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Simpan Pengaturan Efisiensi</button>
+          </form>
         </div>
       </div>
     </section>
@@ -732,12 +791,13 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="/static/js/core.js?v=3.0.0"></script>
-  <script src="/static/js/flow.js?v=3.0.0"></script>
-  <script src="/static/js/ops.js?v=3.0.0"></script>
-  <script src="/static/js/projects.js?v=3.0.0"></script>
-  <script src="/static/js/iot.js?v=3.0.0"></script>
-  <script src="/static/js/telemetry.js?v=3.0.0"></script>
+  <script src="/static/js/core.js?v=3.5.0"></script>
+  <script src="/static/js/flow.js?v=3.5.0"></script>
+  <script src="/static/js/ops.js?v=3.5.0"></script>
+  <script src="/static/js/projects.js?v=3.5.0"></script>
+  <script src="/static/js/iot.js?v=3.5.0"></script>
+  <script src="/static/js/telemetry.js?v=3.5.0"></script>
+  <script src="/static/js/efficiency.js?v=3.5.0"></script>
   <script>
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
@@ -756,12 +816,13 @@
       if (!ok) return;
       await Promise.all([
         loadOverviewAndTopology(),
+        loadEfficiencyTab(false),
         loadDatabases(),
         loadStorage(),
         loadMqttLogs(),
         loadProjectsList(),
       ]);
-      if (toast) showToast('Semua data Aaron Core v3.0 diperbarui.');
+      if (toast) showToast('Semua data Aaron Core v3.5 diperbarui.');
     }
 
     (async () => {

@@ -27,6 +27,15 @@ function connectSSE() {
       }
     } catch {}
   });
+  es.addEventListener('efficiency', (ev) => {
+    try {
+      const d = JSON.parse(ev.data);
+      const ks = document.getElementById('kpiEffScore');
+      const ksub = document.getElementById('kpiEffSub');
+      if (ks && d.score != null) ks.textContent = `${d.score}/100`;
+      if (ksub && d.grade) ksub.textContent = `${d.grade} • ${d.findings_count ?? 0} temuan • Mode ${String(d.effective_mode || 'auto').toUpperCase()}`;
+    } catch {}
+  });
   es.addEventListener('rule_triggered', (ev) => {
     try { const d = JSON.parse(ev.data); showToast('Rule Aktif: ' + d.name); loadOverviewAndTopology(); } catch {}
   });
@@ -247,9 +256,24 @@ async function loadOverviewAndTopology() {
     pr.className = 'pill ' + (ovRes.redis_status.connected ? 'pill-ok' : 'pill-warn');
   }
 
+  const pmMode = document.getElementById('pillMode');
+  if (pmMode && ovRes.footprint) {
+    const em = String(ovRes.footprint.effective_mode || 'auto').toUpperCase();
+    pmMode.textContent = `MODE: ${em}`;
+    pmMode.className = 'pill ' + (em === 'ECO' ? 'pill-ok' : em === 'TURBO' ? 'pill-warn' : 'pill-blue');
+  }
+  const ks = document.getElementById('kpiEffScore');
+  const ksub = document.getElementById('kpiEffSub');
+  if (ks && ovRes.summary.efficiency_score != null) {
+    ks.textContent = `${ovRes.summary.efficiency_score}/100`;
+    if (ksub) ksub.textContent = `${ovRes.summary.efficiency_grade || 'READY'} • Aaron ${ovRes.footprint?.rss_mb || '-'} MB`;
+  } else if (ksub && ovRes.footprint) {
+    ksub.textContent = `Aaron ${ovRes.footprint.rss_mb || '-'} MB • Mode ${String(ovRes.footprint.effective_mode || 'auto').toUpperCase()}`;
+  }
+
   document.getElementById('kpiServices').textContent = `${ovRes.summary.online_services} / ${ovRes.summary.total_services}`;
   document.getElementById('kpiServicesSub').textContent = `DB: ${ovRes.control_plane_db} • ${ovRes.summary.projects_count ?? 0} Project`;
-  document.getElementById('kpiApps').textContent = ovRes.summary.web_apps_count;
+  document.getElementById('kpiApps').textContent = `${ovRes.summary.web_apps_count} Web Apps • PG Pool & Redis`;
   document.getElementById('kpiMqttTotal').textContent = (ovRes.summary.mqtt_db_stats?.total_logs ?? 0).toLocaleString('id-ID');
   document.getElementById('kpiMqttRate').textContent = `${mqttSt.messages_per_min || 0} msg/menit`;
   document.getElementById('kpiRules').textContent = `${ovRes.summary.rules_count ?? 0} Rule`;

@@ -98,7 +98,7 @@ PT_TARGET_MACHINES = ["SSE-03A", "LHZ-033", "AN-3015DP", "LHZ-034S", "WB013"]
 
 
 class AaronMQTTHub:
-    """Persistent MQTT Listener, Ring-Buffer, PT Industrial Tracker & Command Publisher managed by Aaron Core."""
+    """Persistent MQTT Listener, Batch DB Writer, Noise Detector, PT Tracker & Publisher (v3.5)."""
 
     def __init__(self, db: AaronDBManager, rule_engine=None, eternal_manager=None) -> None:
         self.db = db
@@ -115,8 +115,54 @@ class AaronMQTTHub:
             m: {"machine_id": m, "status": "unknown", "last_topic": "", "last_event": "-", "last_seen_at": None, "payload": {}}
             for m in PT_TARGET_MACHINES
         }
+        # v3.5 Batch DB Writer & Noise/Duplicate Tracker
+        self._batch_mode: bool = False
+        self._db_buffer: List[tuple] = []
+        self._batches_flushed: int = 0
+        self._dedup_window_sec: float = max(0.0, settings.mqtt_dedup_window_sec)
+        self._dedup_suppressed: int = 0
+        self._topic_stats: Dict[str, Dict[str, Any]] = {}
+        self._flusher_stop = threading.Event()
+        self._flusher_thread: Optional[threading.Thread] = None
         self._lock = threading.Lock()
         self._client = None
+
+    def set_dedup_window(self, seconds: float) -> None:
+        with self._lock:
+            self._dedup_window_sec = max(0.0, float(seconds))
+
+    def set_batch_mode(self, enabled: bool) -> None:
+        with self._lock:
+            self._batch_mode = bool(enabled)
+        if not enabled:
+            self.flush_db_buffer()
+
+    def _start_flusher(self) -> None:
+        if self._flusher_thread is not None and self._flusher_thread.is_alive():
+            return
+        self._flusher_stop.clear()
+
+        def _loop() -> None:
+            while not self._flusher_stop.wait(settings.mqtt_flush_interval_sec):
+                self.flush_db_buffer()
+
+        self._flusher_thread = threading.Thread(target=_loop, name="aaron-mqtt-flusher", daemon=True)
+        self._flusher_thread.start()
+
+    def flush_db_buffer(self) -> int:
+        with self._lock:
+            if not self._db_buffer:
+                return 0
+            batch = list(self._db_buffer)
+            self._db_buffer.clear()
+        try:
+            written = self.db.insert_mqtt_logs_batch(batch)
+            with self._lock:
+                self._batches_flushed += 1
+            return written
+        except Exception as exc:
+            logger.debug("MQTT batch DB insert error: %s", exc)
+            return 0
 
     def start(self) -> None:
         if not settings.mqtt_enabled or mqtt is None:
@@ -136,11 +182,15 @@ class AaronMQTTHub:
             self._client.reconnect_delay_set(min_delay=2, max_delay=30)
             self._client.connect_async(settings.mqtt_host, settings.mqtt_port, keepalive=60)
             self._client.loop_start()
-            logger.info("Aaron MQTT Hub connecting to %s:%s", settings.mqtt_host, settings.mqtt_port)
+            self._batch_mode = True
+            self._start_flusher()
+            logger.info("Aaron MQTT Hub connecting to %s:%s (batch_writer=on)", settings.mqtt_host, settings.mqtt_port)
         except Exception as exc:
             logger.warning("Aaron MQTT Hub failed to start: %s", exc)
 
     def stop(self) -> None:
+        self._flusher_stop.set()
+        self.flush_db_buffer()
         if self._client is not None:
             try:
                 self._client.loop_stop()
@@ -189,6 +239,9 @@ class AaronMQTTHub:
             "received_at": now_iso,
         }
 
+        suppress_db_dup = False
+        is_critical = any(k in topic.lower() for k in ("attendance", "rfid", "alert")) or meta["event_type"] in ("offline", "LWT_CONNECTION_LOST", "NFC_DENIED")
+
         with self._lock:
             self.total_received += 1
             self.last_message_at = now_iso
@@ -198,19 +251,53 @@ class AaronMQTTHub:
             if meta["source_group"] == "pt":
                 self._update_pt_tracker(topic, payload_obj, meta, now_iso)
 
-        try:
-            self.db.insert_mqtt_log(
-                source_group=meta["source_group"],
-                topic=topic,
-                device_id=meta["device_id"],
-                event_type=meta["event_type"],
-                payload_obj=payload_obj,
-                payload_raw=payload_raw,
-                qos=qos,
-                retained=retained,
-            )
-        except Exception as exc:
-            logger.debug("MQTT DB insert error: %s", exc)
+            # Track per-topic rate & duplicate payload ratio for Efficiency Engine
+            st = self._topic_stats.get(topic)
+            if st is None:
+                if len(self._topic_stats) > 200:
+                    # Evict oldest topic entry to keep memory strictly bounded
+                    oldest = min(self._topic_stats.items(), key=lambda kv: kv[1]["last_ts"])[0]
+                    self._topic_stats.pop(oldest, None)
+                st = {"timestamps": deque(maxlen=120), "total": 0, "dups": 0, "last_raw": "", "last_ts": 0.0}
+                self._topic_stats[topic] = st
+
+            is_dup = bool(st["last_raw"] and st["last_raw"] == payload_raw[:512])
+            if is_dup:
+                st["dups"] += 1
+                if not is_critical and self._dedup_window_sec > 0 and (now_ts - st["last_ts"]) < self._dedup_window_sec:
+                    suppress_db_dup = True
+                    self._dedup_suppressed += 1
+            st["total"] += 1
+            st["last_raw"] = payload_raw[:512]
+            st["last_ts"] = now_ts
+            st["timestamps"].append(now_ts)
+
+            should_flush_now = False
+            if not suppress_db_dup and self._batch_mode and not is_critical:
+                self._db_buffer.append((
+                    meta["source_group"], topic, meta["device_id"], meta["event_type"],
+                    payload_obj, payload_raw, qos, retained,
+                ))
+                if len(self._db_buffer) >= settings.mqtt_batch_size:
+                    should_flush_now = True
+
+        if not suppress_db_dup:
+            if not self._batch_mode or is_critical:
+                try:
+                    self.db.insert_mqtt_log(
+                        source_group=meta["source_group"],
+                        topic=topic,
+                        device_id=meta["device_id"],
+                        event_type=meta["event_type"],
+                        payload_obj=payload_obj,
+                        payload_raw=payload_raw,
+                        qos=qos,
+                        retained=retained,
+                    )
+                except Exception as exc:
+                    logger.debug("MQTT DB insert error: %s", exc)
+            elif should_flush_now:
+                self.flush_db_buffer()
 
         # Single-Writer PostgreSQL sync for Eternal IoT (eternal_iot database)
         if meta["source_group"] == "eternal" and isinstance(payload_obj, dict) and self.eternal_manager is not None:
@@ -311,6 +398,41 @@ class AaronMQTTHub:
             "total_machines": len(machines),
             "messages_session": total_pt,
             "recent_logs": recent_logs,
+        }
+
+    def flow_efficiency_stats(self) -> Dict[str, Any]:
+        """Return MQTT noise, duplicate ratio & batch writer efficiency metrics for v3.5."""
+        cutoff = time.time() - 60.0
+        topics_out: List[Dict[str, Any]] = []
+        noisy: List[Dict[str, Any]] = []
+        with self._lock:
+            for topic, st in self._topic_stats.items():
+                while st["timestamps"] and st["timestamps"][0] < cutoff:
+                    st["timestamps"].popleft()
+                per_min = len(st["timestamps"])
+                total = max(1, int(st["total"]))
+                dup_pct = round((st["dups"] / total) * 100.0, 1)
+                row = {"topic": topic, "per_min": per_min, "total": total, "dup_pct": dup_pct}
+                topics_out.append(row)
+                if per_min >= 25 or (total >= 6 and dup_pct >= 60.0):
+                    noisy.append(row)
+            buf_len = len(self._db_buffer)
+            flushed = self._batches_flushed
+            suppressed = self._dedup_suppressed
+            dedup_win = self._dedup_window_sec
+            batch_on = self._batch_mode
+
+        topics_out.sort(key=lambda x: (-x["per_min"], -x["dup_pct"]))
+        noisy.sort(key=lambda x: (-x["per_min"], -x["dup_pct"]))
+        return {
+            "batch_mode": batch_on,
+            "buffer_pending": buf_len,
+            "batches_flushed": flushed,
+            "dedup_window_sec": dedup_win,
+            "dedup_suppressed": suppressed,
+            "tracked_topics": len(topics_out),
+            "top_topics": topics_out[:12],
+            "noisy_topics": noisy[:8],
         }
 
     def recent_live(self, source_group: Optional[str] = None, limit: int = 80) -> List[Dict[str, Any]]:

@@ -698,18 +698,133 @@ class AaronDBManager:
         qos: int = 0,
         retained: bool = False,
     ) -> None:
-        json_str = json.dumps(payload_obj, ensure_ascii=False) if isinstance(payload_obj, (dict, list)) else None
-        self.execute(
-            """
-            INSERT INTO aaron_mqtt_logs (source_group, topic, device_id, event_type, payload_json, payload_raw, qos, retained)
-            VALUES (%s,%s,%s,%s,%s::jsonb,%s,%s,%s)
-            """,
-            """
-            INSERT INTO aaron_mqtt_logs (source_group, topic, device_id, event_type, payload_json, payload_raw, qos, retained)
-            VALUES (?,?,?,?,?,?,?,?)
-            """,
-            (source_group, topic, device_id, event_type, json_str, payload_raw[:4000], qos, int(retained) if self.backend == "sqlite" else retained),
-        )
+        self.insert_mqtt_logs_batch([
+            (source_group, topic, device_id, event_type, payload_obj, payload_raw, qos, retained)
+        ])
+
+    def insert_mqtt_logs_batch(self, items: List[Tuple[Any, ...]]) -> int:
+        """Batch-insert MQTT logs in a single transaction to minimize DB I/O overhead (v3.5)."""
+        if not items:
+            return 0
+        if self.backend == "postgresql":
+            params = [
+                (
+                    sg, top, dev, ev,
+                    json.dumps(po, ensure_ascii=False) if isinstance(po, (dict, list)) else None,
+                    str(pr)[:4000], int(qos), bool(ret),
+                )
+                for (sg, top, dev, ev, po, pr, qos, ret) in items
+            ]
+            with self._pg_conn(autocommit=False) as conn:
+                with conn.cursor() as cur:
+                    psycopg2.extras.execute_batch(
+                        cur,
+                        """
+                        INSERT INTO aaron_mqtt_logs (source_group, topic, device_id, event_type, payload_json, payload_raw, qos, retained)
+                        VALUES (%s,%s,%s,%s,%s::jsonb,%s,%s,%s)
+                        """,
+                        params,
+                        page_size=50,
+                    )
+                conn.commit()
+            return len(params)
+
+        params_sq = [
+            (
+                sg, top, dev, ev,
+                json.dumps(po, ensure_ascii=False) if isinstance(po, (dict, list)) else None,
+                str(pr)[:4000], int(qos), int(bool(ret)),
+            )
+            for (sg, top, dev, ev, po, pr, qos, ret) in items
+        ]
+        conn = self._sqlite_connect()
+        try:
+            conn.executemany(
+                """
+                INSERT INTO aaron_mqtt_logs (source_group, topic, device_id, event_type, payload_json, payload_raw, qos, retained)
+                VALUES (?,?,?,?,?,?,?,?)
+                """,
+                params_sq,
+            )
+            conn.commit()
+        finally:
+            conn.close()
+        return len(params_sq)
+
+    def inspect_db_efficiency(self) -> Dict[str, Any]:
+        """Audit control-plane DB connections, dead tuples, event/log table sizes for Efficiency Engine."""
+        mqtt_stats = self.mqtt_log_stats()
+        ev_rows = self.query_all("SELECT COUNT(*) AS cnt FROM aaron_events", "SELECT COUNT(*) AS cnt FROM aaron_events")
+        events_count = int(ev_rows[0]["cnt"]) if ev_rows else 0
+        out: Dict[str, Any] = {
+            "backend": self.backend,
+            "pool_active": self._pg_pool is not None,
+            "mqtt_logs_count": int(mqtt_stats.get("total_logs", 0)),
+            "events_count": events_count,
+            "pg_connections": 0,
+            "pg_max_connections": 60,
+            "pg_dead_tuples": 0,
+            "pg_bloated_tables": [],
+        }
+        if self.backend == "postgresql":
+            try:
+                with self._pg_conn(autocommit=True) as conn:
+                    with conn.cursor(cursor_factory=psycopg2.extras.RealDictCursor) as cur:
+                        cur.execute("SELECT current_setting('max_connections')::int AS max_c, (SELECT count(*) FROM pg_stat_activity) AS cur_c")
+                        r = cur.fetchone()
+                        if r:
+                            out["pg_connections"] = int(r["cur_c"] or 0)
+                            out["pg_max_connections"] = int(r["max_c"] or 60)
+                        cur.execute("""
+                            SELECT relname AS table_name, n_live_tup, n_dead_tup
+                            FROM pg_stat_user_tables
+                            ORDER BY n_dead_tup DESC LIMIT 10
+                        """)
+                        tbls = [dict(x) for x in cur.fetchall()]
+                        out["pg_dead_tuples"] = sum(int(t.get("n_dead_tup") or 0) for t in tbls)
+                        out["pg_bloated_tables"] = [t for t in tbls if int(t.get("n_dead_tup") or 0) >= 200]
+            except Exception as exc:
+                out["error"] = str(exc)
+        return out
+
+    def vacuum_analyze(self, actor: str = "system") -> Dict[str, Any]:
+        """Run safe VACUUM ANALYZE (PG) or VACUUM/ANALYZE (SQLite) + compact excess audit events."""
+        pruned_events = self.prune_old_events(keep_rows=2000)
+        if self.backend == "postgresql":
+            with self._pg_conn(autocommit=True) as conn:
+                with conn.cursor() as cur:
+                    cur.execute("VACUUM ANALYZE")
+            self.record_event("action", "efficiency-engine", "db_vacuum", f"PostgreSQL VACUUM ANALYZE selesai (event lama dibersihkan: {pruned_events})", actor=actor)
+            return {"ok": True, "backend": "postgresql", "action": "VACUUM ANALYZE", "pruned_events": pruned_events}
+
+        conn = self._sqlite_connect()
+        try:
+            conn.execute("ANALYZE")
+            conn.execute("VACUUM")
+        finally:
+            conn.close()
+        self.record_event("action", "efficiency-engine", "db_vacuum", f"SQLite VACUUM & ANALYZE selesai (event lama dibersihkan: {pruned_events})", actor=actor)
+        return {"ok": True, "backend": "sqlite", "action": "VACUUM + ANALYZE", "pruned_events": pruned_events}
+
+    def prune_old_events(self, keep_rows: int = 2000) -> int:
+        keep = max(200, int(keep_rows))
+        before = self.query_all("SELECT COUNT(*) AS cnt FROM aaron_events", "SELECT COUNT(*) AS cnt FROM aaron_events")
+        total = int(before[0]["cnt"]) if before else 0
+        if total <= keep:
+            return 0
+        if self.backend == "postgresql":
+            self.execute(
+                "DELETE FROM aaron_events WHERE id NOT IN (SELECT id FROM aaron_events ORDER BY id DESC LIMIT %s)",
+                "",
+                (keep,),
+            )
+        else:
+            self.execute(
+                "",
+                "DELETE FROM aaron_events WHERE id NOT IN (SELECT id FROM aaron_events ORDER BY id DESC LIMIT ?)",
+                (keep,),
+            )
+        return total - keep
 
     def query_mqtt_logs(
         self,
