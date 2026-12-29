@@ -596,6 +596,16 @@ def run_all_tests() -> None:
     assert d_client.put("/api/efficiency/config", json={"mode": "eco"}).status_code == 403
     assert client.put("/api/efficiency/config", json={"mode": "auto"}, headers=api_headers).status_code == 200
 
+    # Global circuit breaker & anti-loop guard checks (i3-7100 optimization)
+    assert rules._can_self_heal("demo-svc-a", min_cooldown_sec=300.0) is True
+    assert rules._can_self_heal("demo-svc-a", min_cooldown_sec=300.0) is False  # blocked by 5m cooldown
+    assert rules._can_self_heal("demo-svc-b") is True
+    assert rules._can_self_heal("demo-svc-c") is False  # global limit 4/hr reached (2 from nodered + a + b)
+    assert rules.self_heal_status()["circuit_open"] is True
+    fp_info = eff.self_footprint()
+    assert fp_info["anti_loop_guard"]["probe_concurrency"] == 4
+    assert fp_info["anti_loop_guard"]["docker_event_cooldown_sec"] >= 12.0
+
     print("ALL AARON CORE v3.5 TESTS PASSED!")
 
 

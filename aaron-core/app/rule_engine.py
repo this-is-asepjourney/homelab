@@ -83,6 +83,7 @@ class AaronRuleEngine:
         self.notifier = notifier
         self._last_fired: Dict[int, float] = {}
         self._restart_history: Dict[str, Deque[float]] = {}
+        self._global_restart_history: Deque[float] = deque()
         self._mqtt_publisher = None
         self._docker_manager = None
         self._loop: Optional[asyncio.AbstractEventLoop] = None
@@ -213,18 +214,37 @@ class AaronRuleEngine:
         )
         return True
 
-    def _can_self_heal(self, container: str) -> bool:
-        """Anti-loop guard: allow at most 2 self-healing restarts per container per hour."""
+    def _can_self_heal(self, container: str, min_cooldown_sec: float = 0.0) -> bool:
+        """Anti-loop guard + global circuit breaker: max 2/hr per container, max 4/hr globally, never aaron-core."""
         if not container or container == "aaron-core":
             return False
         now = time.time()
+        # Global circuit breaker (max 4 automated restarts/hour across entire server)
+        while self._global_restart_history and now - self._global_restart_history[0] > 3600.0:
+            self._global_restart_history.popleft()
+        if len(self._global_restart_history) >= 4:
+            return False
+
         q = self._restart_history.setdefault(container, deque())
         while q and now - q[0] > 3600.0:
             q.popleft()
         if len(q) >= 2:
             return False
+        if min_cooldown_sec > 0 and q and (now - q[-1]) < min_cooldown_sec:
+            return False
         q.append(now)
+        self._global_restart_history.append(now)
         return True
+
+    def self_heal_status(self) -> Dict[str, Any]:
+        now = time.time()
+        while self._global_restart_history and now - self._global_restart_history[0] > 3600.0:
+            self._global_restart_history.popleft()
+        return {
+            "global_restarts_last_hour": len(self._global_restart_history),
+            "global_limit_per_hour": 4,
+            "circuit_open": len(self._global_restart_history) >= 4,
+        }
 
     async def _run_async_actions(self, rule: Dict[str, Any], title: str, msg: str, context: Dict[str, Any]) -> None:
         cd = int(rule.get("cooldown_sec") or 300)

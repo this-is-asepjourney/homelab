@@ -40,6 +40,22 @@ DEFAULT_EFFICIENCY_CONFIG: Dict[str, Any] = {
 }
 
 
+def read_cgroup_mem_limit_mb(default_mb: int = 256) -> int:
+    """Read container cgroup memory limit in MB (supports cgroups v2 & v1)."""
+    for p in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+        path = Path(p)
+        if path.exists():
+            try:
+                raw = path.read_text(encoding="utf-8").strip()
+                if raw.isdigit():
+                    val = int(raw)
+                    if 32 * 1024 * 1024 <= val < 64 * 1024**3:
+                        return round(val / (1024 * 1024))
+            except Exception:
+                pass
+    return default_mb
+
+
 def read_process_rss_mb() -> float:
     """Zero-dependency RSS memory reader for Aaron Core itself (Linux /proc + fallback)."""
     proc_status = Path("/proc/self/status")
@@ -192,11 +208,13 @@ class AaronEfficiencyEngine:
     def self_footprint(self) -> Dict[str, Any]:
         mode_info = self.resolve_effective_mode()
         rss_mb = read_process_rss_mb()
+        mem_lim = read_cgroup_mem_limit_mb(256)
         mqtt_flow = self.mqtt.flow_efficiency_stats() if hasattr(self.mqtt, "flow_efficiency_stats") else {}
+        sh_status = self.rules.self_heal_status() if hasattr(self.rules, "self_heal_status") else {}
         return {
             "rss_mb": rss_mb,
-            "mem_limit_mb": 192,
-            "mem_pct_of_limit": round((rss_mb / 192.0) * 100.0, 1) if rss_mb > 0 else 0.0,
+            "mem_limit_mb": mem_lim,
+            "mem_pct_of_limit": round((rss_mb / float(mem_lim)) * 100.0, 1) if rss_mb > 0 and mem_lim > 0 else 0.0,
             "uptime_sec": int(time.monotonic() - self._started_at),
             "db_backend": self.db.backend,
             "db_pool_active": bool(getattr(self.db, "_pg_pool", None) is not None),
@@ -204,6 +222,11 @@ class AaronEfficiencyEngine:
             "mqtt_buffer_pending": mqtt_flow.get("buffer_pending", 0),
             "mqtt_dedup_saved": mqtt_flow.get("dedup_suppressed", 0),
             "mqtt_batches_flushed": mqtt_flow.get("batches_flushed", 0),
+            "anti_loop_guard": {
+                "probe_concurrency": settings.probe_concurrency,
+                "docker_event_cooldown_sec": settings.docker_event_min_interval_sec,
+                **sh_status,
+            },
             **mode_info,
         }
 
@@ -548,12 +571,18 @@ class AaronEfficiencyEngine:
             updated = self.update_config({"mode": "auto"}, actor=actor)
             res = {"ok": True, "action": action, "mode": updated["mode"]}
         elif action == "heal_unhealthy_containers":
+            # Protect i3-7100 from restart storms when host is already overloaded
+            host = (self.telemetry.last_snapshot or {}).get("host") or {}
+            if float(host.get("cpu_pct") or 0.0) >= 85.0 or float(host.get("memory_pct") or 0.0) >= 90.0:
+                res = {"ok": True, "action": action, "restarted": [], "skipped": ["host_overloaded_circuit_guard"]}
+                redis_store.cache_delete("efficiency:report")
+                return res
             health = await self.docker.inspect_container_health_details()
             restarted: List[str] = []
             skipped: List[str] = []
             for c in (health.get("unhealthy") or []):
                 cname = c["name"]
-                if cname in ("aaron-core",) or not self.rules._can_self_heal(cname):
+                if cname in ("aaron-core",) or not self.rules._can_self_heal(cname, min_cooldown_sec=300.0):
                     skipped.append(cname)
                     continue
                 try:

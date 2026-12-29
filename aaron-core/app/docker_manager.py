@@ -400,8 +400,8 @@ class AaronDockerManager:
                 continue
             filtered.append(c)
 
-        sem = asyncio.Semaphore(6)
-        inspect_targets = [c for c in filtered if str(c.get("State") or "").lower() in ("running", "restarting")][:40]
+        sem = asyncio.Semaphore(3)
+        inspect_targets = [c for c in filtered if str(c.get("State") or "").lower() in ("running", "restarting")][:35]
         inspected_map: Dict[str, Dict[str, Any]] = {}
 
         async def _inspect_one(client: httpx.AsyncClient, cid: str) -> None:
@@ -490,15 +490,22 @@ class AaronDockerManager:
         }
 
     async def watch_events(self, on_change: Callable[[str], Awaitable[None]]) -> None:
-        """Stream Docker container events and invoke on_change (debounced 1.5s)."""
+        """Stream Docker container events with storm protection (4s debounce + 12s min cooldown for i3-7100)."""
         filters_q = quote(json.dumps({"type": ["container"]}))
         debounce_task: Optional[asyncio.Task] = None
         last_summary: str = ""
+        last_fired_mono: float = 0.0
+        min_interval = settings.docker_event_min_interval_sec
         backoff = 5
 
         async def _debounced_fire() -> None:
+            nonlocal last_fired_mono
             try:
-                await asyncio.sleep(1.5)
+                await asyncio.sleep(4.0)
+                elapsed = asyncio.get_running_loop().time() - last_fired_mono
+                if last_fired_mono > 0 and elapsed < min_interval:
+                    await asyncio.sleep(min_interval - elapsed)
+                last_fired_mono = asyncio.get_running_loop().time()
                 await on_change(last_summary)
             except asyncio.CancelledError:
                 return

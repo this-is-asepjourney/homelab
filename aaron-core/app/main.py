@@ -1,4 +1,5 @@
 import asyncio
+import gc
 import json
 import logging
 import time
@@ -80,7 +81,7 @@ _bg_tasks = []
 
 
 async def _background_docker_watch_loop() -> None:
-    """Real-time Docker /events watcher: rebuilds and broadcasts Skema Flow on container changes."""
+    """Real-time Docker /events watcher: staggered boot (10s) + storm-protected rebuilds for i3-7100."""
     async def _on_change(summary: str) -> None:
         snap = await service_manager.refresh_runtime_graph(force=True)
         topo = service_manager.build_topology(mode="auto", runtime_snapshot=snap)
@@ -90,15 +91,16 @@ async def _background_docker_watch_loop() -> None:
             "topology_updated",
             f"Skema Flow diperbarui otomatis ({summary}) • {snap.get('running', 0)}/{snap.get('total', 0)} container aktif",
         )
-        await realtime_hub.publish("topology", topo)
+        if realtime_hub.client_count > 0:
+            await realtime_hub.publish("topology", topo)
 
-    await asyncio.sleep(2)
+    await asyncio.sleep(10)
     await docker_manager.watch_events(_on_change)
 
 
 async def _background_health_loop() -> None:
-    """Adaptive health probe loop: slows down automatically in ECO/idle mode to save CPU & network."""
-    await asyncio.sleep(3)
+    """Adaptive health probe loop: staggered boot (18s) & slows down in ECO/idle mode."""
+    await asyncio.sleep(18)
     while True:
         try:
             await service_manager.probe_all()
@@ -109,23 +111,24 @@ async def _background_health_loop() -> None:
 
 
 async def _background_telemetry_loop() -> None:
-    """Adaptive Prometheus/RAPL telemetry collection + Aaron Brain v3.0 metric rule evaluation."""
-    await asyncio.sleep(5)
+    """Adaptive Prometheus/RAPL telemetry collection: staggered boot (30s) to avoid CPU boot spikes."""
+    await asyncio.sleep(30)
     while True:
         try:
             snap = await telemetry_manager.collect(force=True)
             if snap.get("status") == "online":
                 await rule_engine.evaluate_metrics(snap.get("flat_metrics") or {})
                 mode_info = efficiency_engine.resolve_effective_mode(snap.get("host") or {})
-                await realtime_hub.publish(
-                    "telemetry",
-                    {
-                        "host": snap.get("host", {}),
-                        "power": snap.get("power", {}),
-                        "effective_mode": mode_info["effective_mode"],
-                        "checked_at": snap.get("checked_at"),
-                    },
-                )
+                if realtime_hub.client_count > 0:
+                    await realtime_hub.publish(
+                        "telemetry",
+                        {
+                            "host": snap.get("host", {}),
+                            "power": snap.get("power", {}),
+                            "effective_mode": mode_info["effective_mode"],
+                            "checked_at": snap.get("checked_at"),
+                        },
+                    )
         except Exception as exc:
             logger.debug("Background telemetry loop warning: %s", exc)
         interval = efficiency_engine.resolve_effective_mode()["intervals"]["telemetry_sec"]
@@ -133,19 +136,20 @@ async def _background_telemetry_loop() -> None:
 
 
 async def _background_autopilot_loop() -> None:
-    """Lightweight Efficiency Autopilot loop (runs every 15 minutes, conservative & non-destructive)."""
-    await asyncio.sleep(90)
+    """Lightweight Efficiency Autopilot loop (staggered 4m boot, runs every 15m + periodic GC)."""
+    await asyncio.sleep(240)
     while True:
         try:
             await efficiency_engine.run_autopilot_tick()
+            gc.collect()
         except Exception as exc:
             logger.debug("Autopilot tick warning: %s", exc)
         await asyncio.sleep(900)
 
 
 async def _background_maintenance_loop() -> None:
-    """Daily auto-backup (non-blocking) & MQTT/Eternal log retention pruning."""
-    await asyncio.sleep(300)
+    """Daily auto-backup (non-blocking, staggered 10m boot) & MQTT/Eternal log retention pruning."""
+    await asyncio.sleep(600)
     interval_sec = max(3600, settings.backup_interval_hours * 3600)
     while True:
         try:
@@ -164,6 +168,7 @@ async def _background_maintenance_loop() -> None:
                     dedup_key="daily_backup",
                     cooldown_sec=3600,
                 )
+            gc.collect()
         except Exception as exc:
             logger.warning("Maintenance loop warning: %s", exc)
         await asyncio.sleep(interval_sec)
@@ -171,18 +176,28 @@ async def _background_maintenance_loop() -> None:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    """Fail-soft startup so Aaron Core NEVER enters a restart loop even if dependencies boot slowly."""
     loop = asyncio.get_running_loop()
     realtime_hub.bind_loop(loop)
     rule_engine.bind(mqtt_publisher=mqtt_hub.publish, loop=loop, docker_manager=docker_manager)
 
-    await asyncio.to_thread(storage_manager.ensure_buckets)
-    mqtt_hub.start()
-    db_manager.record_event(
-        "info",
-        "aaron-core",
-        "startup",
-        f"Aaron Core v{settings.version} online (db={db_manager.backend}, redis={redis_store.status()['backend']})",
-    )
+    try:
+        await asyncio.wait_for(asyncio.to_thread(storage_manager.ensure_buckets), timeout=8.0)
+    except Exception as exc:
+        logger.warning("MinIO bucket ensure deferred (non-fatal): %s", exc)
+    try:
+        mqtt_hub.start()
+    except Exception as exc:
+        logger.warning("MQTT hub startup deferred (non-fatal): %s", exc)
+    try:
+        db_manager.record_event(
+            "info",
+            "aaron-core",
+            "startup",
+            f"Aaron Core v{settings.version} online (db={db_manager.backend}, redis={redis_store.status()['backend']})",
+        )
+    except Exception as exc:
+        logger.warning("Startup event record skipped (non-fatal): %s", exc)
 
     _bg_tasks.append(asyncio.create_task(_background_health_loop()))
     _bg_tasks.append(asyncio.create_task(_background_docker_watch_loop()))
@@ -195,7 +210,10 @@ async def lifespan(app: FastAPI):
         for t in _bg_tasks:
             t.cancel()
         _bg_tasks.clear()
-        mqtt_hub.stop()
+        try:
+            mqtt_hub.stop()
+        except Exception:
+            pass
 
 
 app = FastAPI(

@@ -69,7 +69,9 @@ class Settings:
         self.pg_password: str = os.getenv("POSTGRES_PASSWORD", "wokeh123")
         self.pg_db: str = os.getenv("AARON_DB_NAME", "aaron_core")
         self.pg_pool_min: int = max(1, int(os.getenv("AARON_PG_POOL_MIN", "1")))
-        self.pg_pool_max: int = max(2, int(os.getenv("AARON_PG_POOL_MAX", "8")))
+        self.pg_pool_max: int = max(2, int(os.getenv("AARON_PG_POOL_MAX", "4")))
+        self.probe_concurrency: int = max(1, min(12, int(os.getenv("AARON_PROBE_CONCURRENCY", "4"))))
+        self.docker_event_min_interval_sec: float = max(3.0, float(os.getenv("AARON_DOCKER_EVENT_COOLDOWN", "12.0")))
 
         # Eternal IoT Database (PostgreSQL eternal_iot + SQLite fallback)
         self.eternal_pg_db: str = os.getenv("IOT_POSTGRES_DB", "eternal_iot")

@@ -281,11 +281,21 @@ services:
       context: ./aaron-core
       dockerfile: Dockerfile
     container_name: aaron-core
+    init: true
     restart: unless-stopped
-    mem_limit: 192m
+    stop_grace_period: 20s
+    mem_limit: 256m
+    mem_reservation: 96m
+    memswap_limit: 384m
     cpu_shares: 1024
     oom_score_adj: -400
     logging: *default-logging
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS --max-time 6 http://127.0.0.1:8090/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 45s
     ports:
       - "${AARON_PORT:-8090}:8090"
     extra_hosts:
@@ -342,7 +352,11 @@ services:
       AARON_POWER_BASE_WATTS: ${AARON_POWER_BASE_WATTS:-12.0}
       AARON_ROUTER_CONTAINER: ${AARON_ROUTER_CONTAINER:-homelab_router}
       AARON_EFFICIENCY_MODE: ${AARON_EFFICIENCY_MODE:-auto}
-      AARON_MQTT_DEDUP_SEC: ${AARON_MQTT_DEDUP_SEC:-0}
+      AARON_MQTT_DEDUP_SEC: ${AARON_MQTT_DEDUP_SEC:-5}
+      AARON_PG_POOL_MIN: ${AARON_PG_POOL_MIN:-1}
+      AARON_PG_POOL_MAX: ${AARON_PG_POOL_MAX:-4}
+      AARON_PROBE_CONCURRENCY: ${AARON_PROBE_CONCURRENCY:-4}
+      AARON_DOCKER_EVENT_COOLDOWN: ${AARON_DOCKER_EVENT_COOLDOWN:-12}
     volumes:
       - ./storage:/app/storage
       - ./psm.db:/app/legacy/psm.db:ro

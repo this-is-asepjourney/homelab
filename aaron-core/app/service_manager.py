@@ -140,7 +140,7 @@ class AaronServiceManager:
         elif svc.get("protocol") == "tunnel" or slug == "cloudflared":
             t0 = time.perf_counter()
             try:
-                socket.getaddrinfo("cloudflared", None)
+                await asyncio.wait_for(asyncio.to_thread(socket.getaddrinfo, "cloudflared", None), timeout=1.5)
                 latency = round((time.perf_counter() - t0) * 1000.0, 1)
                 status = "online"
             except Exception:
@@ -156,7 +156,7 @@ class AaronServiceManager:
                     writer.close()
                     await writer.wait_closed()
                 else:
-                    socket.getaddrinfo(host, port)
+                    await asyncio.wait_for(asyncio.to_thread(socket.getaddrinfo, host, port), timeout=1.5)
                 latency = round((time.perf_counter() - t0) * 1000.0, 1)
                 status = "online"
             except Exception:
@@ -203,11 +203,18 @@ class AaronServiceManager:
 
     async def probe_all(self) -> List[Dict[str, Any]]:
         services = self.list_services()
-        async with httpx.AsyncClient(timeout=2.0, follow_redirects=True, verify=False) as client:
-            tasks = [self._probe_single(s, client) for s in services]
+        sem = asyncio.Semaphore(settings.probe_concurrency)
+
+        async def _bounded_probe(svc: Dict[str, Any], client: httpx.AsyncClient) -> Dict[str, Any]:
+            async with sem:
+                return await self._probe_single(svc, client)
+
+        async with httpx.AsyncClient(timeout=2.5, follow_redirects=True, verify=False) as client:
+            tasks = [_bounded_probe(s, client) for s in services]
             results = list(await asyncio.gather(*tasks))
-        await self.refresh_runtime_graph(force=True)
-        await realtime_hub.publish("topology", self.build_topology(mode="auto"))
+        await self.refresh_runtime_graph(force=False)
+        if realtime_hub.client_count > 0:
+            await realtime_hub.publish("topology", self.build_topology(mode="auto"))
         return results
 
     # ------------------------------------------------------------------
