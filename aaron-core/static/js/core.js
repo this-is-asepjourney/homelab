@@ -169,6 +169,7 @@ function switchSubtab(tabName, subtab) {
   sec.querySelectorAll('.subtab-pane').forEach(p => p.classList.toggle('active', p.id === `${tabName}-pane-${subtab}`));
   if (tabName === 'monitor' && subtab === 'efficiency' && window.loadEfficiencyTab) window.loadEfficiencyTab();
   if (tabName === 'monitor' && subtab === 'telemetry' && window.loadTelemetry) window.loadTelemetry();
+  if (tabName === 'monitor' && subtab === 'security' && window.loadSecurityTab) window.loadSecurityTab();
   if (tabName === 'apps' && subtab === 'dns' && window.loadDnsRoutes) window.loadDnsRoutes();
   if (tabName === 'data' && subtab === 'databases' && window.loadDatabases) window.loadDatabases();
   if (tabName === 'data' && subtab === 'storage' && window.loadStorage) window.loadStorage();
@@ -179,6 +180,7 @@ function switchTab(tabName, subtab = null) {
   // Backward-compatible aliases for merged pages
   if (tabName === 'efficiency') { tabName = 'monitor'; subtab = subtab || 'efficiency'; }
   if (tabName === 'telemetry') { tabName = 'monitor'; subtab = subtab || 'telemetry'; }
+  if (tabName === 'security') { tabName = 'monitor'; subtab = subtab || 'security'; }
   if (tabName === 'dns') { tabName = 'apps'; subtab = subtab || 'dns'; }
   if (tabName === 'databases') { tabName = 'data'; subtab = subtab || 'databases'; }
   if (tabName === 'storage') { tabName = 'data'; subtab = subtab || 'storage'; }

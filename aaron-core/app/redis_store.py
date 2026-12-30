@@ -26,6 +26,8 @@ class AaronRedisStore:
         self._mem_revoked: Dict[str, int] = {}
         self._mem_fails: Dict[str, Deque[float]] = defaultdict(deque)
         self._mem_cache: Dict[str, tuple[float, Any]] = {}
+        self._mem_bans: Dict[str, Dict[str, Any]] = {}
+        self._mem_revoke_after: int = 0
         self._connect()
 
     def _connect(self) -> None:
@@ -227,6 +229,118 @@ class AaronRedisStore:
             except Exception:
                 self._mark_down()
         return cleared
+
+    # ------------------------------------------------------------------
+    # Global Session Revocation & Persistent IP Bans (Aaron Guardian)
+    # ------------------------------------------------------------------
+    def set_global_revoke_after(self, ts: int) -> None:
+        val = int(ts)
+        with self._lock:
+            self._mem_revoke_after = max(self._mem_revoke_after, val)
+        client = self._get_client()
+        if client is not None:
+            try:
+                client.set("aaron:sec:revoke_after", str(val))
+            except Exception:
+                self._mark_down()
+
+    def get_global_revoke_after(self) -> int:
+        client = self._get_client()
+        if client is not None:
+            try:
+                raw = client.get("aaron:sec:revoke_after")
+                if raw is not None:
+                    r_val = int(raw)
+                    with self._lock:
+                        if r_val > self._mem_revoke_after:
+                            self._mem_revoke_after = r_val
+                    return r_val
+            except Exception:
+                self._mark_down()
+        with self._lock:
+            return int(self._mem_revoke_after)
+
+    def _prune_mem_bans(self, now_ts: Optional[float] = None) -> None:
+        now = now_ts if now_ts is not None else time.time()
+        expired = [ip for ip, info in self._mem_bans.items() if float(info.get("expires_at") or 0) <= now]
+        for ip in expired:
+            self._mem_bans.pop(ip, None)
+
+    def ban_ip(self, ip: str, duration_sec: int, reason: str, meta: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+        norm_ip = (ip or "").strip()
+        dur = max(60, int(duration_sec))
+        now = time.time()
+        entry: Dict[str, Any] = {
+            "ip": norm_ip,
+            "reason": str(reason or "suspicious_activity")[:160],
+            "banned_at": int(now),
+            "expires_at": int(now + dur),
+            "duration_sec": dur,
+            "meta": dict(meta or {}),
+        }
+        with self._lock:
+            self._mem_bans[norm_ip] = entry
+        client = self._get_client()
+        if client is not None:
+            try:
+                client.setex(f"aaron:sec:ban:{norm_ip}", dur, json.dumps(entry, ensure_ascii=False))
+            except Exception:
+                self._mark_down()
+        return entry
+
+    def unban_ip(self, ip: str) -> bool:
+        norm_ip = (ip or "").strip()
+        removed = False
+        with self._lock:
+            if norm_ip in self._mem_bans:
+                self._mem_bans.pop(norm_ip, None)
+                removed = True
+        client = self._get_client()
+        if client is not None:
+            try:
+                res = int(client.delete(f"aaron:sec:ban:{norm_ip}"))
+                removed = removed or res > 0
+            except Exception:
+                self._mark_down()
+        return removed
+
+    def get_ip_ban(self, ip: str) -> Optional[Dict[str, Any]]:
+        norm_ip = (ip or "").strip()
+        if not norm_ip:
+            return None
+        client = self._get_client()
+        if client is not None:
+            try:
+                raw = client.get(f"aaron:sec:ban:{norm_ip}")
+                if raw is not None:
+                    return json.loads(raw)
+                return None
+            except Exception:
+                self._mark_down()
+        with self._lock:
+            self._prune_mem_bans()
+            item = self._mem_bans.get(norm_ip)
+            return dict(item) if item else None
+
+    def list_banned_ips(self) -> list[Dict[str, Any]]:
+        items: Dict[str, Dict[str, Any]] = {}
+        now = time.time()
+        client = self._get_client()
+        if client is not None:
+            try:
+                for key in client.scan_iter(match="aaron:sec:ban:*", count=200):
+                    raw = client.get(key)
+                    if raw:
+                        obj = json.loads(raw)
+                        if float(obj.get("expires_at") or 0) > now:
+                            items[str(obj.get("ip") or key.rsplit(":", 1)[-1])] = obj
+            except Exception:
+                self._mark_down()
+        with self._lock:
+            self._prune_mem_bans(now)
+            for ip, obj in self._mem_bans.items():
+                items.setdefault(ip, dict(obj))
+        return sorted(items.values(), key=lambda x: int(x.get("banned_at") or 0), reverse=True)
 
 
 redis_store = AaronRedisStore()

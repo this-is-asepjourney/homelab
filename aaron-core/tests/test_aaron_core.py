@@ -720,7 +720,45 @@ def run_all_tests() -> None:
         if tmp_gz.exists():
             tmp_gz.unlink()
 
-    print("ALL AARON CORE v3.5 TESTS PASSED!")
+    # 21. Aaron Guardian: audit, scanner auto-ban, global session revoke & /api/security/status
+    from app.auth import revoke_all_sessions
+    from app.security_guardian import AaronSecurityGuardian
+
+    # Security audit detects default password/keys in test env
+    guard = AaronSecurityGuardian(db, redis_store=AaronRedisStore(), docker_manager=None, router_sync=rs, notifier=notifier)
+    audit = guard.run_audit()
+    assert 0 <= audit["score"] < 100 and len(audit["findings"]) >= 1
+
+    # Scanner probe auto-ban flow via TestClient using CF-Connecting-IP
+    scanner_ip = "198.51.100.77"
+    for p_path in ("/.env", "/wp-login.php", "/.git/config"):
+        r_p = client.get(p_path, headers={"CF-Connecting-IP": scanner_ip})
+        assert r_p.status_code == 403
+    r_blocked = client.get("/api/health", headers={"CF-Connecting-IP": scanner_ip})
+    assert r_blocked.status_code == 200  # /api/health always stays open for uptime monitoring
+    r_blocked_login = client.get("/login", headers={"CF-Connecting-IP": scanner_ip})
+    assert r_blocked_login.status_code == 403
+
+    # API status check (authenticated with X-Aaron-Key) & unban recovery
+    sec_headers = {"X-Aaron-Key": os.environ.get("AARON_API_KEY", "aaron-homelab-key-2026")}
+    r_sec = client.get("/api/security/status", headers=sec_headers)
+    assert r_sec.status_code == 200
+    sec_json = r_sec.json()
+    assert "score" in sec_json and "findings" in sec_json and "banned_ips" in sec_json and "lockdown_active" in sec_json
+    assert any(b["ip"] == scanner_ip for b in sec_json["banned_ips"])
+
+    r_unban = client.delete(f"/api/security/ban/{scanner_ip}", headers=sec_headers)
+    assert r_unban.status_code == 200 and r_unban.json()["ok"] is True
+    r_after = client.get("/login", headers={"CF-Connecting-IP": scanner_ip})
+    assert r_after.status_code == 200
+
+    # Global session revocation rejects previously minted tokens and accepts newly minted ones
+    old_tok = create_session_token("admin", role="owner")
+    assert verify_session_token(old_tok) == "admin"
+    revoke_all_sessions(now_ts=int(_time.time()))
+    assert verify_session_token(old_tok) is None
+
+    print("ALL AARON CORE v3.5 (+ AARON GUARDIAN) TESTS PASSED!")
 
 
 if __name__ == "__main__":

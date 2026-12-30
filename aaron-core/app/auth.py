@@ -19,6 +19,7 @@ _PBKDF2_ITERATIONS = 120_000
 _auth_db = None
 _redis_store = None
 _REVOKED_JTIS: Dict[str, int] = {}
+_GLOBAL_REVOKE_AFTER: int = 0
 
 
 def bind_redis_store(store: Any) -> None:
@@ -149,9 +150,13 @@ def verify_session_payload(token: Optional[str]) -> Optional[Dict[str, Any]]:
             username = str(claims.get("u") or "").strip()
             role = str(claims.get("r") or "viewer")
             role = role if role in VALID_ROLES else "viewer"
+            iat = int(claims.get("iat") or 0)
             exp = int(claims.get("exp") or 0)
             jti = str(claims.get("jti") or "")
             if not username or exp < now:
+                return None
+            global_cut = get_global_revoke_after()
+            if global_cut > 0 and iat <= global_cut:
                 return None
             if jti:
                 if _redis_store is not None and _redis_store.is_jti_revoked(jti):
@@ -159,9 +164,11 @@ def verify_session_payload(token: Optional[str]) -> Optional[Dict[str, Any]]:
                 _prune_revoked_jtis(now)
                 if jti in _REVOKED_JTIS:
                     return None
-            return {"username": username, "role": role, "exp": exp, "jti": jti}
+            return {"username": username, "role": role, "iat": iat, "exp": exp, "jti": jti}
 
         # Legacy token compatibility (username:role:exp or username:exp)
+        if get_global_revoke_after() > 0:
+            return None
         parts = decoded.split(":")
         if len(parts) == 2:
             username, exp_str = parts
@@ -175,9 +182,35 @@ def verify_session_payload(token: Optional[str]) -> Optional[Dict[str, Any]]:
         exp = int(exp_str)
         if exp < now:
             return None
-        return {"username": username, "role": role, "exp": exp, "jti": ""}
+        return {"username": username, "role": role, "iat": 0, "exp": exp, "jti": ""}
     except Exception:
         return None
+
+
+def get_global_revoke_after() -> int:
+    global _GLOBAL_REVOKE_AFTER
+    cut = _GLOBAL_REVOKE_AFTER
+    if _redis_store is not None:
+        try:
+            r_cut = int(_redis_store.get_global_revoke_after())
+            if r_cut > cut:
+                _GLOBAL_REVOKE_AFTER = r_cut
+                cut = r_cut
+        except Exception:
+            pass
+    return cut
+
+
+def revoke_all_sessions(now_ts: Optional[int] = None) -> int:
+    global _GLOBAL_REVOKE_AFTER
+    ts = int(now_ts if now_ts is not None else time.time())
+    _GLOBAL_REVOKE_AFTER = max(_GLOBAL_REVOKE_AFTER, ts)
+    if _redis_store is not None:
+        try:
+            _redis_store.set_global_revoke_after(_GLOBAL_REVOKE_AFTER)
+        except Exception:
+            pass
+    return _GLOBAL_REVOKE_AFTER
 
 
 def revoke_session_token(token: Optional[str]) -> bool:

@@ -28,6 +28,7 @@ from .auth import (
     require_auth,
     require_auth_info,
     require_role,
+    revoke_all_sessions,
     revoke_session_token,
     should_set_secure_cookie,
 )
@@ -43,6 +44,7 @@ from .realtime import realtime_hub
 from .redis_store import redis_store
 from .router_sync import AaronRouterSync
 from .rule_engine import AaronRuleEngine
+from .security_guardian import AaronSecurityGuardian
 from .service_manager import AaronServiceManager
 from .storage_manager import AaronStorageManager
 from .telemetry_manager import AaronTelemetryManager
@@ -78,6 +80,14 @@ efficiency_engine = AaronEfficiencyEngine(
     notifier=notifier,
     realtime_hub=realtime_hub,
 )
+security_guardian = AaronSecurityGuardian(
+    db_manager=db_manager,
+    redis_store=redis_store,
+    docker_manager=docker_manager,
+    router_sync=router_sync,
+    notifier=notifier,
+    realtime_hub=realtime_hub,
+)
 
 _bg_tasks = []
 
@@ -95,6 +105,10 @@ async def _background_docker_watch_loop() -> None:
         )
         if realtime_hub.client_count > 0:
             await realtime_hub.publish("topology", topo)
+        try:
+            await security_guardian.inspect_docker_change(summary, snap)
+        except Exception as exc:
+            logger.debug("Guardian docker inspect warning: %s", exc)
 
     await asyncio.sleep(10)
     await docker_manager.watch_events(_on_change)
@@ -181,6 +195,10 @@ async def _background_maintenance_loop() -> None:
                     dedup_key="daily_backup",
                     cooldown_sec=3600,
                 )
+                try:
+                    await security_guardian.send_daily_digest()
+                except Exception as exc:
+                    logger.debug("Guardian digest warning: %s", exc)
             gc.collect()
         except Exception as exc:
             logger.warning("Maintenance loop warning: %s", exc)
@@ -256,6 +274,25 @@ _PUBLIC_API_PATHS = {
 @app.middleware("http")
 async def security_headers_middleware(request: Request, call_next):
     path = request.url.path
+    ip = _client_ip(request)
+    country = (request.headers.get("CF-IPCountry") or "").strip()
+    ua = (request.headers.get("User-Agent") or "").strip()
+
+    # Aaron Guardian: block banned IPs immediately
+    if path != "/api/health" and security_guardian.is_ip_blocked(ip) is not None:
+        resp = JSONResponse(status_code=403, content={"detail": "Akses diblokir sementara oleh Aaron Guardian."})
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        resp.headers["X-Frame-Options"] = "SAMEORIGIN"
+        return resp
+
+    # Aaron Guardian: detect & auto-ban common scanner probes
+    if security_guardian.is_suspicious_path(path):
+        security_guardian.record_suspicious_request(ip, path, country=country, user_agent=ua)
+        resp = JSONResponse(status_code=403, content={"detail": "Forbidden."})
+        resp.headers["X-Content-Type-Options"] = "nosniff"
+        resp.headers["X-Frame-Options"] = "SAMEORIGIN"
+        return resp
+
     if settings.auth_enabled and path.startswith("/api/") and path not in _PUBLIC_API_PATHS:
         if request.method != "OPTIONS" and get_current_actor_info(request) is None:
             resp = JSONResponse(
@@ -271,6 +308,8 @@ async def security_headers_middleware(request: Request, call_next):
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+    if is_https_request(request):
+        response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     return response
 
 
@@ -536,6 +575,12 @@ async def auth_login(req: LoginRequest, request: Request, response: Response):
             "login_failed",
             f"Percobaan login gagal untuk '{req.username}' dari {ip}",
             actor=req.username,
+        )
+        await security_guardian.record_login_failure(
+            ip,
+            req.username,
+            country=(request.headers.get("CF-IPCountry") or "").strip(),
+            user_agent=(request.headers.get("User-Agent") or "").strip(),
         )
         raise HTTPException(status_code=401, detail="Username atau password salah.")
     redis_store.clear_login_fails(ip)
@@ -1492,6 +1537,62 @@ async def eternal_export_sessions_csv(
 # ------------------------------------------------------------------
 # Prometheus Metrics Endpoint
 # ------------------------------------------------------------------
+class SecurityBanRequest(BaseModel):
+    ip: str = Field(..., min_length=3, max_length=64)
+    duration_sec: int = Field(default=3600, ge=60, le=604800)
+    reason: str = "manual_ban"
+
+
+# ------------------------------------------------------------------
+# Aaron Guardian — Security Audit, Auto-Ban & Panic Lockdown
+# ------------------------------------------------------------------
+@app.get("/api/security/status")
+async def security_status():
+    return security_guardian.get_status()
+
+
+@app.post("/api/security/ban")
+async def security_ban_ip(
+    req: SecurityBanRequest,
+    actor_info: Dict[str, Any] = Depends(require_role("owner")),
+):
+    try:
+        entry = security_guardian.ban_ip(req.ip, duration_sec=req.duration_sec, reason=req.reason, actor=actor_info["username"])
+        return {"ok": True, "ban": entry}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@app.delete("/api/security/ban/{ip}")
+async def security_unban_ip(
+    ip: str,
+    actor_info: Dict[str, Any] = Depends(require_role("owner")),
+):
+    return security_guardian.unban_ip(ip, actor=actor_info["username"])
+
+
+@app.post("/api/security/lockdown")
+async def security_activate_lockdown(actor_info: Dict[str, Any] = Depends(require_role("owner"))):
+    return await security_guardian.activate_lockdown(actor=actor_info["username"])
+
+
+@app.post("/api/security/lockdown/release")
+async def security_release_lockdown(actor_info: Dict[str, Any] = Depends(require_role("owner"))):
+    return await security_guardian.release_lockdown(actor=actor_info["username"])
+
+
+@app.post("/api/security/revoke-all-sessions")
+async def security_revoke_all(actor_info: Dict[str, Any] = Depends(require_role("owner"))):
+    ts = revoke_all_sessions()
+    db_manager.record_event("action", "guardian", "security_sessions_revoked", f"Seluruh sesi login dicabut oleh {actor_info['username']}", actor=actor_info["username"])
+    return {"ok": True, "revoke_after": ts}
+
+
+@app.post("/api/security/digest")
+async def security_send_digest(_actor_info: Dict[str, Any] = Depends(require_role("owner"))):
+    return await security_guardian.send_daily_digest()
+
+
 @app.get("/metrics", response_class=PlainTextResponse)
 async def prometheus_metrics():
     services = service_manager.list_services()

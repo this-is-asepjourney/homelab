@@ -89,6 +89,10 @@
             <span>Efisiensi &amp; Autopilot</span>
             <span class="pill pill-ok" id="menuModePill">AUTO</span>
           </button>
+          <button class="account-item" onclick="closeAccountMenu(); switchTab('monitor', 'security');">
+            <span>Keamanan (Guardian)</span>
+            <span class="pill pill-bad">Shield</span>
+          </button>
           <button class="account-item" onclick="closeAccountMenu(); switchTab('projects');">
             <span>Tim &amp; API Keys</span>
             <span class="pill pill-purple">RBAC</span>
@@ -213,6 +217,7 @@
       <div class="subtabs">
         <button class="subtab-btn active" data-subtab="efficiency" onclick="switchSubtab('monitor', 'efficiency')">Efisiensi &amp; Autopilot</button>
         <button class="subtab-btn" data-subtab="telemetry" onclick="switchSubtab('monitor', 'telemetry')">Telemetry Host &amp; Daya PLN</button>
+        <button class="subtab-btn" data-subtab="security" onclick="switchSubtab('monitor', 'security')">Keamanan (Guardian)</button>
       </div>
 
       <!-- Subtab: Efficiency & Autopilot -->
@@ -310,6 +315,62 @@
             <table>
               <thead><tr><th>Container</th><th>RAM Used</th><th>RAM Limit</th><th>% Limit</th><th>CPU %</th></tr></thead>
               <tbody id="telContainersTbody"><tr><td colspan="5" style="color:var(--muted);">Memuat data cAdvisor...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Subtab: Keamanan (Aaron Guardian) -->
+      <div id="monitor-pane-security" class="subtab-pane">
+        <div class="card" id="secBanner" style="margin-bottom:12px;">
+          <div style="color:var(--muted);">Memuat status Aaron Guardian...</div>
+        </div>
+
+        <div class="grid-main-side" style="margin-bottom:12px;">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Temuan Audit Keamanan &amp; Checklist OTP</div>
+              <span class="pill pill-blue">Posture Audit</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Severity</th><th>Temuan</th><th>Rekomendasi</th></tr></thead>
+                <tbody id="secFindingsTbody"><tr><td colspan="3" style="color:var(--muted);">Memuat...</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">IP Diblokir (Auto-Ban &amp; Manual)</div>
+              <span class="pill pill-warn">Anti-BruteForce</span>
+            </div>
+            <div class="table-wrap" style="margin-bottom:10px;max-height:190px;overflow-y:auto;">
+              <table>
+                <thead><tr><th>IP</th><th>Alasan</th><th>Sampai</th><th>Aksi</th></tr></thead>
+                <tbody id="secBansTbody"><tr><td colspan="4" style="color:var(--muted);">Memuat...</td></tr></tbody>
+              </table>
+            </div>
+            <form onsubmit="banIpManual(event)" style="border-top:1px solid var(--border);padding-top:10px;">
+              <div class="form-grid" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:8px;">
+                <div class="field"><label>IP Address</label><input id="secBanIp" placeholder="1.2.3.4" required /></div>
+                <div class="field"><label>Durasi (detik)</label><input id="secBanDur" type="number" min="60" value="3600" /></div>
+                <div class="field"><label>Alasan</label><input id="secBanReason" placeholder="manual_ban" /></div>
+              </div>
+              <button type="submit" class="btn btn-rose btn-sm">Blokir IP</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Log Event Keamanan Terbaru</div>
+            <span class="pill pill-purple">Audit Trail</span>
+          </div>
+          <div class="table-wrap" style="max-height:260px;overflow-y:auto;">
+            <table>
+              <thead><tr><th>Waktu</th><th>Event</th><th>Actor / IP</th><th>Pesan</th></tr></thead>
+              <tbody id="secEventsTbody"><tr><td colspan="4" style="color:var(--muted);">Memuat...</td></tr></tbody>
             </table>
           </div>
         </div>
@@ -919,6 +980,7 @@
   <script src="/static/js/iot.js?v=3.5.1"></script>
   <script src="/static/js/telemetry.js?v=3.5.1"></script>
   <script src="/static/js/efficiency.js?v=3.5.1"></script>
+  <script src="/static/js/security.js?v=3.5.1"></script>
   <script>
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
