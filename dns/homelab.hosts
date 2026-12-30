@@ -14,6 +14,8 @@
 192.168.25.105 stock-umkm.homelab
 192.168.25.105 financial-app.homelab
 192.168.25.105 archflow.homelab
+192.168.25.105 adminer.homelab
+192.168.25.105 syncthing.homelab
 
 100.78.113.53 aaron.tailscale.homelab
 100.78.113.53 nextcloud.tailscale.homelab
@@ -27,4 +29,6 @@
 100.78.113.53 stock-umkm.tailscale.homelab
 100.78.113.53 financial-app.tailscale.homelab
 100.78.113.53 archflow.tailscale.homelab
+100.78.113.53 adminer.tailscale.homelab
+100.78.113.53 syncthing.tailscale.homelab
 

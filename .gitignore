@@ -22,6 +22,7 @@ env/
 # Storage & temp files
 storage/backups/
 storage/logs/
+syncthing/
 *.log
 
 # Local TLS private keys & generated certificates

@@ -96,6 +96,16 @@
       "hostname": "atlaspedia.homelabfa.online",
       "service": "http://host.docker.internal:3105",
       "note": "AtlasPedia Web App"
+    },
+    {
+      "hostname": "adminer.homelabfa.online",
+      "service": "http://adminer:8080",
+      "note": "Adminer DB GUI (WAJIB pasang Cloudflare Access OTP)"
+    },
+    {
+      "hostname": "syncthing.homelabfa.online",
+      "service": "http://syncthing:8384",
+      "note": "Syncthing File Sync GUI (WAJIB pasang Cloudflare Access OTP)"
     }
   ]
 }

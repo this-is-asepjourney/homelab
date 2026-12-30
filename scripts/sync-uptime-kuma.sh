@@ -69,6 +69,8 @@ INTERNAL_MONITORS = [
     {"name": "[Obs] cAdvisor Health", "type": "http", "url": "http://cadvisor:8080/healthz", "interval": 60},
     {"name": "[Obs] Dozzle Logs", "type": "http", "url": "http://dozzle:8080", "interval": 60},
     {"name": "[Ingress] Nginx Router", "type": "http", "url": "http://homelab-router:80", "interval": 60},
+    {"name": "[DB] Adminer GUI", "type": "http", "url": "http://adminer:8080", "interval": 60},
+    {"name": "[Storage] Syncthing GUI", "type": "http", "url": "http://syncthing:8384/rest/noauth/health", "interval": 60},
 ]
 
 public_monitors = []
