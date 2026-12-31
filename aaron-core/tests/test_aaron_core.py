@@ -758,6 +758,25 @@ def run_all_tests() -> None:
     revoke_all_sessions(now_ts=int(_time.time()))
     assert verify_session_token(old_tok) is None
 
+    # 22. Deploy Guard & Deploy Readiness API
+    r_ready = client.get("/api/efficiency/deploy-readiness", headers=sec_headers)
+    assert r_ready.status_code == 200
+    d_ready = r_ready.json()
+    assert d_ready["ok"] is True and d_ready["verdict"] in ("ready", "caution", "blocked")
+
+    r_dg_on = client.post("/api/efficiency/optimize/deploy_guard_on", headers=sec_headers, json={})
+    assert r_dg_on.status_code == 200
+    d_on = r_dg_on.json()
+    assert d_on["ok"] is True and d_on["deploy_guard_active"] is True and d_on["mode"] == "eco"
+
+    r_ready_on = client.get("/api/efficiency/deploy-readiness", headers=sec_headers)
+    assert r_ready_on.status_code == 200 and r_ready_on.json()["deploy_guard_active"] is True
+
+    r_dg_off = client.post("/api/efficiency/optimize/deploy_guard_off", headers=sec_headers, json={})
+    assert r_dg_off.status_code == 200
+    d_off = r_dg_off.json()
+    assert d_off["ok"] is True and d_off["deploy_guard_active"] is False and d_off["mode"] == "auto"
+
     print("ALL AARON CORE v3.5 (+ AARON GUARDIAN) TESTS PASSED!")
 
 

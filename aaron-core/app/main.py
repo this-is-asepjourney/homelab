@@ -1208,6 +1208,11 @@ async def efficiency_footprint():
     return efficiency_engine.self_footprint()
 
 
+@app.get("/api/efficiency/deploy-readiness")
+async def efficiency_deploy_readiness():
+    return efficiency_engine.deploy_readiness()
+
+
 @app.get("/api/efficiency/config")
 async def get_efficiency_config():
     return efficiency_engine.get_config()

@@ -17,9 +17,9 @@ set -euo pipefail
 SCRIPT_PATH="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 LOCK_FILE="/tmp/homelab-safe-deploy.lock"
 LATEST_LOG_META="/tmp/homelab-deploy-latest.logpath"
-OPTIONAL_CONTAINERS=("cadvisor" "dozzle" "uptime-kuma")
+OPTIONAL_CONTAINERS=("cadvisor" "dozzle" "uptime-kuma" "nextcloud")
 PROTECTED_CONTAINERS=("postgres" "mysql" "redis" "minio" "mosquitto" "aaron-core" "homelab_router" "homelab_dns" "cloudflared")
-RELIEF_THRESHOLD_MB=750
+RELIEF_THRESHOLD_MB=850
 
 MODE="run"
 NO_BUILD=false
@@ -161,7 +161,7 @@ if [ "$FOREGROUND" = false ]; then
 fi
 
 # =============================================================================
-# Mode Worker (--foreground): Lock + RAM Relief + Throttled Build/Up + Cleanup
+# Mode Worker (--foreground): Lock + Pre-Flight + RAM Relief + Build/Up + Cleanup
 # =============================================================================
 exec 9>"$LOCK_FILE"
 if ! flock -n 9; then
@@ -176,6 +176,16 @@ is_protected() {
   local target="$1"
   for p in "${PROTECTED_CONTAINERS[@]}"; do
     if [ "$target" = "$p" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+is_requested_service() {
+  local target="$1"
+  for s in "${SERVICES[@]}"; do
+    if [ "$target" = "$s" ]; then
       return 0
     fi
   done
@@ -214,12 +224,25 @@ echo " Services : ${SERVICES[*]:-(all)}"
 echo " Time     : $(date '+%Y-%m-%d %H:%M:%S')"
 echo "=========================================================="
 
+# Pre-Flight Health Check (CPU clock, RAM, zram)
+if [ -r /proc/cpuinfo ]; then
+  AVG_MHZ=$(awk -F: '/cpu MHz/ {sum+=$2; n++} END {if (n>0) printf "%.0f", sum/n; else print "0"}' /proc/cpuinfo)
+  echo "[Pre-Flight] CPU Avg: ${AVG_MHZ} MHz"
+  if [ "${AVG_MHZ:-0}" -gt 0 ] && [ "${AVG_MHZ:-0}" -le 950 ]; then
+    echo "[WARNING] CPU terkunci di ~${AVG_MHZ} MHz! Build bisa 4-5x lebih lambat. Cek: ./scripts/check-cpu-health.sh"
+  fi
+fi
+ZRAM_STATE="$(swapon --show=NAME 2>/dev/null | grep -q zram && echo 'AKTIF' || echo 'NONAKTIF')"
+echo "[Pre-Flight] zram: ${ZRAM_STATE}"
+
 cd "$PROJECT_DIR"
 export COMPOSE_PARALLEL_LIMIT=1
 export DOCKER_BUILDKIT=1
 export COMPOSE_DOCKER_CLI_BUILD=1
 export BUILDKIT_PROGRESS=plain
+export BUILDKIT_STEP_LOG_MAX_SIZE=10485760
 export MAKEFLAGS="-j1"
+export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=512}"
 
 MEM_AVAIL_MB="$(get_mem_available_mb)"
 echo "[Mem] MemAvailable saat ini: ${MEM_AVAIL_MB} MB (ambang relief: ${RELIEF_THRESHOLD_MB} MB)"
@@ -227,7 +250,7 @@ echo "[Mem] MemAvailable saat ini: ${MEM_AVAIL_MB} MB (ambang relief: ${RELIEF_T
 if [ "$NO_RELIEF" = false ] && [ "$NO_BUILD" = false ] && [ "$MEM_AVAIL_MB" -lt "$RELIEF_THRESHOLD_MB" ]; then
   echo "[Relief] RAM lega rendah (< ${RELIEF_THRESHOLD_MB} MB). Me-pause sementara container opsional..."
   for c in "${OPTIONAL_CONTAINERS[@]}"; do
-    if is_protected "$c"; then
+    if is_protected "$c" || is_requested_service "$c"; then
       continue
     fi
     STATE="$(docker inspect -f '{{.State.Status}}' "$c" 2>/dev/null || echo 'absent')"
@@ -269,7 +292,7 @@ if [ "$NO_BUILD" = false ]; then
 
   if [ ${#BUILD_TARGETS[@]} -gt 0 ]; then
     for svc in "${BUILD_TARGETS[@]}"; do
-      echo "[Build] Memproses service: ${svc} ..."
+      echo "[Build] Memproses service: ${svc} (NODE_OPTIONS=${NODE_OPTIONS}) ..."
       if [ "$SUPPORTS_BUILD_MEM" = true ]; then
         if ! "${THROTTLE_CMD[@]}" docker compose build --memory 768m "$svc"; then
           echo "[Build] Fallback build tanpa flag --memory untuk ${svc}..."

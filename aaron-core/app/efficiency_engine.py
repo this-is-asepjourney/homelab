@@ -1,4 +1,5 @@
 import asyncio
+import gc
 import logging
 import os
 import sys
@@ -103,6 +104,8 @@ class AaronEfficiencyEngine:
         self._started_at: float = time.monotonic()
         self._last_report: Optional[Dict[str, Any]] = None
         self._last_autopilot_at: Optional[str] = None
+        self._deploy_guard_active: bool = False
+        self._deploy_guard_paused: List[str] = []
         self._apply_mqtt_dedup_from_config()
 
     def get_config(self) -> Dict[str, Any]:
@@ -618,6 +621,70 @@ class AaronEfficiencyEngine:
                     errors[cname] = str(exc)
             self.db.record_event("action", "efficiency-engine", "relief_mode_off", f"Server Relief Mode selesai: menyalakan kembali {started}", actor=actor)
             res = {"ok": True, "action": action, "started": started, "errors": errors}
+        elif action == "deploy_guard_on":
+            cfg = self.get_config()
+            self.update_config({"mode": "eco"}, actor=actor)
+            cleared = redis_store.clear_aaron_cache()
+            gc.collect()
+            stopped: List[str] = []
+            errors: Dict[str, str] = {}
+            for cname in cfg.get("optional_containers", []):
+                if cname in PROTECTED_CONTAINERS:
+                    continue
+                try:
+                    await self.docker.container_action(cname, "stop")
+                    stopped.append(cname)
+                except Exception as exc:
+                    errors[cname] = str(exc)
+            self._deploy_guard_active = True
+            self._deploy_guard_paused = list(stopped)
+            self.db.record_event(
+                "action",
+                "efficiency-engine",
+                "deploy_guard_on",
+                f"Deploy Guard AKTIF (mode=eco, cache_cleared={cleared}, stopped={stopped})",
+                actor=actor,
+            )
+            res = {
+                "ok": True,
+                "action": action,
+                "deploy_guard_active": True,
+                "mode": "eco",
+                "cache_cleared": cleared,
+                "stopped": stopped,
+                "errors": errors,
+            }
+        elif action == "deploy_guard_off":
+            cfg = self.get_config()
+            targets = list(self._deploy_guard_paused) if self._deploy_guard_paused else list(cfg.get("optional_containers", []))
+            started: List[str] = []
+            errors: Dict[str, str] = {}
+            for cname in targets:
+                if cname in PROTECTED_CONTAINERS:
+                    continue
+                try:
+                    await self.docker.container_action(cname, "start")
+                    started.append(cname)
+                except Exception as exc:
+                    errors[cname] = str(exc)
+            self.update_config({"mode": "auto"}, actor=actor)
+            self._deploy_guard_active = False
+            self._deploy_guard_paused = []
+            self.db.record_event(
+                "action",
+                "efficiency-engine",
+                "deploy_guard_off",
+                f"Deploy Guard NONAKTIF (mode=auto, started={started})",
+                actor=actor,
+            )
+            res = {
+                "ok": True,
+                "action": action,
+                "deploy_guard_active": False,
+                "mode": "auto",
+                "started": started,
+                "errors": errors,
+            }
         elif action == "smart_optimize_all":
             results: Dict[str, Any] = {}
             try:
@@ -634,6 +701,30 @@ class AaronEfficiencyEngine:
 
         redis_store.cache_delete("efficiency:report")
         return res
+
+    # ------------------------------------------------------------------
+    # Deploy Readiness Advisor (Pre-build guard for i3-7100 / 3.2 GiB RAM)
+    # ------------------------------------------------------------------
+    def deploy_readiness(self) -> Dict[str, Any]:
+        cfg = self.get_config()
+        host = (self.telemetry.last_snapshot or {}).get("host") or {}
+        cpu_pct = float(host.get("cpu_pct") or 0.0)
+        memory_pct = float(host.get("memory_pct") or 0.0)
+        if memory_pct >= 88.0 or cpu_pct >= 90.0:
+            verdict = "blocked"
+        elif memory_pct >= 72.0 or cpu_pct >= 75.0:
+            verdict = "caution"
+        else:
+            verdict = "ready"
+        return {
+            "ok": True,
+            "verdict": verdict,
+            "deploy_guard_active": self._deploy_guard_active,
+            "cpu_pct": round(cpu_pct, 1),
+            "memory_pct": round(memory_pct, 1),
+            "optional_containers": cfg.get("optional_containers", []),
+            "recommended_cmd": "./scripts/safe-deploy.sh ~/homelab <service>",
+        }
 
     # ------------------------------------------------------------------
     # Shared Ultra-Light Relay Pulse (Replaces duplicate polling in Node-RED/Apps)

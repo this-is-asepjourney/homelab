@@ -134,6 +134,8 @@ function renderEfficiencyReport(r) {
           <button class="btn btn-amber btn-sm" onclick="runEfficiencyAction('heal_unhealthy_containers')">Auto-Heal</button>
           <button class="btn btn-rose btn-sm" onclick="runEfficiencyAction('suspend_optional_services')">Relief: Pause Opsional</button>
           <button class="btn btn-emerald btn-sm" onclick="runEfficiencyAction('resume_optional_services')">Resume Opsional</button>
+          <button class="btn btn-amber btn-sm" onclick="runEfficiencyAction('deploy_guard_on')">Deploy Guard ON</button>
+          <button class="btn btn-emerald btn-sm" onclick="runEfficiencyAction('deploy_guard_off')">Deploy Guard OFF</button>
         </div>
       </div>`;
   }
@@ -152,7 +154,7 @@ function renderEfficiencyReport(r) {
 }
 
 async function runEfficiencyAction(action, params = {}) {
-  const needsConfirm = ['suspend_optional_services', 'smart_optimize_all', 'docker_prune_build_cache'].includes(action);
+  const needsConfirm = ['suspend_optional_services', 'deploy_guard_on', 'smart_optimize_all', 'docker_prune_build_cache'].includes(action);
   if (needsConfirm && !confirm(`Jalankan aksi optimasi "${action}"? (Aman: tidak menghapus volume data)`)) return;
   showToast(`Menjalankan optimasi: ${action}...`);
   const res = await apiFetch(`/api/efficiency/optimize/${encodeURIComponent(action)}`, {
