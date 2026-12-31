@@ -315,15 +315,15 @@ services:
   # =============================================================================
   aaron-core:
     build:
-      context: ./aaron-core
-      dockerfile: Dockerfile
+      context: .
+      dockerfile: ./aaron-core/Dockerfile
     container_name: aaron-core
     init: true
     restart: unless-stopped
     stop_grace_period: 20s
-    mem_limit: 256m
+    mem_limit: 320m
     mem_reservation: 96m
-    memswap_limit: 384m
+    memswap_limit: 512m
     cpu_shares: 1024
     oom_score_adj: -400
     logging: *default-logging
@@ -394,6 +394,16 @@ services:
       AARON_PG_POOL_MAX: ${AARON_PG_POOL_MAX:-4}
       AARON_PROBE_CONCURRENCY: ${AARON_PROBE_CONCURRENCY:-4}
       AARON_DOCKER_EVENT_COOLDOWN: ${AARON_DOCKER_EVENT_COOLDOWN:-12}
+      # Embedded perbaikan-iot Single Unified API (/perbaikan-iot)
+      AARON_EMBED_PERBAIKAN_IOT: ${AARON_EMBED_PERBAIKAN_IOT:-true}
+      PERBAIKAN_PG_DB: ${PERBAIKAN_PG_DB:-perbaikan_iot}
+      PERBAIKAN_PHOTO_STORAGE: /app/storage/repair-photos
+      PERBAIKAN_SECRET_KEY: ${PERBAIKAN_SECRET_KEY:-${AARON_SECRET_KEY:-aaron-core-hmac-secret-2026-perbaikan-iot}}
+      PERBAIKAN_WEBHOOK_SECRET: ${PERBAIKAN_WEBHOOK_SECRET:-}
+      PERBAIKAN_ADMIN_USER: ${PERBAIKAN_ADMIN_USER:-admin}
+      PERBAIKAN_ADMIN_PASSWORD: ${PERBAIKAN_ADMIN_PASSWORD:-ChangeMe123!}
+      AARON_CORE_URL: http://127.0.0.1:8090
+      PHOTO_STORAGE_MODE: ${PHOTO_STORAGE_MODE:-auto}
     volumes:
       - ./storage:/app/storage
       - ./psm.db:/app/legacy/psm.db:ro

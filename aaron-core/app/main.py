@@ -39,6 +39,7 @@ from .efficiency_engine import AaronEfficiencyEngine
 from .eternal_manager import AaronEternalManager
 from .mqtt_hub import AaronMQTTHub
 from .notifier import AaronNotifier
+from .perbaikan_bridge import perbaikan_bridge
 from .project_manager import AaronProjectManager
 from .realtime import realtime_hub
 from .redis_store import redis_store
@@ -186,11 +187,15 @@ async def _background_maintenance_loop() -> None:
             if settings.backup_enabled and _backup_is_due(interval_sec):
                 b_pg = await asyncio.to_thread(storage_manager.backup_database_dump, db_manager, "postgresql", settings.pg_db)
                 b_et = await asyncio.to_thread(storage_manager.backup_database_dump, db_manager, "postgresql", settings.eternal_pg_db)
+                extra_msg = ""
+                if perbaikan_bridge.is_mounted():
+                    b_pb = await asyncio.to_thread(storage_manager.backup_database_dump, db_manager, "postgresql", perbaikan_bridge.db_name())
+                    extra_msg = f", `{perbaikan_bridge.db_name()}` ({b_pb['size_bytes']} B)"
                 b_cfg = await asyncio.to_thread(storage_manager.backup_configs_snapshot, db_manager)
                 settings.write_storage_json("config/maintenance_state.json", {"last_backup_ts": time.time()})
                 await notifier.send_alert(
                     title="Auto-Backup Harian Selesai",
-                    message=f"DB `{settings.pg_db}` ({b_pg['size_bytes']} B), `{settings.eternal_pg_db}` ({b_et['size_bytes']} B) & Config ({b_cfg['size_bytes']} B) berhasil dibackup.",
+                    message=f"DB `{settings.pg_db}` ({b_pg['size_bytes']} B), `{settings.eternal_pg_db}` ({b_et['size_bytes']} B){extra_msg} & Config ({b_cfg['size_bytes']} B) berhasil dibackup.",
                     level="info",
                     dedup_key="daily_backup",
                     cooldown_sec=3600,
@@ -220,6 +225,10 @@ async def lifespan(app: FastAPI):
         mqtt_hub.start()
     except Exception as exc:
         logger.warning("MQTT hub startup deferred (non-fatal): %s", exc)
+    try:
+        await asyncio.wait_for(asyncio.to_thread(perbaikan_bridge.bootstrap, db_manager), timeout=25.0)
+    except Exception as exc:
+        logger.warning("Embedded perbaikan-iot bootstrap deferred (non-fatal): %s", exc)
     try:
         db_manager.record_event(
             "info",
@@ -261,6 +270,9 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Mount perbaikan-iot backend as Single Unified API (/perbaikan-iot) if available
+perbaikan_bridge.mount_into(app)
 
 
 _PUBLIC_API_PATHS = {
@@ -684,6 +696,7 @@ async def health():
         "mqtt_connected": mqtt_hub.connected,
         "mqtt_received_session": mqtt_hub.total_received,
         "sse_clients": realtime_hub.client_count,
+        "perbaikan_iot": perbaikan_bridge.get_status(),
     }
 
 
@@ -708,6 +721,7 @@ async def overview():
         "control_plane_db": db_manager.backend,
         "redis_status": redis_store.status(),
         "footprint": fp,
+        "perbaikan_iot": perbaikan_bridge.get_status(),
         "summary": {
             "total_services": len(services),
             "online_services": online,

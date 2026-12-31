@@ -14,11 +14,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     default-mysql-client \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
+COPY aaron-core/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app ./app
-COPY static ./static
+COPY aaron-core/app ./app
+COPY aaron-core/static ./static
+COPY perbaikan-iot/backend/perbaikan_iot ./perbaikan_iot
+COPY perbaikan-iot/backend/migrations ./perbaikan_migrations
+COPY perbaikan-iot/backend/alembic.ini ./perbaikan_alembic.ini
+
+RUN mkdir -p /app/storage/repair-photos
 
 EXPOSE 8090
 

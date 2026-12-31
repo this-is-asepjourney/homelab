@@ -21,6 +21,11 @@ os.environ["MYSQL_PORT"] = "59998"
 os.environ["REDIS_HOST"] = "127.0.0.1"
 os.environ["REDIS_PORT"] = "59997"
 os.environ["MINIO_ENDPOINT"] = "127.0.0.1:59996"
+os.environ["PERBAIKAN_DATABASE_URL"] = f"sqlite:///{(tmp_dir / 'perbaikan_test.db').as_posix()}"
+os.environ["PERBAIKAN_PHOTO_STORAGE"] = str(tmp_dir / "repair_photos")
+os.environ["PERBAIKAN_ADMIN_USER"] = "admin"
+os.environ["PERBAIKAN_ADMIN_PASSWORD"] = "ChangeMe123!"
+os.environ["AARON_EMBED_PERBAIKAN_IOT"] = "true"
 
 # Seed temp routing files
 (tmp_dir / "homelab.hosts").write_text("192.168.25.105 homelab\n", encoding="utf-8")
@@ -776,6 +781,33 @@ def run_all_tests() -> None:
     assert r_dg_off.status_code == 200
     d_off = r_dg_off.json()
     assert d_off["ok"] is True and d_off["deploy_guard_active"] is False and d_off["mode"] == "auto"
+
+    # 23. Unified Single API — Mounted /perbaikan-iot Sub-App
+    from app.perbaikan_bridge import perbaikan_bridge as _pb
+    assert _pb.is_mounted() is True
+    _boot = _pb.bootstrap(db)
+    assert _boot["ok"] is True
+
+    r_root_health = client.get("/api/health")
+    assert r_root_health.status_code == 200
+    assert r_root_health.json()["perbaikan_iot"]["mounted"] is True
+
+    r_pb_health = client.get("/perbaikan-iot/api/health")
+    assert r_pb_health.status_code == 200
+    pb_h = r_pb_health.json()
+    assert pb_h["ok"] is True and pb_h["service"] == "perbaikan-iot"
+
+    r_pb_login = client.post(
+        "/perbaikan-iot/api/v1/auth/login",
+        json={"username": "admin", "password": "ChangeMe123!"},
+    )
+    assert r_pb_login.status_code == 200, r_pb_login.text
+    pb_token = r_pb_login.json()["access_token"]
+    r_pb_dash = client.get(
+        "/perbaikan-iot/api/v1/dashboard/summary",
+        headers={"Authorization": f"Bearer {pb_token}"},
+    )
+    assert r_pb_dash.status_code == 200, r_pb_dash.text
 
     print("ALL AARON CORE v3.5 (+ AARON GUARDIAN) TESTS PASSED!")
 
