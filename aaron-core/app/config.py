@@ -5,11 +5,11 @@ from typing import Any, Dict
 
 
 class Settings:
-    """Centralized configuration for Aaron Core v3.5 (Lightweight Server Efficiency & Flow Optimizer)."""
+    """Centralized configuration for Aaron Core v4.0 (NOC Command Center, Deploy Hub, ChatOps, Incident Brain & Device Twin)."""
 
     def __init__(self) -> None:
         self.app_name: str = "Aaron Core"
-        self.version: str = "3.5.0"
+        self.version: str = "4.0.0"
         self.port: int = int(os.getenv("AARON_PORT", "8090"))
         self.tz: str = os.getenv("TZ", "Asia/Jakarta")
         self.server_lan_ip: str = os.getenv("SERVER_LAN_IP", "192.168.25.105")
@@ -115,6 +115,15 @@ class Settings:
 
         # Storage, Legacy & Routing paths (Tahap 2 auto-routing)
         default_root = Path(__file__).resolve().parents[2]
+        self.homelab_root: Path = Path(os.getenv("AARON_HOMELAB_ROOT", str(default_root)))
+        self.deploy_script_path: Path = Path(
+            os.getenv("AARON_DEPLOY_SCRIPT", str(self.homelab_root / "scripts" / "safe-deploy.sh"))
+        )
+        self.telegram_bot_enabled: bool = os.getenv("AARON_TELEGRAM_BOT_ENABLED", "false").lower() == "true"
+        self.telegram_poll_interval_sec: int = max(3, int(os.getenv("AARON_TELEGRAM_POLL_SEC", "6")))
+        self.metric_history_retention_days: int = max(1, int(os.getenv("AARON_METRIC_HISTORY_DAYS", "7")))
+        self.iot_stale_minutes: int = max(5, int(os.getenv("AARON_IOT_STALE_MIN", "15")))
+        self.iot_offline_minutes: int = max(10, int(os.getenv("AARON_IOT_OFFLINE_MIN", "60")))
         self.storage_dir: Path = Path(os.getenv("AARON_STORAGE_DIR", str(default_root / "storage")))
         self.legacy_psm_db: Path = Path(os.getenv("AARON_LEGACY_PSM_DB", str(default_root / "psm.db")))
         self.routes_json_path: Path = Path(

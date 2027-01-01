@@ -440,7 +440,7 @@ def run_all_tests() -> None:
 
     # 18. Aaron Core v3.0 — Version, RedisStore fallback, Telemetry/PLN, Brain v3, PT Monitor, Restore & RBAC
     r_health = client.get("/api/health")
-    assert r_health.status_code == 200 and r_health.json()["version"] == "3.5.0"
+    assert r_health.status_code == 200 and r_health.json()["version"] == "4.0.0"
 
     # RedisStore fallback cache, JTI revocation & login rate-limit
     rs_store = AaronRedisStore()
@@ -591,7 +591,7 @@ def run_all_tests() -> None:
     r_eff = client.get("/api/efficiency/report?force=true", headers=api_headers)
     assert r_eff.status_code == 200 and "score" in r_eff.json() and "footprint" in r_eff.json()
     r_pulse = client.get("/api/relay/server-pulse", headers=api_headers)
-    assert r_pulse.status_code == 200 and r_pulse.json()["version"] == "3.5.0" and "services" in r_pulse.json()
+    assert r_pulse.status_code == 200 and r_pulse.json()["version"] == "4.0.0" and "services" in r_pulse.json()
 
     # RBAC on v3.5 endpoints: viewer blocked on optimize; developer allowed on eco, blocked on owner-only smart_optimize_all & config
     assert v_client.post("/api/efficiency/optimize/set_eco_mode").status_code == 403
@@ -782,6 +782,11 @@ def run_all_tests() -> None:
     d_off = r_dg_off.json()
     assert d_off["ok"] is True and d_off["deploy_guard_active"] is False and d_off["mode"] == "auto"
 
+    # 22b. Aaron Core v4.0 Smoke Assertions
+    r_v4_ov = client.get("/api/v4/overview", headers=sec_headers)
+    assert r_v4_ov.status_code == 200
+    assert r_v4_ov.json()["version"] == "4.0.0"
+
     # 23. Unified Single API — Mounted /perbaikan-iot Sub-App
     from app.perbaikan_bridge import perbaikan_bridge as _pb
     assert _pb.is_mounted() is True
@@ -809,7 +814,7 @@ def run_all_tests() -> None:
     )
     assert r_pb_dash.status_code == 200, r_pb_dash.text
 
-    print("ALL AARON CORE v3.5 (+ AARON GUARDIAN) TESTS PASSED!")
+    print("ALL AARON CORE v4.0 (+ AARON GUARDIAN) TESTS PASSED!")
 
 
 if __name__ == "__main__":

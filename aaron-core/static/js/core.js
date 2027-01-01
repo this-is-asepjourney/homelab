@@ -162,6 +162,35 @@ async function submitChangePw(ev) {
   showToast(d.message || 'Password berhasil diperbarui!');
 }
 
+function toggleSidebar(forceMobile = false) {
+  const sb = document.getElementById('aaronSidebar');
+  const bd = document.getElementById('sidebarBackdrop');
+  if (!sb) return;
+  if (forceMobile || window.innerWidth <= 1024) {
+    const open = sb.classList.toggle('mobile-open');
+    if (bd) bd.classList.toggle('open', open);
+    return;
+  }
+  const hidden = sb.classList.toggle('collapsed');
+  try { window.localStorage.setItem('aaron_sidebar_hidden', hidden ? '1' : '0'); } catch {}
+}
+
+function closeMobileSidebar() {
+  const sb = document.getElementById('aaronSidebar');
+  const bd = document.getElementById('sidebarBackdrop');
+  if (sb) sb.classList.remove('mobile-open');
+  if (bd) bd.classList.remove('open');
+}
+
+function initSidebarState() {
+  try {
+    if (window.innerWidth > 1024 && window.localStorage.getItem('aaron_sidebar_hidden') === '1') {
+      const sb = document.getElementById('aaronSidebar');
+      if (sb) sb.classList.add('collapsed');
+    }
+  } catch {}
+}
+
 function switchSubtab(tabName, subtab) {
   const sec = document.getElementById('tab-' + tabName);
   if (!sec) return;
@@ -174,24 +203,34 @@ function switchSubtab(tabName, subtab) {
   if (tabName === 'data' && subtab === 'databases' && window.loadDatabases) window.loadDatabases();
   if (tabName === 'data' && subtab === 'storage' && window.loadStorage) window.loadStorage();
   if (tabName === 'iot' && window.switchIotSubtab) window.switchIotSubtab(subtab);
+  if (tabName === 'v4' && window.loadV4Tab) window.loadV4Tab(subtab);
 }
 
 function switchTab(tabName, subtab = null) {
-  // Backward-compatible aliases for merged pages
+  // Backward-compatible aliases for merged pages & v4 Command Center
   if (tabName === 'efficiency') { tabName = 'monitor'; subtab = subtab || 'efficiency'; }
   if (tabName === 'telemetry') { tabName = 'monitor'; subtab = subtab || 'telemetry'; }
   if (tabName === 'security') { tabName = 'monitor'; subtab = subtab || 'security'; }
   if (tabName === 'dns') { tabName = 'apps'; subtab = subtab || 'dns'; }
   if (tabName === 'databases') { tabName = 'data'; subtab = subtab || 'databases'; }
   if (tabName === 'storage') { tabName = 'data'; subtab = subtab || 'storage'; }
+  if (tabName === 'incidents') { tabName = 'v4'; subtab = subtab || 'incidents'; }
+  if (tabName === 'deploy') { tabName = 'v4'; subtab = subtab || 'deploy'; }
+  if (tabName === 'chatops') { tabName = 'v4'; subtab = subtab || 'chatops'; }
+  if (tabName === 'twins') { tabName = 'v4'; subtab = subtab || 'twins'; }
 
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
   document.querySelectorAll('.tab-view').forEach(v => v.classList.toggle('active', v.id === 'tab-' + tabName));
+  const topTitle = document.getElementById('topbarPageTitle');
+  const activeBtn = document.querySelector(`.tab-btn[data-tab="${tabName}"] span`);
+  if (topTitle && activeBtn) topTitle.textContent = activeBtn.textContent;
+  closeMobileSidebar();
 
   if (subtab) {
     switchSubtab(tabName, subtab);
     return;
   }
+  if (tabName === 'v4' && window.loadV4Tab) window.loadV4Tab();
   if (tabName === 'monitor') {
     if (window.loadEfficiencyTab) window.loadEfficiencyTab();
     if (window.loadTelemetry) window.loadTelemetry();
@@ -224,6 +263,10 @@ function closeCmdPalette() {
 function renderCmdResults() {
   const q = (document.getElementById('cmdInput')?.value || '').trim().toLowerCase();
   const items = [
+    { label: 'Command v4: Incidents & Predictive Health', badge: 'v4.0', fn: () => switchTab('v4', 'incidents') },
+    { label: 'Command v4: Deploy Hub & Forward-Auth SSO', badge: 'v4.0', fn: () => switchTab('v4', 'deploy') },
+    { label: 'Command v4: Telegram ChatOps Console', badge: 'v4.0', fn: () => switchTab('v4', 'chatops') },
+    { label: 'Command v4: IoT Device Twins & Watchdog', badge: 'v4.0', fn: () => switchTab('v4', 'twins') },
     { label: 'Flow: Skema Topologi & Live Events', badge: 'NAV', fn: () => switchTab('flow') },
     { label: 'Monitor: Efisiensi Server & Autopilot', badge: 'NAV', fn: () => switchTab('monitor', 'efficiency') },
     { label: 'Monitor: Telemetry Host & Daya PLN', badge: 'NAV', fn: () => switchTab('monitor', 'telemetry') },

@@ -3,7 +3,7 @@ import logging
 import re
 import sqlite3
 from contextlib import contextmanager
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -340,6 +340,38 @@ class AaronDBManager:
                 ON CONFLICT (name) DO NOTHING;
                 CREATE INDEX IF NOT EXISTS idx_aaron_mqtt_logs_time ON aaron_mqtt_logs(received_at DESC);
                 CREATE INDEX IF NOT EXISTS idx_aaron_mqtt_logs_group_time ON aaron_mqtt_logs(source_group, received_at DESC);
+                CREATE TABLE IF NOT EXISTS aaron_incidents (
+                    id SERIAL PRIMARY KEY,
+                    fingerprint VARCHAR(180) NOT NULL,
+                    source VARCHAR(64) NOT NULL,
+                    severity VARCHAR(16) NOT NULL DEFAULT 'warn',
+                    status VARCHAR(24) NOT NULL DEFAULT 'open',
+                    title VARCHAR(200) NOT NULL,
+                    message TEXT DEFAULT '',
+                    target VARCHAR(128) DEFAULT '',
+                    occurrence_count INT NOT NULL DEFAULT 1,
+                    opened_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+                    acknowledged_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+                    acknowledged_by VARCHAR(64) DEFAULT '',
+                    resolved_at TIMESTAMP WITH TIME ZONE DEFAULT NULL,
+                    resolved_by VARCHAR(64) DEFAULT '',
+                    resolution_note TEXT DEFAULT '',
+                    mttr_sec INT DEFAULT NULL,
+                    updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+                );
+                CREATE INDEX IF NOT EXISTS idx_aaron_incidents_status_sev ON aaron_incidents(status, severity);
+                CREATE INDEX IF NOT EXISTS idx_aaron_incidents_fp_status ON aaron_incidents(fingerprint, status);
+                CREATE TABLE IF NOT EXISTS aaron_metric_history (
+                    id SERIAL PRIMARY KEY,
+                    recorded_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+                    cpu_pct DOUBLE PRECISION DEFAULT 0,
+                    ram_pct DOUBLE PRECISION DEFAULT 0,
+                    disk_pct DOUBLE PRECISION DEFAULT 0,
+                    power_watts DOUBLE PRECISION DEFAULT 0,
+                    temp_c DOUBLE PRECISION DEFAULT 0,
+                    mqtt_rate DOUBLE PRECISION DEFAULT 0
+                );
+                CREATE INDEX IF NOT EXISTS idx_aaron_metric_history_time ON aaron_metric_history(recorded_at DESC);
             """)
             for svc in SEED_SERVICES:
                 cur.execute(
@@ -534,6 +566,38 @@ class AaronDBManager:
               ('Eternal Kartu RFID Ditolak', 'eternal', '/Eternal/rfid', 'status', '==', 'denied', 1, 60, 1),
               ('PT Industrial Conflict Alert', 'pt', 'alert', 'alert_type', '!=', '', 1, 300, 1);
             CREATE INDEX IF NOT EXISTS idx_aaron_mqtt_logs_time ON aaron_mqtt_logs(received_at DESC);
+            CREATE TABLE IF NOT EXISTS aaron_incidents (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                fingerprint TEXT NOT NULL,
+                source TEXT NOT NULL,
+                severity TEXT NOT NULL DEFAULT 'warn',
+                status TEXT NOT NULL DEFAULT 'open',
+                title TEXT NOT NULL,
+                message TEXT DEFAULT '',
+                target TEXT DEFAULT '',
+                occurrence_count INTEGER NOT NULL DEFAULT 1,
+                opened_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                acknowledged_at TEXT DEFAULT NULL,
+                acknowledged_by TEXT DEFAULT '',
+                resolved_at TEXT DEFAULT NULL,
+                resolved_by TEXT DEFAULT '',
+                resolution_note TEXT DEFAULT '',
+                mttr_sec INTEGER DEFAULT NULL,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            );
+            CREATE INDEX IF NOT EXISTS idx_aaron_incidents_status_sev ON aaron_incidents(status, severity);
+            CREATE INDEX IF NOT EXISTS idx_aaron_incidents_fp_status ON aaron_incidents(fingerprint, status);
+            CREATE TABLE IF NOT EXISTS aaron_metric_history (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                recorded_at TEXT DEFAULT CURRENT_TIMESTAMP,
+                cpu_pct REAL DEFAULT 0,
+                ram_pct REAL DEFAULT 0,
+                disk_pct REAL DEFAULT 0,
+                power_watts REAL DEFAULT 0,
+                temp_c REAL DEFAULT 0,
+                mqtt_rate REAL DEFAULT 0
+            );
+            CREATE INDEX IF NOT EXISTS idx_aaron_metric_history_time ON aaron_metric_history(recorded_at DESC);
         """)
         for svc in SEED_SERVICES:
             conn.execute(
@@ -1236,4 +1300,95 @@ class AaronDBManager:
                 conn.close()
         if deleted > 0:
             self.record_event("info", "db-manager", "mqtt_pruned", f"Auto-pruning menghapus {deleted} log MQTT lebih tua dari {days} hari.")
+        return {"ok": True, "retention_days": days, "deleted_rows": deleted}
+
+    # ------------------------------------------------------------------
+    # v4.0: Historical Metrics (CPU/RAM/Disk/Power/Temp/MQTT Rate)
+    # ------------------------------------------------------------------
+    def insert_metric_point(
+        self,
+        cpu_pct: float = 0.0,
+        ram_pct: float = 0.0,
+        disk_pct: float = 0.0,
+        power_watts: float = 0.0,
+        temp_c: float = 0.0,
+        mqtt_rate: float = 0.0,
+        recorded_at: Optional[str] = None,
+    ) -> None:
+        ts = recorded_at or datetime.now(timezone.utc).isoformat()
+        vals = (
+            ts,
+            round(float(cpu_pct or 0.0), 2),
+            round(float(ram_pct or 0.0), 2),
+            round(float(disk_pct or 0.0), 2),
+            round(float(power_watts or 0.0), 2),
+            round(float(temp_c or 0.0), 2),
+            round(float(mqtt_rate or 0.0), 2),
+        )
+        self.execute(
+            """
+            INSERT INTO aaron_metric_history (recorded_at, cpu_pct, ram_pct, disk_pct, power_watts, temp_c, mqtt_rate)
+            VALUES (%s,%s,%s,%s,%s,%s,%s)
+            """,
+            """
+            INSERT INTO aaron_metric_history (recorded_at, cpu_pct, ram_pct, disk_pct, power_watts, temp_c, mqtt_rate)
+            VALUES (?,?,?,?,?,?,?)
+            """,
+            vals,
+        )
+
+    def query_metric_history(self, hours: int = 24, limit: int = 288) -> List[Dict[str, Any]]:
+        safe_hours = max(1, min(720, int(hours)))
+        safe_limit = max(10, min(1000, int(limit)))
+        if self.backend == "postgresql":
+            rows = self.query_all(
+                """
+                SELECT id, recorded_at, cpu_pct, ram_pct, disk_pct, power_watts, temp_c, mqtt_rate
+                FROM aaron_metric_history
+                WHERE recorded_at >= NOW() - (%s || ' hours')::interval
+                ORDER BY recorded_at DESC
+                LIMIT %s
+                """,
+                "",
+                (str(safe_hours), safe_limit),
+            )
+        else:
+            cutoff_iso = (datetime.now(timezone.utc) - timedelta(hours=safe_hours)).isoformat()
+            rows = self.query_all(
+                "",
+                """
+                SELECT id, recorded_at, cpu_pct, ram_pct, disk_pct, power_watts, temp_c, mqtt_rate
+                FROM aaron_metric_history
+                WHERE recorded_at >= ?
+                ORDER BY recorded_at DESC
+                LIMIT ?
+                """,
+                (cutoff_iso, safe_limit),
+            )
+        rows.reverse()
+        return rows
+
+    def prune_old_metric_history(self, retention_days: Optional[int] = None) -> Dict[str, Any]:
+        days = max(1, int(retention_days or settings.metric_history_retention_days))
+        deleted = 0
+        if self.backend == "postgresql":
+            conn = self._pg_connect(autocommit=True)
+            try:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "DELETE FROM aaron_metric_history WHERE recorded_at < NOW() - (%s || ' days')::interval",
+                        (str(days),),
+                    )
+                    deleted = cur.rowcount
+            finally:
+                conn.close()
+        else:
+            cutoff_iso = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
+            conn = self._sqlite_connect()
+            try:
+                cur = conn.execute("DELETE FROM aaron_metric_history WHERE recorded_at < ?", (cutoff_iso,))
+                deleted = cur.rowcount
+                conn.commit()
+            finally:
+                conn.close()
         return {"ok": True, "retention_days": days, "deleted_rows": deleted}

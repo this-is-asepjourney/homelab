@@ -3,107 +3,144 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>AARON CORE v3.5 — Server Control Plane</title>
-  <link rel="stylesheet" href="/static/css/app.css?v=3.5.1" />
+  <title>AARON CORE v4.0 — NOC Command Center</title>
+  <link rel="stylesheet" href="/static/css/app.css?v=4.0.0" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand" onclick="switchTab('flow')">
-      <div class="brand-logo">A</div>
-      <div class="brand-text">
-        <span class="brand-title">AARON CORE</span>
-        <span class="brand-ver">v3.5</span>
-      </div>
-    </div>
+  <div class="app-shell">
+    <div class="sidebar-backdrop" id="sidebarBackdrop" onclick="closeMobileSidebar()"></div>
 
-    <nav class="nav-tabs" aria-label="Primary Navigation">
-      <button class="tab-btn active" data-tab="flow">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.5 11.2L16.5 7M7.5 12.8L16.5 17"/></svg>
-        <span>Flow</span>
-      </button>
-      <button class="tab-btn" data-tab="monitor">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
-        <span>Monitor</span>
-      </button>
-      <button class="tab-btn" data-tab="apps">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
-        <span>Apps &amp; DNS</span>
-      </button>
-      <button class="tab-btn" data-tab="docker">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="10" width="5" height="5" rx="1"/><rect x="9.5" y="10" width="5" height="5" rx="1"/><rect x="16" y="10" width="5" height="5" rx="1"/><rect x="9.5" y="4" width="5" height="5" rx="1"/><path d="M2 16.5h20a4 4 0 0 1-4 3.5H6a4 4 0 0 1-4-3.5z"/></svg>
-        <span>Docker</span>
-      </button>
-      <button class="tab-btn" data-tab="data">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
-        <span>Data</span>
-      </button>
-      <button class="tab-btn" data-tab="iot">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/></svg>
-        <span>IoT</span>
-      </button>
-      <button class="tab-btn" data-tab="brain">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg>
-        <span>Brain</span>
-      </button>
-      <button class="tab-btn" data-tab="projects">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-        <span>Workspace</span>
-      </button>
-    </nav>
-
-    <div class="right-bar">
-      <button class="cmd-trigger" onclick="openCmdPalette()" title="Command Palette (Ctrl+K)">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
-        <span class="cmd-label">Cari...</span>
-        <span class="cmd-kbd">⌘K</span>
-      </button>
-
-      <div class="status-cluster" onclick="switchTab('monitor', 'efficiency')" title="Klik untuk melihat Efisiensi & Status Sistem">
-        <span class="status-dot warn" id="dotSse" title="SSE Live Stream"></span>
-        <span id="lblMode">AUTO</span>
-        <span class="status-sep"></span>
-        <span class="status-dot" id="dotMqtt" title="MQTT Hub"></span>
-        <span id="lblMqtt">MQTT</span>
-      </div>
-
-      <button class="icon-btn" onclick="refreshAll(true)" title="Refresh Semua Data">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-      </button>
-
-      <div class="account-wrap">
-        <button class="account-btn" id="btnAccountMenu" onclick="toggleAccountMenu(event)">
-          <span class="avatar-badge" id="accountAvatar">A</span>
-          <span id="accountUserLabel">admin</span>
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
-        </button>
-        <div class="account-menu" id="accountMenu">
-          <div class="account-head">
-            <div class="account-name" id="menuUserName">admin</div>
-            <div class="account-meta" id="menuUserMeta">Role: OWNER • Redis: ...</div>
+    <aside class="sidebar" id="aaronSidebar" aria-label="Primary Sidebar Navigation">
+      <div class="sidebar-head">
+        <div class="brand" onclick="switchTab('flow')">
+          <div class="brand-logo">A</div>
+          <div class="brand-text">
+            <span class="brand-title">AARON CORE</span>
+            <span class="brand-ver">v4.0</span>
           </div>
-          <button class="account-item" id="btnChangePw" style="display:none;" onclick="closeAccountMenu(); openChangePwModal();">
-            <span>Ubah Password</span>
-            <span class="pill">Akun</span>
-          </button>
-          <button class="account-item" onclick="closeAccountMenu(); switchTab('monitor', 'efficiency');">
-            <span>Efisiensi &amp; Autopilot</span>
-            <span class="pill pill-ok" id="menuModePill">AUTO</span>
-          </button>
-          <button class="account-item" onclick="closeAccountMenu(); switchTab('monitor', 'security');">
-            <span>Keamanan (Guardian)</span>
-            <span class="pill pill-bad">Shield</span>
-          </button>
-          <button class="account-item" onclick="closeAccountMenu(); switchTab('projects');">
-            <span>Tim &amp; API Keys</span>
-            <span class="pill pill-purple">RBAC</span>
-          </button>
-          <button class="account-item danger" id="btnAuthLogout" onclick="logout()">
-            <span>Keluar (Logout)</span>
-          </button>
         </div>
+        <button class="icon-btn" onclick="toggleSidebar()" title="Sembunyikan Sidebar" aria-label="Hide sidebar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 18l-6-6 6-6"/></svg>
+        </button>
       </div>
-    </div>
-  </header>
+
+      <nav class="sidebar-nav" aria-label="Primary Navigation">
+        <div class="sidebar-section-label">Command Center</div>
+        <button class="tab-btn active" data-tab="flow">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="5" cy="12" r="2.5"/><circle cx="19" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.5 11.2L16.5 7M7.5 12.8L16.5 17"/></svg>
+          <span>Flow</span>
+        </button>
+        <button class="tab-btn" data-tab="v4">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+          <span>Command v4</span>
+        </button>
+        <button class="tab-btn" data-tab="monitor">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+          <span>Monitor</span>
+        </button>
+        <div class="sidebar-section-label">Infrastructure</div>
+        <button class="tab-btn" data-tab="apps">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>
+          <span>Apps &amp; DNS</span>
+        </button>
+        <button class="tab-btn" data-tab="docker">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="10" width="5" height="5" rx="1"/><rect x="9.5" y="10" width="5" height="5" rx="1"/><rect x="16" y="10" width="5" height="5" rx="1"/><rect x="9.5" y="4" width="5" height="5" rx="1"/><path d="M2 16.5h20a4 4 0 0 1-4 3.5H6a4 4 0 0 1-4-3.5z"/></svg>
+          <span>Docker</span>
+        </button>
+        <button class="tab-btn" data-tab="data">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
+          <span>Data</span>
+        </button>
+        <div class="sidebar-section-label">Automation &amp; Fleet</div>
+        <button class="tab-btn" data-tab="iot">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="7" y="7" width="10" height="10" rx="2"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/></svg>
+          <span>IoT</span>
+        </button>
+        <button class="tab-btn" data-tab="brain">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M13 2L3 14h7l-1 8 10-12h-7l1-8z"/></svg>
+          <span>Brain</span>
+        </button>
+        <button class="tab-btn" data-tab="projects">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>Workspace</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div>Aaron Core v4.0.0</div>
+        <div>OptiPlex 7050 • Low-RAM Mode</div>
+      </div>
+    </aside>
+
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button class="icon-btn" id="btnSidebarToggle" onclick="toggleSidebar()" title="Tampilkan / Sembunyikan Sidebar" aria-label="Toggle sidebar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+          </button>
+          <span class="topbar-page-title" id="topbarPageTitle">Flow</span>
+          <span class="brand-ver">v4.0</span>
+        </div>
+
+        <div class="right-bar">
+          <span class="pill pill-ok incident-pill" id="pillIncidents" onclick="switchTab('v4', 'incidents')" title="Incident Center v4.0">0 INC</span>
+
+          <button class="cmd-trigger" onclick="openCmdPalette()" title="Command Palette (Ctrl+K)">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+            <span class="cmd-label">Cari...</span>
+            <span class="cmd-kbd">⌘K</span>
+          </button>
+
+          <div class="status-cluster" onclick="switchTab('monitor', 'efficiency')" title="Klik untuk melihat Efisiensi & Status Sistem">
+            <span class="status-dot warn" id="dotSse" title="SSE Live Stream"></span>
+            <span id="lblMode">AUTO</span>
+            <span class="status-sep"></span>
+            <span class="status-dot" id="dotMqtt" title="MQTT Hub"></span>
+            <span id="lblMqtt">MQTT</span>
+          </div>
+
+          <button class="icon-btn" onclick="refreshAll(true)" title="Refresh Semua Data">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"/><path d="M1 20v-6h6"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+          </button>
+
+          <div class="account-wrap">
+            <button class="account-btn" id="btnAccountMenu" onclick="toggleAccountMenu(event)">
+              <span class="avatar-badge" id="accountAvatar">A</span>
+              <span id="accountUserLabel">admin</span>
+              <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+            </button>
+            <div class="account-menu" id="accountMenu">
+              <div class="account-head">
+                <div class="account-name" id="menuUserName">admin</div>
+                <div class="account-meta" id="menuUserMeta">Role: OWNER • Redis: ...</div>
+              </div>
+              <button class="account-item" id="btnChangePw" style="display:none;" onclick="closeAccountMenu(); openChangePwModal();">
+                <span>Ubah Password</span>
+                <span class="pill">Akun</span>
+              </button>
+              <button class="account-item" onclick="closeAccountMenu(); switchTab('v4', 'incidents');">
+                <span>Incident Center (v4)</span>
+                <span class="pill pill-blue">v4.0</span>
+              </button>
+              <button class="account-item" onclick="closeAccountMenu(); switchTab('monitor', 'efficiency');">
+                <span>Efisiensi &amp; Autopilot</span>
+                <span class="pill pill-ok" id="menuModePill">AUTO</span>
+              </button>
+              <button class="account-item" onclick="closeAccountMenu(); switchTab('monitor', 'security');">
+                <span>Keamanan (Guardian)</span>
+                <span class="pill pill-bad">Shield</span>
+              </button>
+              <button class="account-item" onclick="closeAccountMenu(); switchTab('projects');">
+                <span>Tim &amp; API Keys</span>
+                <span class="pill pill-purple">RBAC</span>
+              </button>
+              <button class="account-item danger" id="btnAuthLogout" onclick="logout()">
+                <span>Keluar (Logout)</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
 
   <main class="container">
     <!-- KPI Row -->
@@ -897,7 +934,160 @@
         </div>
       </div>
     </section>
+
+    <!-- ====================================================================
+         v4.0 COMMAND CENTER (INCIDENTS, PREDICTIVE HEALTH, DEPLOY, CHATOPS, TWINS)
+         ==================================================================== -->
+    <section id="tab-v4" class="tab-view">
+      <div class="subtabs">
+        <button class="subtab-btn active" data-subtab="incidents" onclick="switchSubtab('v4', 'incidents')">Incidents &amp; Predictive Health</button>
+        <button class="subtab-btn" data-subtab="deploy" onclick="switchSubtab('v4', 'deploy')">Deploy Hub &amp; SSO</button>
+        <button class="subtab-btn" data-subtab="chatops" onclick="switchSubtab('v4', 'chatops')">ChatOps Console</button>
+        <button class="subtab-btn" data-subtab="twins" onclick="switchSubtab('v4', 'twins')">IoT Device Twins</button>
+      </div>
+
+      <!-- Subtab: Incidents & Predictive Health -->
+      <div id="v4-pane-incidents" class="subtab-pane active">
+        <div class="v4-forecast-grid">
+          <div class="card"><div class="kpi-label">Incident Open</div><div class="kpi-val" id="v4IncOpen">0</div><div class="kpi-sub">Menunggu tindakan</div></div>
+          <div class="card"><div class="kpi-label">Acknowledged</div><div class="kpi-val" id="v4IncAck">0</div><div class="kpi-sub">Sedang ditangani</div></div>
+          <div class="card"><div class="kpi-label">Critical Aktif</div><div class="kpi-val" id="v4IncCrit">0</div><div class="kpi-sub">Prioritas tertinggi</div></div>
+          <div class="card"><div class="kpi-label">Avg MTTR</div><div class="kpi-val" id="v4IncMttr">-</div><div class="kpi-sub">Rata-rata waktu pulih</div></div>
+        </div>
+
+        <div id="v4ForecastCards" class="v4-forecast-grid"></div>
+
+        <div class="v4-chart-card">
+          <div class="card-header">
+            <div class="card-title">Tren Historis Host (CPU %, RAM %, Daya W)</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+              <span class="pill pill-blue">CPU</span>
+              <span class="pill pill-purple">RAM</span>
+              <span class="pill pill-warn">Watt</span>
+              <button class="btn btn-sm" onclick="loadV4TelemetryHistory(6)">6j</button>
+              <button class="btn btn-sm" onclick="loadV4TelemetryHistory(24)">24j</button>
+              <button class="btn btn-sm" onclick="loadV4TelemetryHistory(168)">7h</button>
+              <button class="btn btn-sm btn-primary" onclick="recordManualSnapshot()">Catat Snapshot</button>
+            </div>
+          </div>
+          <svg id="v4HistorySvg" class="v4-chart-svg" viewBox="0 0 820 200" preserveAspectRatio="none"></svg>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Incident Center v4.0 (Open → Ack → Resolved)</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              <select id="incFilterStatus" onchange="loadV4Incidents()">
+                <option value="all">Semua Status</option>
+                <option value="active">Aktif</option>
+                <option value="open">Open</option>
+                <option value="acknowledged">Acknowledged</option>
+                <option value="resolved">Resolved</option>
+              </select>
+              <select id="incFilterSev" onchange="loadV4Incidents()">
+                <option value="all">Semua Severity</option>
+                <option value="critical">Critical</option>
+                <option value="warn">Warn</option>
+                <option value="info">Info</option>
+              </select>
+              <button class="btn btn-sm" onclick="createTestIncident()">+ Uji Incident</button>
+              <button class="btn btn-sm btn-primary" onclick="loadV4Incidents()">Refresh</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>ID</th><th>Severity</th><th>Status</th><th>Judul &amp; Detail</th><th>Sumber</th><th>Count</th><th>Aksi</th></tr></thead>
+              <tbody id="v4IncidentsTbody"><tr><td colspan="7" style="color:var(--muted);">Memuat incidents...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Subtab: Deploy Hub & SSO -->
+      <div id="v4-pane-deploy" class="subtab-pane">
+        <div class="grid-main-side">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Aaron Safe-Deploy Hub (RAM Guard + Live Log)</div>
+              <button class="btn btn-sm" onclick="loadV4Deploy()">Refresh</button>
+            </div>
+            <div id="v4DeployReadiness" style="margin-bottom:10px;">Memeriksa kesiapan RAM...</div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:10px;">
+              <div class="field"><label>Target Project</label><select id="v4DeployTarget"><option value="aaron-core">aaron-core</option></select></div>
+              <div class="field"><label>Service (opsional)</label><input id="v4DeployService" placeholder="mis: aaron-core" /></div>
+              <button class="btn btn-purple btn-sm" onclick="runV4Deploy(true)">Dry-Run Preview</button>
+              <button class="btn btn-emerald btn-sm" onclick="runV4Deploy(false)">Deploy Now (Owner)</button>
+            </div>
+            <div class="log-box" id="v4DeployLogBox" style="min-height:150px;margin-bottom:12px;">Pilih target lalu jalankan Dry-Run atau Deploy Now.</div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Job ID</th><th>Target</th><th>Status</th><th>Actor</th><th>Waktu</th><th>Log</th></tr></thead>
+                <tbody id="v4DeployHistoryTbody"><tr><td colspan="6" style="color:var(--muted);">Memuat riwayat deploy...</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title">Forward-Auth SSO Gateway (Nginx)</div>
+              <span class="pill pill-blue">/api/auth/verify</span>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-bottom:8px;">
+              <div class="field"><label>Service</label><input id="v4SsoService" value="adminer" /></div>
+              <div class="field"><label>Min Role</label><select id="v4SsoRole"><option value="owner">owner</option><option value="developer">developer</option><option value="viewer">viewer</option></select></div>
+              <button class="btn btn-primary btn-sm" onclick="loadNginxSsoSnippet()">Generate</button>
+            </div>
+            <div class="log-box" id="v4SsoSnippetBox" style="max-height:320px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Subtab: ChatOps Console -->
+      <div id="v4-pane-chatops" class="subtab-pane">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Telegram Bot 2-Arah &amp; ChatOps Console (Owner)</div>
+            <div id="v4ChatOpsStatus">Memuat status...</div>
+          </div>
+          <div class="chatops-quick">
+            <button class="btn btn-sm" onclick="sendChatOpsCmd('/help')">/help</button>
+            <button class="btn btn-sm btn-primary" onclick="sendChatOpsCmd('/status')">/status</button>
+            <button class="btn btn-sm btn-amber" onclick="sendChatOpsCmd('/incidents')">/incidents</button>
+            <button class="btn btn-sm btn-purple" onclick="sendChatOpsCmd('/twins')">/twins</button>
+            <button class="btn btn-sm" onclick="sendChatOpsCmd('/plan')">/plan</button>
+            <button class="btn btn-sm btn-emerald" onclick="sendChatOpsCmd('/deploy aaron-core dry')">/deploy aaron-core dry</button>
+          </div>
+          <div class="chatops-console" id="v4ChatOpsConsole">Aaron Core v4.0 ChatOps Terminal siap. Klik perintah cepat atau ketik di bawah.</div>
+          <form onsubmit="event.preventDefault(); sendChatOpsCmd();" style="display:flex;gap:8px;margin-top:8px;">
+            <input id="v4ChatOpsInput" placeholder="/status, /incidents, /eco, /auto, /ack 1, /resolve 1..." style="flex:1;" />
+            <button type="submit" class="btn btn-primary btn-sm">Kirim</button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Subtab: IoT Device Twins -->
+      <div id="v4-pane-twins" class="subtab-pane">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title">Unified IoT Device Twins &amp; Dead-Device Watchdog</div>
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+              <div id="v4TwinsSummary"></div>
+              <button class="btn btn-sm btn-amber" onclick="runIoTWatchdog()">Jalankan Watchdog</button>
+              <button class="btn btn-sm btn-primary" onclick="loadV4Twins()">Refresh</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Device Serial</th><th>Grup</th><th>Konektivitas</th><th>Last Seen</th><th>Suhu</th><th>RSSI</th><th>Firmware</th></tr></thead>
+              <tbody id="v4TwinsTbody"><tr><td colspan="7" style="color:var(--muted);">Memuat device twins...</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
+    </div><!-- /.main-wrap -->
+  </div><!-- /.app-shell -->
 
   <!-- Command Palette Modal (Ctrl+K) -->
   <div class="modal-backdrop" id="cmdPaletteModal" onclick="if(event.target===this) closeCmdPalette()">
@@ -973,15 +1163,17 @@
 
   <div class="toast" id="toast"></div>
 
-  <script src="/static/js/core.js?v=3.5.1"></script>
-  <script src="/static/js/flow.js?v=3.5.1"></script>
-  <script src="/static/js/ops.js?v=3.5.1"></script>
-  <script src="/static/js/projects.js?v=3.5.1"></script>
-  <script src="/static/js/iot.js?v=3.5.1"></script>
-  <script src="/static/js/telemetry.js?v=3.5.1"></script>
-  <script src="/static/js/efficiency.js?v=3.5.1"></script>
-  <script src="/static/js/security.js?v=3.5.1"></script>
+  <script src="/static/js/core.js?v=4.0.0"></script>
+  <script src="/static/js/flow.js?v=4.0.0"></script>
+  <script src="/static/js/ops.js?v=4.0.0"></script>
+  <script src="/static/js/projects.js?v=4.0.0"></script>
+  <script src="/static/js/iot.js?v=4.0.0"></script>
+  <script src="/static/js/telemetry.js?v=4.0.0"></script>
+  <script src="/static/js/efficiency.js?v=4.0.0"></script>
+  <script src="/static/js/security.js?v=4.0.0"></script>
+  <script src="/static/js/v4.js?v=4.0.0"></script>
   <script>
+    initSidebarState();
     document.querySelectorAll('.tab-btn').forEach(btn => {
       btn.addEventListener('click', () => switchTab(btn.dataset.tab));
     });
@@ -999,13 +1191,14 @@
       if (!ok) return;
       await Promise.all([
         loadOverviewAndTopology(),
+        loadV4OverviewPill(),
         loadEfficiencyTab(false),
         loadDatabases(),
         loadStorage(),
         loadMqttLogs(),
         loadProjectsList(),
       ]);
-      if (toast) showToast('Semua data Aaron Core v3.5 diperbarui.');
+      if (toast) showToast('Semua data Aaron Core v4.0 diperbarui.');
     }
 
     (async () => {

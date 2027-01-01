@@ -34,20 +34,25 @@ from .auth import (
 )
 from .config import settings
 from .db_manager import AaronDBManager
+from .deploy_manager import AaronDeployManager
+from .device_twin import AaronDeviceTwinManager
 from .docker_manager import AaronDockerManager
 from .efficiency_engine import AaronEfficiencyEngine
 from .eternal_manager import AaronEternalManager
+from .incident_engine import AaronIncidentEngine
 from .mqtt_hub import AaronMQTTHub
 from .notifier import AaronNotifier
 from .perbaikan_bridge import perbaikan_bridge
 from .project_manager import AaronProjectManager
 from .realtime import realtime_hub
 from .redis_store import redis_store
+from .routers.v4_router import create_v4_router
 from .router_sync import AaronRouterSync
 from .rule_engine import AaronRuleEngine
 from .security_guardian import AaronSecurityGuardian
 from .service_manager import AaronServiceManager
 from .storage_manager import AaronStorageManager
+from .telegram_bot import AaronTelegramChatOps
 from .telemetry_manager import AaronTelemetryManager
 
 logging.basicConfig(
@@ -89,8 +94,37 @@ security_guardian = AaronSecurityGuardian(
     notifier=notifier,
     realtime_hub=realtime_hub,
 )
+incident_engine = AaronIncidentEngine(
+    db_manager=db_manager,
+    realtime_hub=realtime_hub,
+    notifier=notifier,
+)
+deploy_manager = AaronDeployManager(
+    db_manager=db_manager,
+    efficiency_engine=efficiency_engine,
+    realtime_hub=realtime_hub,
+    notifier=notifier,
+)
+device_twin_manager = AaronDeviceTwinManager(
+    db_manager=db_manager,
+    eternal_manager=eternal_manager,
+    incident_engine=incident_engine,
+)
+telegram_chatops = AaronTelegramChatOps(
+    db_manager=db_manager,
+    notifier=notifier,
+    efficiency_engine=efficiency_engine,
+    telemetry_manager=telemetry_manager,
+    docker_manager=docker_manager,
+    incident_engine=incident_engine,
+    deploy_manager=deploy_manager,
+    device_twin_manager=device_twin_manager,
+    perbaikan_bridge=perbaikan_bridge,
+)
+rule_engine.bind(mqtt_publisher=mqtt_hub.publish, docker_manager=docker_manager, incident_engine=incident_engine)
 
 _bg_tasks = []
+_last_metric_record_ts = 0.0
 
 
 async def _background_docker_watch_loop() -> None:
@@ -129,19 +163,37 @@ async def _background_health_loop() -> None:
 
 async def _background_telemetry_loop() -> None:
     """Adaptive Prometheus/RAPL telemetry collection: staggered boot (30s) to avoid CPU boot spikes."""
+    global _last_metric_record_ts
     await asyncio.sleep(30)
     while True:
         try:
             snap = await telemetry_manager.collect(force=True)
             if snap.get("status") == "online":
+                host = snap.get("host") or {}
+                power = snap.get("power") or {}
                 await rule_engine.evaluate_metrics(snap.get("flat_metrics") or {})
-                mode_info = efficiency_engine.resolve_effective_mode(snap.get("host") or {})
+                now_ts = time.time()
+                if (now_ts - _last_metric_record_ts) >= 300.0:
+                    try:
+                        await asyncio.to_thread(
+                            db_manager.insert_metric_point,
+                            cpu_pct=float(host.get("cpu_pct") or 0.0),
+                            ram_pct=float(host.get("memory_pct") or 0.0),
+                            disk_pct=float(host.get("disk_pct") or 0.0),
+                            power_watts=float(power.get("estimated_total_watts") or 0.0),
+                            temp_c=float(host.get("temp_c") or 0.0),
+                            mqtt_rate=float(mqtt_hub.messages_per_minute()),
+                        )
+                        _last_metric_record_ts = now_ts
+                    except Exception as exc:
+                        logger.debug("Metric history insert warning: %s", exc)
+                mode_info = efficiency_engine.resolve_effective_mode(host)
                 if realtime_hub.client_count > 0:
                     await realtime_hub.publish(
                         "telemetry",
                         {
-                            "host": snap.get("host", {}),
-                            "power": snap.get("power", {}),
+                            "host": host,
+                            "power": power,
                             "effective_mode": mode_info["effective_mode"],
                             "checked_at": snap.get("checked_at"),
                         },
@@ -153,15 +205,22 @@ async def _background_telemetry_loop() -> None:
 
 
 async def _background_autopilot_loop() -> None:
-    """Lightweight Efficiency Autopilot loop (staggered 4m boot, runs every 15m + periodic GC)."""
+    """Lightweight Efficiency Autopilot & IoT watchdog loop (staggered 4m boot, runs every 15m + periodic GC)."""
     await asyncio.sleep(240)
     while True:
         try:
             await efficiency_engine.run_autopilot_tick()
+            await asyncio.to_thread(device_twin_manager.check_watchdog, "autopilot")
             gc.collect()
         except Exception as exc:
             logger.debug("Autopilot tick warning: %s", exc)
         await asyncio.sleep(900)
+
+
+async def _background_telegram_loop() -> None:
+    """Two-way Telegram ChatOps polling loop (only runs when AARON_TELEGRAM_BOT_ENABLED=true)."""
+    await asyncio.sleep(25)
+    await telegram_chatops.run_polling_loop()
 
 
 def _backup_is_due(interval_sec: int) -> bool:
@@ -184,6 +243,8 @@ async def _background_maintenance_loop() -> None:
             logger.info("MQTT retention check: %s", prune_res)
             et_prune = await asyncio.to_thread(eternal_manager.prune_old_telemetry)
             logger.info("Eternal telemetry retention check: %s", et_prune)
+            mh_prune = await asyncio.to_thread(db_manager.prune_old_metric_history)
+            logger.info("Metric history retention check: %s", mh_prune)
             if settings.backup_enabled and _backup_is_due(interval_sec):
                 b_pg = await asyncio.to_thread(storage_manager.backup_database_dump, db_manager, "postgresql", settings.pg_db)
                 b_et = await asyncio.to_thread(storage_manager.backup_database_dump, db_manager, "postgresql", settings.eternal_pg_db)
@@ -215,7 +276,12 @@ async def lifespan(app: FastAPI):
     """Fail-soft startup so Aaron Core NEVER enters a restart loop even if dependencies boot slowly."""
     loop = asyncio.get_running_loop()
     realtime_hub.bind_loop(loop)
-    rule_engine.bind(mqtt_publisher=mqtt_hub.publish, loop=loop, docker_manager=docker_manager)
+    rule_engine.bind(
+        mqtt_publisher=mqtt_hub.publish,
+        loop=loop,
+        docker_manager=docker_manager,
+        incident_engine=incident_engine,
+    )
 
     try:
         await asyncio.wait_for(asyncio.to_thread(storage_manager.ensure_buckets), timeout=8.0)
@@ -244,6 +310,7 @@ async def lifespan(app: FastAPI):
     _bg_tasks.append(asyncio.create_task(_background_telemetry_loop()))
     _bg_tasks.append(asyncio.create_task(_background_autopilot_loop()))
     _bg_tasks.append(asyncio.create_task(_background_maintenance_loop()))
+    _bg_tasks.append(asyncio.create_task(_background_telegram_loop()))
     try:
         yield
     finally:
@@ -273,6 +340,20 @@ app.add_middleware(
 
 # Mount perbaikan-iot backend as Single Unified API (/perbaikan-iot) if available
 perbaikan_bridge.mount_into(app)
+
+# Mount Aaron Core v4.0 modular router
+app.include_router(
+    create_v4_router(
+        {
+            "db_manager": db_manager,
+            "telemetry_manager": telemetry_manager,
+            "incident_engine": incident_engine,
+            "deploy_manager": deploy_manager,
+            "device_twin_manager": device_twin_manager,
+            "telegram_chatops": telegram_chatops,
+        }
+    )
+)
 
 
 _PUBLIC_API_PATHS = {
@@ -696,6 +777,7 @@ async def health():
         "mqtt_connected": mqtt_hub.connected,
         "mqtt_received_session": mqtt_hub.total_received,
         "sse_clients": realtime_hub.client_count,
+        "incidents_open": incident_engine.summary_stats()["open"],
         "perbaikan_iot": perbaikan_bridge.get_status(),
     }
 

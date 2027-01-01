@@ -47,6 +47,24 @@ function connectSSE() {
   es.addEventListener('alert', (ev) => {
     try { const d = JSON.parse(ev.data); showToast(`Alert: ${d.title}`); loadOverviewAndTopology(); } catch {}
   });
+  es.addEventListener('incident', (ev) => {
+    try {
+      const d = JSON.parse(ev.data);
+      if (d.incident && d.action === 'opened') showToast(`Incident [${String(d.incident.severity || '').toUpperCase()}]: ${d.incident.title}`);
+      if (window.loadV4OverviewPill) window.loadV4OverviewPill();
+      if (document.getElementById('tab-v4')?.classList.contains('active') && window.loadV4Incidents) window.loadV4Incidents();
+    } catch {}
+  });
+  es.addEventListener('deploy_log', (ev) => {
+    try {
+      const d = JSON.parse(ev.data);
+      const box = document.getElementById('v4DeployLogBox');
+      if (box && d.job_id && window.__v4State?.activeDeployJobId === d.job_id) {
+        box.textContent += (box.textContent ? '\n' : '') + (d.line || '');
+        box.scrollTop = box.scrollHeight;
+      }
+    } catch {}
+  });
   es.onerror = () => {
     if (dot) { dot.className = 'status-dot warn'; dot.title = 'SSE: RECONNECT'; }
   };

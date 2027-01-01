@@ -86,13 +86,22 @@ class AaronRuleEngine:
         self._global_restart_history: Deque[float] = deque()
         self._mqtt_publisher = None
         self._docker_manager = None
+        self._incident_engine = None
         self._loop: Optional[asyncio.AbstractEventLoop] = None
 
-    def bind(self, mqtt_publisher, loop: Optional[asyncio.AbstractEventLoop] = None, docker_manager=None) -> None:
+    def bind(
+        self,
+        mqtt_publisher,
+        loop: Optional[asyncio.AbstractEventLoop] = None,
+        docker_manager=None,
+        incident_engine=None,
+    ) -> None:
         self._mqtt_publisher = mqtt_publisher
         self._loop = loop
         if docker_manager is not None:
             self._docker_manager = docker_manager
+        if incident_engine is not None:
+            self._incident_engine = incident_engine
 
     def list_rules(self) -> List[Dict[str, Any]]:
         return self.db.query_all(
@@ -316,6 +325,20 @@ class AaronRuleEngine:
 
         self.db.record_event("warn", "rule-engine", "rule_triggered", msg, {"rule_id": rid, **context})
         realtime_hub.publish_threadsafe("rule_triggered", {"rule_id": rid, "name": rule["name"], "message": msg, **context})
+
+        if self._incident_engine is not None:
+            try:
+                tgt = str(context.get("device_serial") or context.get("topic") or rule.get("source_group") or "")
+                self._incident_engine.open_or_bump_incident(
+                    fingerprint=f"rule:{rid}:{tgt}" if tgt else f"rule:{rid}",
+                    source="rule_engine",
+                    severity="warn",
+                    title=str(rule.get("name") or title),
+                    message=msg,
+                    target=tgt,
+                )
+            except Exception as exc:
+                logger.debug("Rule incident creation skipped: %s", exc)
 
         # Optional MQTT automation action
         act_topic = str(rule.get("action_mqtt_topic") or "").strip()
